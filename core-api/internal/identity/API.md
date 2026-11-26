@@ -74,7 +74,7 @@ Checks the 6-digit code from Step 1 so the customer can confirm their email **be
 ---
 
 ## 2. Registration — Step 3: Complete Registration
-Verifies and consumes the OTP code, enforces terms acceptance and password complexity, and creates the customer account. Send the same code that Step 2 (section 1b) accepted; calling this step without Step 2 also works.
+Verifies and consumes the OTP code, enforces terms acceptance and password complexity, creates the customer account, and issues an active session (access token + `swiftdrop_refresh_token` HttpOnly cookie). Send the same code that Step 2 (section 1b) accepted; calling this step without Step 2 also works.
 
 - **Method / Path:** `POST /api/v1/auth/register`
 - **Auth Required:** None (Public)
@@ -94,9 +94,13 @@ Verifies and consumes the OTP code, enforces terms acceptance and password compl
 ```
 
 ### Success Response (`201 Created`)
+Sets cookie `swiftdrop_refresh_token` (`HttpOnly; SameSite=Lax`).
 ```json
 {
   "data": {
+    "access_token": "eyJhbGciOiJIUzI1NiIsInR5cCI6IkpXVCJ9...",
+    "token_type": "Bearer",
+    "expires_in": 900,
     "user": {
       "id": "usr_01HABC1234567890",
       "email": "alice@example.com",

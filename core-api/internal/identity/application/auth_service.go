@@ -218,7 +218,16 @@ func (s *AuthService) Register(ctx context.Context, cmd RegisterCustomerCommand)
 		return nil, fmt.Errorf("failed to save user: %w", err)
 	}
 
+	accessToken, rawRefreshToken, err := s.issueSession(ctx, newUser)
+	if err != nil {
+		return nil, err
+	}
+
 	return &RegisterResult{
+		AccessToken:   accessToken,
+		TokenType:     "Bearer",
+		ExpiresIn:     int(s.accessTokenTTL.Seconds()),
+		RefreshToken:  rawRefreshToken,
 		User:          newUser,
 		IsNewUser:     true,
 		RequiresPhone: false,
@@ -279,6 +288,22 @@ func (s *AuthService) Login(ctx context.Context, cmd LoginCommand) (*LoginResult
 		return nil, domain.ErrInvalidCredentials
 	}
 
+	accessToken, rawRefreshToken, err := s.issueSession(ctx, user)
+	if err != nil {
+		return nil, err
+	}
+
+	return &LoginResult{
+		AccessToken:  accessToken,
+		TokenType:    "Bearer",
+		ExpiresIn:    int(s.accessTokenTTL.Seconds()),
+		RefreshToken: rawRefreshToken,
+		User:         user,
+	}, nil
+}
+
+// issueSession mints a short-lived JWT access token and persists a new refresh-token family.
+func (s *AuthService) issueSession(ctx context.Context, user *domain.User) (string, string, error) {
 	principal := Principal{
 		UserID:   user.ID,
 		Email:    user.Email.String(),
@@ -288,12 +313,12 @@ func (s *AuthService) Login(ctx context.Context, cmd LoginCommand) (*LoginResult
 
 	accessToken, err := s.tokenProvider.GenerateAccessToken(principal)
 	if err != nil {
-		return nil, fmt.Errorf("failed to issue access token: %w", err)
+		return "", "", fmt.Errorf("failed to issue access token: %w", err)
 	}
 
 	rawRefreshToken, tokenHash, err := generateOpaqueToken()
 	if err != nil {
-		return nil, fmt.Errorf("failed to generate refresh token: %w", err)
+		return "", "", fmt.Errorf("failed to generate refresh token: %w", err)
 	}
 
 	familyID := "fam_" + generateRandomHex(12)
@@ -308,18 +333,12 @@ func (s *AuthService) Login(ctx context.Context, cmd LoginCommand) (*LoginResult
 
 	if s.tokenRepo != nil {
 		if err := s.tokenRepo.SaveToken(ctx, session); err != nil {
-			// Login still succeeds, but without a stored session the refresh token cannot be used.
+			// Session issuance still succeeds, but without a stored session the refresh token cannot be used.
 			log.Printf("[WARN] failed to persist refresh-token session for user %s: %v", user.ID, err)
 		}
 	}
 
-	return &LoginResult{
-		AccessToken:  accessToken,
-		TokenType:    "Bearer",
-		ExpiresIn:    int(s.accessTokenTTL.Seconds()),
-		RefreshToken: rawRefreshToken,
-		User:         user,
-	}, nil
+	return accessToken, rawRefreshToken, nil
 }
 
 // RefreshSession validates an existing refresh token, checks for replay attacks,
