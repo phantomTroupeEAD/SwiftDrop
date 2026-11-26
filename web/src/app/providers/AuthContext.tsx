@@ -14,6 +14,7 @@ interface AuthContextType {
   isRestoringSession: boolean;
   login: (email: string, password: string) => Promise<User>;
   loginWithGoogle: (idToken: string) => Promise<{ user: User; isNewUser: boolean; requiresPhone: boolean }>;
+  completeAuthSession: (session: LoginResponseData) => void;
   updateProfile: (phone: string, termsAccepted: boolean) => Promise<User>;
   refreshSession: () => Promise<User | null>;
   logout: () => void;
@@ -81,13 +82,17 @@ export const AuthProvider: React.FC<{ children: ReactNode }> = ({ children }) =>
     return () => window.removeEventListener('swiftdrop:token-refreshed', handleTokenRefreshed);
   }, []);
 
+  const completeAuthSession = useCallback((session: LoginResponseData) => {
+    setAccessToken(session.access_token);
+    setUser(session.user);
+  }, []);
+
   const refreshSession = useCallback(async () => {
     const session = await restoreSession();
     if (!session) return null;
-    setAccessToken(session.access_token);
-    setUser(session.user);
+    completeAuthSession(session);
     return session.user;
-  }, []);
+  }, [completeAuthSession]);
 
   const login = async (email: string, password: string): Promise<User> => {
     try {
@@ -225,6 +230,7 @@ export const AuthProvider: React.FC<{ children: ReactNode }> = ({ children }) =>
         isRestoringSession,
         login,
         loginWithGoogle,
+        completeAuthSession,
         updateProfile,
         refreshSession,
         logout,

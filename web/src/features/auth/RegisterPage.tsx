@@ -1,5 +1,7 @@
 import React, { useEffect, useRef, useState } from 'react';
 import { Link, useNavigate } from 'react-router-dom';
+import { useAuth } from '@/app/providers/AuthContext';
+import type { User } from '@/shared/types/auth';
 import {
   AlertCircle,
   Eye,
@@ -30,6 +32,10 @@ interface AuthApiResponse {
     message?: string;
     cooldown_seconds?: number;
     verified?: boolean;
+    access_token?: string;
+    token_type?: string;
+    expires_in?: number;
+    user?: User;
     [key: string]: unknown;
   };
   error?: {
@@ -60,6 +66,7 @@ async function readJson(res: Response): Promise<AuthApiResponse | null> {
 
 export const RegisterPage: React.FC = () => {
   const navigate = useNavigate();
+  const { completeAuthSession } = useAuth();
   const [step, setStep] = useState<RegisterStep>('email');
 
   // Step 1: email
@@ -243,6 +250,16 @@ export const RegisterPage: React.FC = () => {
 
       if (!data?.data) {
         throw new Error('The server could not confirm your registration. Try signing in or request a new verification code.');
+      }
+      if (data.data.access_token && data.data.user) {
+        completeAuthSession({
+          access_token: data.data.access_token,
+          token_type: data.data.token_type ?? 'Bearer',
+          expires_in: data.data.expires_in ?? 900,
+          user: data.data.user,
+        });
+        navigate('/dashboard', { replace: true });
+        return;
       }
       setStep('done');
     } catch (err: unknown) {

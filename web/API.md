@@ -76,7 +76,7 @@ The page (`RegisterPage.tsx`) shows the details form only after the server confi
   "terms_accepted": true
 }
 ```
-`201 Created` returns `{ "data": { "user": { … "role": "CUSTOMER" }, "is_new_user": true } }`. If the code expired while the details were typed (`AUTH_OTP_*`), the page returns to step 2 and keeps the details.
+`201 Created` sets the `swiftdrop_refresh_token` HttpOnly cookie and returns `{ "data": { "access_token": "...", "token_type": "Bearer", "expires_in": 900, "user": { … "role": "CUSTOMER" }, "is_new_user": true } }`. The client stores the session immediately and redirects to `/dashboard` without requiring a second sign-in. If the code expired while the details were typed (`AUTH_OTP_*`), the page returns to step 2 and keeps the details.
 
 #### `POST /api/v1/auth/login`
 - **Description:** User login. Sets HttpOnly refresh cookie and returns short-lived JWT.
