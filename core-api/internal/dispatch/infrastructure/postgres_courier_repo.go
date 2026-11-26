@@ -28,7 +28,7 @@ func (r *PostgresCourierRepository) GetUserRole(ctx context.Context, userID uuid
 	if r.db == nil {
 		return "", false, fmt.Errorf("failed to query user role: %w", db.ErrNilDB)
 	}
-	query := `SELECT role FROM users WHERE id = $1 LIMIT 1;`
+	query := `SELECT role FROM users WHERE id = $1 AND status = 'ACTIVE' AND deleted_at IS NULL LIMIT 1;`
 	var role string
 	err := r.db.QueryRowContext(ctx, query, userID).Scan(&role)
 	if err != nil {
@@ -132,12 +132,15 @@ func (r *PostgresCourierRepository) List(
 		return nil, fmt.Errorf("failed to list couriers: %w", db.ErrNilDB)
 	}
 	query := `
-		SELECT user_id, employee_code, vehicle_type, max_capacity, status, current_zone_id, is_active, created_at, updated_at
-		FROM couriers
-		WHERE ($1 = '' OR current_zone_id = $1)
-		  AND ($2 = '' OR status = $2)
-		  AND ($3 = '' OR vehicle_type = $3)
-		ORDER BY created_at DESC;
+		SELECT c.user_id, c.employee_code, c.vehicle_type, c.max_capacity, c.status, c.current_zone_id, c.is_active, c.created_at, c.updated_at
+		FROM couriers c
+		INNER JOIN users u ON u.id = c.user_id
+		WHERE ($1 = '' OR c.current_zone_id = $1)
+		  AND ($2 = '' OR c.status = $2)
+		  AND ($3 = '' OR c.vehicle_type = $3)
+		  AND u.status = 'ACTIVE'
+		  AND u.deleted_at IS NULL
+		ORDER BY c.created_at DESC;
 	`
 
 	statusStr := ""
@@ -252,6 +255,7 @@ func (r *PostgresCourierRepository) ListCandidates(ctx context.Context) ([]appli
 		FROM users u
 		WHERE u.role = 'COURIER'
 		  AND u.status = 'ACTIVE'
+		  AND u.deleted_at IS NULL
 		  AND u.id NOT IN (
 			SELECT c.user_id 
 			FROM couriers c 

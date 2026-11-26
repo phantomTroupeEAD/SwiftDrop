@@ -10,6 +10,7 @@ type UserStatus string
 const (
 	StatusActive    UserStatus = "ACTIVE"
 	StatusSuspended UserStatus = "SUSPENDED"
+	StatusDeleted   UserStatus = "DELETED"
 )
 
 // User represents the authoritative Identity Aggregate Root in the system.
@@ -26,6 +27,7 @@ type User struct {
 	Status          UserStatus
 	EmailVerified   bool
 	TermsAcceptedAt *time.Time
+	DeletedAt       *time.Time
 	CreatedAt       time.Time
 	UpdatedAt       time.Time
 }
@@ -82,6 +84,14 @@ func (u *User) Suspend() {
 func (u *User) Reactivate() {
 	u.Status = StatusActive
 	u.UpdatedAt = time.Now().UTC()
+}
+
+// SoftDelete marks the user account as soft-deleted.
+func (u *User) SoftDelete() {
+	now := time.Now().UTC()
+	u.Status = StatusDeleted
+	u.DeletedAt = &now
+	u.UpdatedAt = now
 }
 
 // PromoteRole updates the user's role.

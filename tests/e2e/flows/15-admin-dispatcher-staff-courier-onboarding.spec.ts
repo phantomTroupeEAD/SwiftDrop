@@ -1,7 +1,25 @@
-import { expect } from '@playwright/test';
+import { expect, type Browser } from '@playwright/test';
 import { test } from '../fixtures/authFixtures';
 import { TEST_USERS } from '../fixtures/testData';
 import { SELECTORS } from '../helpers/selectors';
+
+async function verifyCourierLogin(browser: Browser, email: string, password: string): Promise<void> {
+  const courierContext = await browser.newContext({
+    baseURL: process.env.BASE_URL || 'http://localhost:3000',
+    viewport: { width: 375, height: 812 },
+  });
+  const courierPage = await courierContext.newPage();
+  try {
+    await courierPage.goto('/auth/login');
+    await courierPage.getByTestId(SELECTORS.AUTH.INPUT_EMAIL).fill(email);
+    await courierPage.getByTestId(SELECTORS.AUTH.INPUT_PASSWORD).fill(password);
+    await courierPage.getByTestId(SELECTORS.AUTH.BTN_LOGIN).click();
+    await courierPage.waitForURL(/\/(courier|dashboard)/, { timeout: 15000 });
+    await expect(courierPage.getByTestId(SELECTORS.AUTH.AUTH_ERROR_ALERT)).toBeHidden();
+  } finally {
+    await courierContext.close();
+  }
+}
 
 /**
  * Flow 15: Admin & Dispatcher Staff / Courier Onboarding
@@ -88,6 +106,9 @@ test.describe('Flow 15: Admin & Dispatcher Staff / Courier Onboarding', () => {
     await expect(adminNotice).toContainText(/CR-\d+/);
     await expect(adminNotice).toContainText(adminCourierEmail);
 
+    // Verify Admin-created courier can log in immediately
+    await verifyCourierLogin(browser, adminCourierEmail, adminCourierPassword);
+
     // =========================================================================
     // STEP 4: Login as the newly created DISPATCHER in a fresh context
     // =========================================================================
@@ -133,6 +154,9 @@ test.describe('Flow 15: Admin & Dispatcher Staff / Courier Onboarding', () => {
       const fleetTable = dispPage.getByTestId('fleet-table');
       await expect(fleetTable).toContainText(adminCourierName);
       await expect(fleetTable).toContainText(dispCourierName);
+
+      // Verify Dispatcher-created courier can log in immediately
+      await verifyCourierLogin(browser, dispCourierEmail, dispCourierPassword);
     } finally {
       await dispContext.close();
     }

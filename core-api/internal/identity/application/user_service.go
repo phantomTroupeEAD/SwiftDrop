@@ -93,10 +93,12 @@ func (s *UserService) createAccount(ctx context.Context, actor Principal, cmd Cr
 	var tenantID *string
 	if cmd.Role == domain.RoleMerchant {
 		if cmd.TenantID == nil || strings.TrimSpace(*cmd.TenantID) == "" {
-			return nil, domain.ErrTenantRequired
+			generated := newEntityID()
+			tenantID = &generated
+		} else {
+			trimmed := strings.TrimSpace(*cmd.TenantID)
+			tenantID = &trimmed
 		}
-		trimmed := strings.TrimSpace(*cmd.TenantID)
-		tenantID = &trimmed
 	}
 
 	if _, err := s.userRepo.FindByEmail(ctx, emailVO.String()); err == nil {
@@ -212,7 +214,15 @@ func (s *UserService) UpdateUserRole(ctx context.Context, actor Principal, targe
 		return err
 	}
 
-	if tenantID != nil {
+	if newRole == domain.RoleMerchant {
+		if tenantID != nil && strings.TrimSpace(*tenantID) != "" {
+			trimmed := strings.TrimSpace(*tenantID)
+			user.TenantID = &trimmed
+		} else if user.TenantID == nil || strings.TrimSpace(*user.TenantID) == "" {
+			generated := newEntityID()
+			user.TenantID = &generated
+		}
+	} else if tenantID != nil {
 		user.TenantID = tenantID
 	}
 
@@ -225,8 +235,8 @@ func (s *UserService) UpdateUserRole(ctx context.Context, actor Principal, targe
 			"previous_role": string(oldRole),
 			"new_role":      string(newRole),
 		}
-		if tenantID != nil {
-			meta["tenant_id"] = *tenantID
+		if user.TenantID != nil {
+			meta["tenant_id"] = *user.TenantID
 		}
 		_ = s.auditWriter.WriteAuditLog(ctx, AuditEntry{
 			ActorID:    actor.UserID,
@@ -291,6 +301,42 @@ func (s *UserService) UpdateUserStatus(ctx context.Context, actor Principal, tar
 			Metadata: map[string]interface{}{
 				"previous_status": string(oldStatus),
 				"new_status":      string(newStatus),
+			},
+		})
+	}
+
+	return nil
+}
+
+// DeleteUser soft-deletes a user account (Admin only, cannot delete own account).
+func (s *UserService) DeleteUser(ctx context.Context, actor Principal, targetUserID string) error {
+	if actor.Role != domain.RoleAdmin {
+		return domain.ErrForbidden
+	}
+	if actor.UserID == targetUserID {
+		return domain.ErrCannotDeleteSelf
+	}
+
+	user, err := s.userRepo.FindByID(ctx, targetUserID)
+	if err != nil {
+		return domain.ErrUserNotFound
+	}
+
+	user.SoftDelete()
+	if err := s.userRepo.Save(ctx, user); err != nil {
+		return fmt.Errorf("failed to soft-delete user: %w", err)
+	}
+
+	if s.auditWriter != nil {
+		_ = s.auditWriter.WriteAuditLog(ctx, AuditEntry{
+			ActorID:    actor.UserID,
+			ActorRole:  string(actor.Role),
+			Action:     "USER_DELETED",
+			EntityType: "USER",
+			EntityID:   targetUserID,
+			Metadata: map[string]interface{}{
+				"email": user.Email.String(),
+				"role":  string(user.Role),
 			},
 		})
 	}

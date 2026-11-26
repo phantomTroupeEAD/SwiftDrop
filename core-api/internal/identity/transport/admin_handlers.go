@@ -117,10 +117,6 @@ func (h *AdminHandler) CreateUser(w http.ResponseWriter, r *http.Request) {
 		writeJSONError(w, http.StatusBadRequest, "INVALID_ROLE", "Target role is unrecognized or invalid")
 		return
 	}
-	if req.Role == domain.RoleMerchant && (req.TenantID == nil || strings.TrimSpace(*req.TenantID) == "") {
-		writeJSONError(w, http.StatusBadRequest, "TENANT_REQUIRED", "tenant_id is required when assigning the MERCHANT role")
-		return
-	}
 
 	created, err := h.userService.CreateUser(r.Context(), *principal, application.CreateUserCommand{
 		Email:       req.Email,
@@ -195,12 +191,6 @@ func (h *AdminHandler) UpdateRole(w http.ResponseWriter, r *http.Request) {
 
 	if !domain.IsValidRole(req.Role) {
 		writeJSONError(w, http.StatusBadRequest, "INVALID_ROLE", "Target role is unrecognized or invalid")
-		return
-	}
-
-	// If promoting to MERCHANT, require a tenant_id
-	if req.Role == domain.RoleMerchant && (req.TenantID == nil || strings.TrimSpace(*req.TenantID) == "") {
-		writeJSONError(w, http.StatusBadRequest, "TENANT_REQUIRED", "tenant_id is required when assigning the MERCHANT role")
 		return
 	}
 
@@ -292,5 +282,56 @@ func (h *AdminHandler) UpdateStatus(w http.ResponseWriter, r *http.Request) {
 	w.WriteHeader(http.StatusOK)
 	_ = json.NewEncoder(w).Encode(SingleDataEnvelope{
 		Data: toUserDTO(updatedUser),
+	})
+}
+
+// DeleteUser godoc
+// @Summary      Soft-delete user account
+// @Description  Marks a user account as soft-deleted so it cannot log in or appear in any directory. Requires ADMIN role.
+// @Tags         admin
+// @Produce      json
+// @Security     BearerAuth
+// @Param        id path string true "User ID"
+// @Success      200 {object} SingleDataEnvelope
+// @Failure      400 {object} ErrorEnvelope "Invalid user ID or self-delete attempt"
+// @Failure      401 {object} ErrorEnvelope "Unauthorized"
+// @Failure      403 {object} ErrorEnvelope "Forbidden - Admin only"
+// @Failure      404 {object} ErrorEnvelope "User not found"
+// @Router       /api/v1/admin/users/{id} [delete]
+func (h *AdminHandler) DeleteUser(w http.ResponseWriter, r *http.Request) {
+	targetUserID := strings.TrimSpace(r.PathValue("id"))
+	if targetUserID == "" {
+		writeJSONError(w, http.StatusBadRequest, "INVALID_USER_ID", "Target user ID parameter is required")
+		return
+	}
+
+	principal, ok := GetPrincipal(r.Context())
+	if !ok || principal == nil {
+		writeJSONError(w, http.StatusUnauthorized, "AUTH_UNAUTHORIZED", "Authentication required")
+		return
+	}
+
+	err := h.userService.DeleteUser(r.Context(), *principal, targetUserID)
+	if err != nil {
+		switch {
+		case errors.Is(err, domain.ErrUserNotFound):
+			writeJSONError(w, http.StatusNotFound, "USER_NOT_FOUND", "Target user does not exist")
+		case errors.Is(err, domain.ErrForbidden):
+			writeJSONError(w, http.StatusForbidden, "AUTH_FORBIDDEN", "Only Administrators can delete users")
+		case errors.Is(err, domain.ErrCannotDeleteSelf):
+			writeJSONError(w, http.StatusBadRequest, "CANNOT_DELETE_SELF", "You cannot delete your own account")
+		default:
+			writeJSONError(w, http.StatusInternalServerError, "INTERNAL_ERROR", "Failed to delete user")
+		}
+		return
+	}
+
+	w.Header().Set("Content-Type", "application/json; charset=utf-8")
+	w.WriteHeader(http.StatusOK)
+	_ = json.NewEncoder(w).Encode(SingleDataEnvelope{
+		Data: map[string]string{
+			"id":     targetUserID,
+			"status": string(domain.StatusDeleted),
+		},
 	})
 }

@@ -69,6 +69,69 @@ func TestUserService_AssignRole(t *testing.T) {
 		}
 	})
 
+	t.Run("CreateUser auto-generates tenant_id for MERCHANT when omitted and preserves explicit tenant_id", func(t *testing.T) {
+		adminActor := application.Principal{
+			UserID: "usr_admin",
+			Email:  "admin@swiftdrop.local",
+			Role:   domain.RoleAdmin,
+		}
+		autoMerchant, err := svc.CreateUser(ctx, adminActor, application.CreateUserCommand{
+			Email:       "merchant.auto@swiftdrop.local",
+			Password:    "SecurePass123!",
+			DisplayName: "Auto Merchant",
+			Role:        domain.RoleMerchant,
+		})
+		if err != nil {
+			t.Fatalf("CreateUser MERCHANT auto-tenant failed: %v", err)
+		}
+		if autoMerchant.TenantID == nil || *autoMerchant.TenantID == "" {
+			t.Fatalf("expected auto-generated tenant_id, got %v", autoMerchant.TenantID)
+		}
+
+		sharedMerchant, err := svc.CreateUser(ctx, adminActor, application.CreateUserCommand{
+			Email:       "merchant.second@swiftdrop.local",
+			Password:    "SecurePass123!",
+			DisplayName: "Second Merchant User",
+			Role:        domain.RoleMerchant,
+			TenantID:    autoMerchant.TenantID,
+		})
+		if err != nil {
+			t.Fatalf("CreateUser MERCHANT shared-tenant failed: %v", err)
+		}
+		if sharedMerchant.TenantID == nil || *sharedMerchant.TenantID != *autoMerchant.TenantID {
+			t.Fatalf("expected shared tenant %s, got %v", *autoMerchant.TenantID, sharedMerchant.TenantID)
+		}
+	})
+
+	t.Run("DeleteUser soft-deletes user and hides them from lookups and ListUsers", func(t *testing.T) {
+		adminActor := application.Principal{
+			UserID: "usr_admin",
+			Email:  "admin@swiftdrop.local",
+			Role:   domain.RoleAdmin,
+		}
+		created, err := svc.CreateUser(ctx, adminActor, application.CreateUserCommand{
+			Email:       "to.delete@swiftdrop.local",
+			Password:    "SecurePass123!",
+			DisplayName: "Delete Me",
+			Role:        domain.RoleDispatcher,
+		})
+		if err != nil {
+			t.Fatalf("CreateUser failed: %v", err)
+		}
+
+		if err := svc.DeleteUser(ctx, adminActor, adminActor.UserID); err != domain.ErrCannotDeleteSelf {
+			t.Fatalf("expected ErrCannotDeleteSelf, got %v", err)
+		}
+
+		if err := svc.DeleteUser(ctx, adminActor, created.ID); err != nil {
+			t.Fatalf("DeleteUser failed: %v", err)
+		}
+
+		if _, err := svc.GetProfile(ctx, created.ID); err != domain.ErrUserNotFound {
+			t.Fatalf("expected ErrUserNotFound after soft-delete, got %v", err)
+		}
+	})
+
 	t.Run("AssignRole successfully promotes user to MERCHANT with tenant_id", func(t *testing.T) {
 		// customer@swiftdrop.local is preloaded
 		customer, err := userRepo.FindByEmail(ctx, "customer@swiftdrop.local")

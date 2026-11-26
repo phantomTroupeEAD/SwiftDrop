@@ -244,7 +244,7 @@ Lists users with optional role filtering and pagination.
 - **Query Params:** `role=COURIER`, `limit=20`, `offset=0`
 
 ### `POST /api/v1/admin/users`
-Creates an active user account with an explicit role (`DISPATCHER`, `COURIER`, `ADMIN`, `MERCHANT`, `CUSTOMER`). Requires `ADMIN` role.
+Creates an active user account with an explicit role (`DISPATCHER`, `COURIER`, `ADMIN`, `MERCHANT`, `CUSTOMER`). Requires `ADMIN` role. For `MERCHANT`, `tenant_id` is optional—when omitted, the server auto-generates a UUID `tenant_id` (and an explicit `tenant_id` can be passed to add another user under an existing tenant).
 ```json
 {
   "email": "nimal@swiftdrop.local",
@@ -255,10 +255,10 @@ Creates an active user account with an explicit role (`DISPATCHER`, `COURIER`, `
 }
 ```
 - **Success (`201 Created`):** Returns `{ "data": UserDTO }`.
-- **Errors:** `400 INVALID_EMAIL` / `WEAK_PASSWORD` / `INVALID_PHONE` / `INVALID_ROLE` / `TENANT_REQUIRED`, `403 AUTH_FORBIDDEN`, `409 EMAIL_ALREADY_EXISTS`.
+- **Errors:** `400 INVALID_EMAIL` / `WEAK_PASSWORD` / `INVALID_PHONE` / `INVALID_ROLE`, `403 AUTH_FORBIDDEN`, `409 EMAIL_ALREADY_EXISTS`.
 
 ### `PUT /api/v1/admin/users/{id}/role`
-Promotes or updates a user's role. If promoting to `MERCHANT`, `tenant_id` is required.
+Promotes or updates a user's role. For `MERCHANT`, `tenant_id` is optional (auto-generated if omitted and the user has no `tenant_id` yet).
 ```json
 {
   "role": "MERCHANT",
@@ -274,6 +274,9 @@ Suspends or reactivates an account.
 }
 ```
 *(Options: `"ACTIVE"`, `"SUSPENDED"`)*
+
+### `DELETE /api/v1/admin/users/{id}`
+Soft-deletes a user account (`status = 'DELETED'`, `deleted_at = NOW()`). Soft-deleted users cannot log in and are excluded from all user and fleet directories. Admins cannot delete their own account (`400 CANNOT_DELETE_SELF`).
 
 ---
 

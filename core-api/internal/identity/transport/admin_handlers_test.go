@@ -202,4 +202,72 @@ func TestAdminHandler_ListUsers_and_UpdateRole(t *testing.T) {
 			t.Fatalf("Expected 409 Conflict for duplicate email, got %d", recDup.Code)
 		}
 	})
+
+	t.Run("POST /admin/users auto-generates tenant_id for MERCHANT when omitted", func(t *testing.T) {
+		payload, _ := json.Marshal(map[string]interface{}{
+			"email":        "merchant.autogen@swiftdrop.local",
+			"password":     "SecurePass123!",
+			"display_name": "Lanka Exports",
+			"role":         "MERCHANT",
+		})
+		req := httptest.NewRequest(http.MethodPost, "/api/v1/admin/users", bytes.NewBuffer(payload))
+		req.Header.Set("Authorization", "Bearer "+adminToken)
+		req.Header.Set("Content-Type", "application/json")
+		rec := httptest.NewRecorder()
+		mux.ServeHTTP(rec, req)
+		if rec.Code != http.StatusCreated {
+			t.Fatalf("Expected 201 Created, got %d: %s", rec.Code, rec.Body.String())
+		}
+
+		var res struct {
+			Data transport.UserDTO `json:"data"`
+		}
+		_ = json.NewDecoder(rec.Body).Decode(&res)
+		if res.Data.TenantID == nil || *res.Data.TenantID == "" {
+			t.Fatalf("Expected auto-generated tenant_id in response, got %v", res.Data.TenantID)
+		}
+	})
+
+	t.Run("DELETE /admin/users/{id} soft-deletes user and rejects non-admin or self", func(t *testing.T) {
+		targetUser, err := userRepo.FindByEmail(ctx, "customer@swiftdrop.local")
+		if err != nil {
+			t.Fatalf("Failed to find customer: %v", err)
+		}
+
+		// Non-admin rejected
+		reqDenied := httptest.NewRequest(http.MethodDelete, "/api/v1/admin/users/"+targetUser.ID, nil)
+		reqDenied.Header.Set("Authorization", "Bearer "+customerToken)
+		recDenied := httptest.NewRecorder()
+		mux.ServeHTTP(recDenied, reqDenied)
+		if recDenied.Code != http.StatusForbidden {
+			t.Fatalf("Expected 403 Forbidden, got %d", recDenied.Code)
+		}
+
+		// Self-delete rejected
+		reqSelf := httptest.NewRequest(http.MethodDelete, "/api/v1/admin/users/usr_01HADMIN000000000000000001", nil)
+		reqSelf.Header.Set("Authorization", "Bearer "+adminToken)
+		recSelf := httptest.NewRecorder()
+		mux.ServeHTTP(recSelf, reqSelf)
+		if recSelf.Code != http.StatusBadRequest {
+			t.Fatalf("Expected 400 Bad Request for self-delete, got %d", recSelf.Code)
+		}
+
+		// Admin soft-deletes target user
+		reqDel := httptest.NewRequest(http.MethodDelete, "/api/v1/admin/users/"+targetUser.ID, nil)
+		reqDel.Header.Set("Authorization", "Bearer "+adminToken)
+		recDel := httptest.NewRecorder()
+		mux.ServeHTTP(recDel, reqDel)
+		if recDel.Code != http.StatusOK {
+			t.Fatalf("Expected 200 OK on delete, got %d: %s", recDel.Code, recDel.Body.String())
+		}
+
+		// Second delete returns 404 since user is soft-deleted
+		reqDel2 := httptest.NewRequest(http.MethodDelete, "/api/v1/admin/users/"+targetUser.ID, nil)
+		reqDel2.Header.Set("Authorization", "Bearer "+adminToken)
+		recDel2 := httptest.NewRecorder()
+		mux.ServeHTTP(recDel2, reqDel2)
+		if recDel2.Code != http.StatusNotFound {
+			t.Fatalf("Expected 404 Not Found on second delete, got %d", recDel2.Code)
+		}
+	})
 }

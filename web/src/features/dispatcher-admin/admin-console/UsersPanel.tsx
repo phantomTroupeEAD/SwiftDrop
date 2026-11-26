@@ -12,7 +12,7 @@ import { Table, TableBody, TableCell, TableHead, TableHeader, TableRow } from '@
 import type { Role, User } from '@/shared/types/auth';
 import { ApiError } from '../api';
 import { listZoneOptions, onboardCourier, type VehicleType, type ZoneOption } from '../fleet/fleetApi';
-import { changeUserRole, createUser, listUsers, setUserStatus } from './consoleApi';
+import { changeUserRole, createUser, deleteUser, listUsers, setUserStatus } from './consoleApi';
 import { AdminDialog, Banner, Busy, FieldError, FieldHint } from './ui';
 
 const PER_PAGE_CHOICES = ['10', '20', '50', '100'];
@@ -49,6 +49,7 @@ export const UsersPanel: React.FC<UsersPanelProps> = ({ token, currentUserId, on
   const [query, setQuery] = useState('');
   const [roleUser, setRoleUser] = useState<User | null>(null);
   const [suspendUser, setSuspendUser] = useState<User | null>(null);
+  const [deleteTarget, setDeleteTarget] = useState<User | null>(null);
   const [creating, setCreating] = useState(false);
   const [rowBusy, setRowBusy] = useState<string | null>(null);
   const [rowError, setRowError] = useState<ApiError | null>(null);
@@ -303,6 +304,22 @@ export const UsersPanel: React.FC<UsersPanelProps> = ({ token, currentUserId, on
                                 </Button>
                               )
                             )}
+                            {!isSelf && (
+                              <Button
+                                type="button"
+                                variant="outline"
+                                size="sm"
+                                className="touch:min-h-[44px]"
+                                onClick={() => {
+                                  setRowError(null);
+                                  setDeleteTarget(u);
+                                }}
+                                aria-label={`Delete account ${u.email}`}
+                                data-testid="admin-user-delete-btn"
+                              >
+                                Delete
+                              </Button>
+                            )}
                           </div>
                         </TableCell>
                       </TableRow>
@@ -375,7 +392,11 @@ export const UsersPanel: React.FC<UsersPanelProps> = ({ token, currentUserId, on
           onSaved={(updated) => {
             setUsers((prev) => prev.map((x) => (x.id === updated.id ? { ...x, role: updated.role, tenant_id: updated.tenant_id } : x)));
             setRoleUser(null);
-            onNotice(`Role for ${updated.email} is now ${updated.role}.`);
+            onNotice(
+              updated.role === 'MERCHANT' && updated.tenant_id
+                ? `Role for ${updated.email} is now MERCHANT (tenant ${updated.tenant_id}).`
+                : `Role for ${updated.email} is now ${updated.role}.`,
+            );
             onChanged();
           }}
         />
@@ -390,6 +411,21 @@ export const UsersPanel: React.FC<UsersPanelProps> = ({ token, currentUserId, on
             setUsers((prev) => prev.map((x) => (x.id === u.id ? { ...x, status: 'SUSPENDED' } : x)));
             setSuspendUser(null);
             onNotice(`Account ${u.email} is suspended.`);
+            onChanged();
+          }}
+        />
+      )}
+      {deleteTarget && (
+        <DeleteDialog
+          user={deleteTarget}
+          token={token}
+          onClose={() => setDeleteTarget(null)}
+          onSaved={() => {
+            const u = deleteTarget;
+            setUsers((prev) => prev.filter((x) => x.id !== u.id));
+            setTotal((t) => Math.max(t - 1, 0));
+            setDeleteTarget(null);
+            onNotice(`Account ${u.email} has been deleted.`);
             onChanged();
           }}
         />
@@ -415,17 +451,13 @@ const RoleDialog: React.FC<RoleDialogProps> = ({ user, token, onClose, onSaved }
   const submit = async (e: React.FormEvent) => {
     e.preventDefault();
     setError(null);
-    if (role === 'MERCHANT' && !tenant.trim()) {
-      setTenantError('Enter the merchant tenant ID.');
-      return;
-    }
     if (role === user.role && (role !== 'MERCHANT' || tenant.trim() === (user.tenant_id ?? ''))) {
       setError(new ApiError(0, 'NO_CHANGE', 'Nothing was changed, so there is nothing to save.'));
       return;
     }
     setSaving(true);
     try {
-      const updated = await changeUserRole(token, user.id, role, role === 'MERCHANT' ? tenant.trim() : null);
+      const updated = await changeUserRole(token, user.id, role, role === 'MERCHANT' && tenant.trim() ? tenant.trim() : null);
       onSaved(updated);
     } catch (err) {
       setError(err instanceof ApiError ? err : new ApiError(0, 'UNKNOWN', "Couldn't change the role. Try again."));
@@ -467,7 +499,7 @@ const RoleDialog: React.FC<RoleDialogProps> = ({ user, token, onClose, onSaved }
           </div>
           {role === 'MERCHANT' && (
             <div className="grid gap-1.5">
-              <Label htmlFor="role-tenant">Merchant tenant ID</Label>
+              <Label htmlFor="role-tenant">Merchant tenant ID (optional)</Label>
               <Input
                 id="role-tenant"
                 className="font-mono"
@@ -477,14 +509,14 @@ const RoleDialog: React.FC<RoleDialogProps> = ({ user, token, onClose, onSaved }
                   setTenantError(null);
                 }}
                 disabled={saving}
-                placeholder="mrc_01HMERCHANTTENANT00001"
+                placeholder="Auto-generated if blank"
                 aria-invalid={Boolean(tenantError)}
                 aria-describedby="role-tenant-note"
               />
               {tenantError ? (
                 <FieldError id="role-tenant-note">{tenantError}</FieldError>
               ) : (
-                <FieldHint id="role-tenant-note">Merchants need a tenant ID so their orders stay separate.</FieldHint>
+                <FieldHint id="role-tenant-note">Leave blank to auto-generate a new tenant ID, or enter an existing merchant&apos;s tenant ID to share access.</FieldHint>
               )}
             </div>
           )}
@@ -554,11 +586,64 @@ const SuspendDialog: React.FC<{ user: User; token: string | null; onClose: () =>
   );
 };
 
+const DeleteDialog: React.FC<{ user: User; token: string | null; onClose: () => void; onSaved: () => void }> = ({
+  user,
+  token,
+  onClose,
+  onSaved,
+}) => {
+  const [error, setError] = useState<ApiError | null>(null);
+  const [saving, setSaving] = useState(false);
+
+  const confirm = async () => {
+    setError(null);
+    setSaving(true);
+    try {
+      await deleteUser(token, user.id);
+      onSaved();
+    } catch (err) {
+      setError(err instanceof ApiError ? err : new ApiError(0, 'UNKNOWN', "Couldn't delete the account. Try again."));
+    } finally {
+      setSaving(false);
+    }
+  };
+
+  return (
+    <AdminDialog
+      title={`Delete account ${user.email}`}
+      description="This permanently deactivates the account and removes it from all directories and operational views."
+      onClose={onClose}
+      busy={saving}
+      testId="admin-user-delete-dialog"
+    >
+      <div className="grid gap-4 px-5 py-5">
+        {error && (
+          <Banner tone="err" reference={error.correlationId}>
+            {error.message}
+          </Banner>
+        )}
+        <p className="text-sm text-text-muted">
+          {displayName(user)} · role {user.role}
+        </p>
+      </div>
+      <DialogFooter>
+        <Button type="button" variant="outline" data-autofocus onClick={onClose} disabled={saving}>
+          Cancel
+        </Button>
+        <Button type="button" variant="destructive" onClick={() => void confirm()} disabled={saving} data-testid="admin-user-delete-confirm-btn">
+          {saving ? <Busy label="Deleting…" /> : 'Delete account'}
+        </Button>
+      </DialogFooter>
+    </AdminDialog>
+  );
+};
+
 const CREATE_VEHICLES: { value: VehicleType; label: string }[] = [
   { value: 'MOTORCYCLE', label: 'Motorcycle' },
   { value: 'VAN', label: 'Van' },
   { value: 'TRUCK', label: 'Truck' },
 ];
+const STAFF_ROLES: Role[] = ['DISPATCHER', 'COURIER'];
 const E164_PHONE = /^\+[1-9]\d{6,14}$/;
 
 const CreateUserDialog: React.FC<{
@@ -571,7 +656,6 @@ const CreateUserDialog: React.FC<{
   const [email, setEmail] = useState('');
   const [phone, setPhone] = useState('');
   const [password, setPassword] = useState('');
-  const [tenantId, setTenantId] = useState('');
   const [zones, setZones] = useState<ZoneOption[]>([]);
   const [vehicleType, setVehicleType] = useState<VehicleType>('MOTORCYCLE');
   const [maxCapacity, setMaxCapacity] = useState('');
@@ -593,7 +677,6 @@ const CreateUserDialog: React.FC<{
     if (password.length < 8 || !/[A-Za-z]/.test(password) || !/\d/.test(password)) {
       e.password = 'Use at least 8 characters with a letter and a number.';
     }
-    if (role === 'MERCHANT' && !tenantId.trim()) e.tenantId = 'Enter the merchant tenant ID.';
     if (role === 'COURIER') {
       if (maxCapacity.trim() !== '') {
         const n = Number(maxCapacity);
@@ -631,7 +714,6 @@ const CreateUserDialog: React.FC<{
           password,
           phone: phone.trim() || undefined,
           role,
-          tenant_id: role === 'MERCHANT' ? tenantId.trim() : null,
         });
         onSaved(`Account ${created.email} created with role ${created.role}.`);
       }
@@ -645,8 +727,8 @@ const CreateUserDialog: React.FC<{
 
   return (
     <AdminDialog
-      title="Add user"
-      description="Create a staff, courier, or portal account directly."
+      title="Add staff"
+      description="Create a Dispatcher or Courier account directly."
       onClose={onClose}
       busy={saving}
       testId="admin-user-create-dialog"
@@ -675,7 +757,7 @@ const CreateUserDialog: React.FC<{
                 <SelectValue />
               </SelectTrigger>
               <SelectContent>
-                {ROLES.map((r) => (
+                {STAFF_ROLES.map((r) => (
                   <SelectItem key={r} value={r}>
                     {r} — {ROLE_HELP[r]}
                   </SelectItem>
@@ -743,23 +825,6 @@ const CreateUserDialog: React.FC<{
               {errors.password && <FieldError id="create-password-error">{errors.password}</FieldError>}
             </div>
           </div>
-
-          {role === 'MERCHANT' && (
-            <div className="grid gap-1.5">
-              <Label htmlFor="create-tenant">Merchant tenant ID</Label>
-              <Input
-                id="create-tenant"
-                className="font-mono"
-                value={tenantId}
-                onChange={(e) => { setTenantId(e.target.value); setErrors((x) => ({ ...x, tenantId: undefined })); }}
-                disabled={saving}
-                placeholder="mrc_01HMERCHANTTENANT00001"
-                aria-invalid={Boolean(errors.tenantId)}
-                aria-describedby={errors.tenantId ? 'create-tenant-error' : undefined}
-              />
-              {errors.tenantId && <FieldError id="create-tenant-error">{errors.tenantId}</FieldError>}
-            </div>
-          )}
 
           {role === 'COURIER' && (
             <div className="grid gap-4 rounded-md border border-border bg-surface-subtle p-4 sm:grid-cols-2">

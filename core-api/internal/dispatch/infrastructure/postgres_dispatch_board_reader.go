@@ -82,10 +82,12 @@ func (r *PostgresDispatchBoardReader) GetCourierLoads(ctx context.Context, zoneI
 			c.status,
 			c.vehicle_type
 		FROM couriers c
-		LEFT JOIN users u ON u.id = c.user_id
+		INNER JOIN users u ON u.id = c.user_id
 		LEFT JOIN courier_assignments ca ON ca.courier_id = c.user_id
 		WHERE ($1 = '' OR c.current_zone_id = $1)
 		  AND c.is_active = TRUE
+		  AND u.status = 'ACTIVE'
+		  AND u.deleted_at IS NULL
 		GROUP BY c.user_id, u.display_name, c.employee_code, c.current_zone_id, c.max_capacity, c.status, c.vehicle_type
 		ORDER BY active_count ASC;
 	`

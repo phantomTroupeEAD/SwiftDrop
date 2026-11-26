@@ -43,6 +43,10 @@ export async function setUserStatus(token: string | null, id: string, status: Us
   await request<unknown>(token, 'PUT', `/api/v1/admin/users/${encodeURIComponent(id)}/status`, { status });
 }
 
+export async function deleteUser(token: string | null, id: string): Promise<void> {
+  await request<unknown>(token, 'DELETE', `/api/v1/admin/users/${encodeURIComponent(id)}`);
+}
+
 // ── System settings ───────────────────────────────────────────
 
 export interface Setting {

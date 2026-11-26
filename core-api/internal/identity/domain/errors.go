@@ -21,6 +21,7 @@ var (
 	ErrTenantRequired     = errors.New("merchant tenant context is required")
 	ErrConcurrentConflict = errors.New("concurrent update conflict")
 	ErrInvalidPhone       = errors.New("invalid phone number format")
+	ErrCannotDeleteSelf   = errors.New("cannot delete your own account")
 
 	// Registration OTP errors
 	ErrOTPInvalid        = errors.New("otp code is invalid or has already been used")

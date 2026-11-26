@@ -48,4 +48,6 @@ func RegisterAdminRoutes(mux *http.ServeMux, adminHandler *AdminHandler, securit
 	mux.Handle("PUT /api/v1/admin/users/{id}/role", adminGuard(adminHandler.UpdateRole))
 	// Suspend or reactivate user account
 	mux.Handle("PUT /api/v1/admin/users/{id}/status", adminGuard(adminHandler.UpdateStatus))
+	// Soft-delete user account
+	mux.Handle("DELETE /api/v1/admin/users/{id}", adminGuard(adminHandler.DeleteUser))
 }
