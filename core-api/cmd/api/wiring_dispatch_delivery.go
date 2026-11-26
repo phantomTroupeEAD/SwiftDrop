@@ -3,6 +3,7 @@ package main
 import (
 	"context"
 	"database/sql"
+	"errors"
 	"log"
 	"net/http"
 
@@ -13,6 +14,8 @@ import (
 	dispatchApp "github.com/swiftdrop/core-api/internal/dispatch/application"
 	dispatchInfra "github.com/swiftdrop/core-api/internal/dispatch/infrastructure"
 	dispatchTransport "github.com/swiftdrop/core-api/internal/dispatch/transport"
+	identityApp "github.com/swiftdrop/core-api/internal/identity/application"
+	identityDomain "github.com/swiftdrop/core-api/internal/identity/domain"
 	identityTransport "github.com/swiftdrop/core-api/internal/identity/transport"
 )
 
@@ -22,6 +25,7 @@ func registerDispatchAndDeliveryModules(
 	mux *http.ServeMux,
 	db *sql.DB,
 	sec *identityTransport.SecurityMiddleware,
+	userService *identityApp.UserService,
 ) {
 	var (
 		txMgr         dispatchApp.TransactionManager
@@ -73,6 +77,13 @@ func registerDispatchAndDeliveryModules(
 	reschedUC := dispatchApp.NewRescheduleParcelUseCase(txMgr, courierRepo, asgnRepo, parcelUpdater, outboxWriter)
 	toggleShiftUC := dispatchApp.NewToggleShiftUseCase(courierRepo)
 	candidatesQ := dispatchApp.NewGetCourierCandidatesQueryHandler(pgCourierRepo)
+	var onboardCourierUC *dispatchApp.OnboardCourierUseCase
+	if userService != nil {
+		onboardCourierUC = dispatchApp.NewOnboardCourierUseCase(
+			&identityToDispatchCourierCreator{userService: userService},
+			regCourierUC,
+		)
+	}
 
 	// 2. Delivery Application Use Cases
 	deliveryTxMgr := &dispatchToDeliveryTxAdapter{txMgr: txMgr}
@@ -94,7 +105,7 @@ func registerDispatchAndDeliveryModules(
 		assignCourierUC,
 		cancelAsgnUC,
 		reschedUC,
-	).WithCandidatesQuery(candidatesQ)
+	).WithCandidatesQuery(candidatesQ).WithOnboardCourier(onboardCourierUC)
 	courierShiftHandler := dispatchTransport.NewCourierShiftHandler(toggleShiftUC)
 
 	deliveryHandler := deliveryTransport.NewDeliveryHandler(
@@ -144,4 +155,32 @@ type dispatchToDeliveryOutboxAdapter struct {
 
 func (a *dispatchToDeliveryOutboxAdapter) Write(ctx context.Context, tx *sql.Tx, aggregateType string, aggregateID uuid.UUID, aggregateVersion int, eventType string, payload any, correlationID string) error {
 	return a.writer.Write(ctx, tx, aggregateType, aggregateID, aggregateVersion, eventType, payload, correlationID)
+}
+
+type identityToDispatchCourierCreator struct {
+	userService *identityApp.UserService
+}
+
+func (a *identityToDispatchCourierCreator) CreateCourierAccount(ctx context.Context, actorID, actorRole, email, password, displayName, phone string) (string, error) {
+	u, err := a.userService.CreateCourierAccount(ctx, identityApp.Principal{
+		UserID: actorID,
+		Role:   identityDomain.Role(actorRole),
+	}, email, password, displayName, phone)
+	if err != nil {
+		switch {
+		case errors.Is(err, identityDomain.ErrForbidden):
+			return "", dispatchApp.ErrUnauthorized
+		case errors.Is(err, identityDomain.ErrEmailAlreadyExists):
+			return "", dispatchApp.ErrEmailAlreadyExists
+		case errors.Is(err, identityDomain.ErrWeakPassword):
+			return "", dispatchApp.ErrWeakPassword
+		case errors.Is(err, identityDomain.ErrInvalidEmail):
+			return "", dispatchApp.ErrInvalidEmail
+		case errors.Is(err, identityDomain.ErrInvalidPhone):
+			return "", dispatchApp.ErrInvalidPhone
+		default:
+			return "", err
+		}
+	}
+	return u.ID, nil
 }

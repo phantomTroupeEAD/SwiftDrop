@@ -14,7 +14,60 @@ func TestUserService_AssignRole(t *testing.T) {
 	hasher := infrastructure.NewStandardPasswordHasher()
 	userRepo := infrastructure.NewMockUserRepository(hasher)
 	auditWriter := infrastructure.NewMockAuditWriter()
-	svc := application.NewUserService(userRepo, auditWriter)
+	svc := application.NewUserService(userRepo, auditWriter).WithPasswordHasher(hasher)
+
+	t.Run("CreateUser creates DISPATCHER for Admin and records audit log", func(t *testing.T) {
+		adminActor := application.Principal{
+			UserID: "usr_admin",
+			Email:  "admin@swiftdrop.local",
+			Role:   domain.RoleAdmin,
+		}
+		created, err := svc.CreateUser(ctx, adminActor, application.CreateUserCommand{
+			Email:       "new.dispatcher@swiftdrop.local",
+			Password:    "SecurePass123!",
+			DisplayName: "Nimal Perera",
+			Phone:       "+94771234567",
+			Role:        domain.RoleDispatcher,
+		})
+		if err != nil {
+			t.Fatalf("CreateUser failed: %v", err)
+		}
+		if created.Role != domain.RoleDispatcher || created.Status != domain.StatusActive {
+			t.Fatalf("unexpected user: %+v", created)
+		}
+	})
+
+	t.Run("CreateUser rejects non-Admin", func(t *testing.T) {
+		dispatcherActor := application.Principal{
+			UserID: "usr_disp",
+			Email:  "dispatcher@swiftdrop.local",
+			Role:   domain.RoleDispatcher,
+		}
+		_, err := svc.CreateUser(ctx, dispatcherActor, application.CreateUserCommand{
+			Email:       "denied@swiftdrop.local",
+			Password:    "SecurePass123!",
+			DisplayName: "Denied",
+			Role:        domain.RoleDispatcher,
+		})
+		if err != domain.ErrForbidden {
+			t.Fatalf("expected ErrForbidden, got %v", err)
+		}
+	})
+
+	t.Run("CreateCourierAccount allows Dispatcher and hardcodes COURIER role", func(t *testing.T) {
+		dispatcherActor := application.Principal{
+			UserID: "usr_disp",
+			Email:  "dispatcher@swiftdrop.local",
+			Role:   domain.RoleDispatcher,
+		}
+		created, err := svc.CreateCourierAccount(ctx, dispatcherActor, "new.courier@swiftdrop.local", "SecurePass123!", "Kasun Silva", "+94779876543")
+		if err != nil {
+			t.Fatalf("CreateCourierAccount failed: %v", err)
+		}
+		if created.Role != domain.RoleCourier {
+			t.Fatalf("expected COURIER role, got %s", created.Role)
+		}
+	})
 
 	t.Run("AssignRole successfully promotes user to MERCHANT with tenant_id", func(t *testing.T) {
 		// customer@swiftdrop.local is preloaded

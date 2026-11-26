@@ -20,6 +20,7 @@ type DispatchHandler struct {
 	cancelAssignmentUC *application.CancelAssignmentUseCase
 	rescheduleParcelUC *application.RescheduleParcelUseCase
 	courierCandidatesQ *application.GetCourierCandidatesQueryHandler
+	onboardCourierUC   *application.OnboardCourierUseCase
 }
 
 // NewDispatchHandler constructs a DispatchHandler instance with all required use cases.
@@ -44,6 +45,12 @@ func NewDispatchHandler(
 // WithCandidatesQuery sets the courier candidates query handler.
 func (h *DispatchHandler) WithCandidatesQuery(q *application.GetCourierCandidatesQueryHandler) *DispatchHandler {
 	h.courierCandidatesQ = q
+	return h
+}
+
+// WithOnboardCourier sets the one-step courier onboarding use case.
+func (h *DispatchHandler) WithOnboardCourier(uc *application.OnboardCourierUseCase) *DispatchHandler {
+	h.onboardCourierUC = uc
 	return h
 }
 
@@ -99,6 +106,74 @@ func (h *DispatchHandler) RegisterCourier(w http.ResponseWriter, r *http.Request
 		CurrentZoneID: courier.CurrentZoneID,
 		IsActive:      courier.IsActive,
 		CreatedAt:     courier.CreatedAt,
+	}
+
+	_ = httpx.WriteData(w, http.StatusCreated, resp)
+}
+
+// OnboardCourier godoc
+// @Summary      Onboard new courier
+// @Description  Creates a COURIER user account and registers their fleet profile in one step. Requires DISPATCHER or ADMIN role.
+// @Tags         dispatch
+// @Accept       json
+// @Produce      json
+// @Security     BearerAuth
+// @Param        body body OnboardCourierRequest true "Courier account and fleet payload"
+// @Success      201 {object} CourierProfileResponse
+// @Failure      400 {object} httpx.ErrorEnvelope "Invalid email, phone, password, or zone"
+// @Failure      403 {object} httpx.ErrorEnvelope "Forbidden"
+// @Failure      409 {object} httpx.ErrorEnvelope "Email or employee code already exists"
+// @Failure      422 {object} httpx.ErrorEnvelope "Validation failed"
+// @Router       /api/v1/dispatch/couriers/onboard [post]
+func (h *DispatchHandler) OnboardCourier(w http.ResponseWriter, r *http.Request) {
+	if h.onboardCourierUC == nil {
+		httpx.WriteError(w, r, http.StatusServiceUnavailable, "ONBOARDING_UNAVAILABLE", "Courier onboarding is not configured")
+		return
+	}
+
+	principal, ok := identityTransport.GetPrincipal(r.Context())
+	if !ok || principal == nil {
+		httpx.WriteError(w, r, http.StatusUnauthorized, "AUTH_UNAUTHORIZED", "Authentication required")
+		return
+	}
+
+	var req OnboardCourierRequest
+	if err := httpx.DecodeJSON(w, r, &req, 1024*64); err != nil {
+		httpx.WriteError(w, r, http.StatusBadRequest, "INVALID_REQUEST_BODY", "Malformed or invalid JSON body")
+		return
+	}
+
+	if details := req.Validate(); len(details) > 0 {
+		httpx.WriteError(w, r, http.StatusUnprocessableEntity, "VALIDATION_FAILED", "Validation failed for courier onboarding", details...)
+		return
+	}
+
+	res, err := h.onboardCourierUC.Execute(r.Context(), application.OnboardCourierCommand{
+		ActorID:       principal.UserID,
+		ActorRole:     string(principal.Role),
+		Email:         req.Email,
+		Password:      req.Password,
+		DisplayName:   req.DisplayName,
+		Phone:         req.Phone,
+		EmployeeCode:  req.EmployeeCode,
+		VehicleType:   domain.VehicleType(req.VehicleType),
+		MaxCapacity:   req.MaxCapacity,
+		CurrentZoneID: req.CurrentZoneID,
+	})
+	if err != nil {
+		MapError(w, r, err)
+		return
+	}
+
+	resp := CourierProfileResponse{
+		UserID:        res.Courier.UserID.String(),
+		EmployeeCode:  res.Courier.EmployeeCode,
+		VehicleType:   res.Courier.Vehicle.String(),
+		MaxCapacity:   res.Courier.MaxCapacity,
+		Status:        res.Courier.Status.String(),
+		CurrentZoneID: res.Courier.CurrentZoneID,
+		IsActive:      res.Courier.IsActive,
+		CreatedAt:     res.Courier.CreatedAt,
 	}
 
 	_ = httpx.WriteData(w, http.StatusCreated, resp)

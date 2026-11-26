@@ -82,6 +82,22 @@ export async function registerCourier(token: string | null, input: CourierCreate
   return res.data;
 }
 
+export interface OnboardCourierInput {
+  email: string;
+  password: string;
+  display_name: string;
+  phone?: string;
+  employee_code: string;
+  vehicle_type: VehicleType;
+  max_capacity: number;
+  current_zone_id: string;
+}
+
+export async function onboardCourier(token: string | null, input: OnboardCourierInput): Promise<CourierProfile> {
+  const res = await request<{ data: CourierProfile }>(token, 'POST', '/api/v1/dispatch/couriers/onboard', input);
+  return res.data;
+}
+
 export interface CourierCandidate {
   user_id: string;
   display_name: string;

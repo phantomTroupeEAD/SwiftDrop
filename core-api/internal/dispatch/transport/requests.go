@@ -35,6 +35,42 @@ func (r *RegisterCourierRequest) Validate() []httpx.ErrorDetail {
 	return details
 }
 
+// OnboardCourierRequest represents the JSON payload to create a COURIER user and fleet profile in one step.
+type OnboardCourierRequest struct {
+	Email         string `json:"email"`
+	Password      string `json:"password"`
+	DisplayName   string `json:"display_name"`
+	Phone         string `json:"phone,omitempty"`
+	EmployeeCode  string `json:"employee_code"`
+	VehicleType   string `json:"vehicle_type"`
+	MaxCapacity   int    `json:"max_capacity"`
+	CurrentZoneID string `json:"current_zone_id"`
+}
+
+// Validate checks request invariants for onboarding a new courier.
+func (r *OnboardCourierRequest) Validate() []httpx.ErrorDetail {
+	var details []httpx.ErrorDetail
+	if strings.TrimSpace(r.Email) == "" {
+		details = append(details, httpx.ErrorDetail{Field: "email", Issue: "Email is required"})
+	}
+	if strings.TrimSpace(r.Password) == "" {
+		details = append(details, httpx.ErrorDetail{Field: "password", Issue: "Password is required"})
+	}
+	if strings.TrimSpace(r.DisplayName) == "" {
+		details = append(details, httpx.ErrorDetail{Field: "display_name", Issue: "Display name is required"})
+	}
+	if strings.TrimSpace(r.EmployeeCode) == "" {
+		details = append(details, httpx.ErrorDetail{Field: "employee_code", Issue: "Employee code is required"})
+	}
+	if strings.TrimSpace(r.VehicleType) == "" {
+		details = append(details, httpx.ErrorDetail{Field: "vehicle_type", Issue: "Vehicle type is required (MOTORCYCLE, VAN, TRUCK)"})
+	}
+	if r.MaxCapacity < 0 || r.MaxCapacity > 200 {
+		details = append(details, httpx.ErrorDetail{Field: "max_capacity", Issue: "Max capacity must be between 1 and 200 (or 0 for vehicle default)"})
+	}
+	return details
+}
+
 // AssignParcelRequest represents the JSON payload to assign a parcel to a courier.
 type AssignParcelRequest struct {
 	ParcelID  string `json:"parcel_id"`

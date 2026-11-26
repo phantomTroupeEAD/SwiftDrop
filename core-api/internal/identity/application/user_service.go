@@ -3,6 +3,8 @@ package application
 import (
 	"context"
 	"fmt"
+	"strings"
+	"time"
 
 	"github.com/swiftdrop/core-api/internal/identity/domain"
 )
@@ -11,6 +13,7 @@ import (
 type UserService struct {
 	userRepo    UserRepository
 	auditWriter AuditWriter
+	hasher      PasswordHasher
 }
 
 // NewUserService constructs a configured UserService.
@@ -19,6 +22,137 @@ func NewUserService(userRepo UserRepository, auditWriter AuditWriter) *UserServi
 		userRepo:    userRepo,
 		auditWriter: auditWriter,
 	}
+}
+
+// WithPasswordHasher configures the password hasher required for administrative user creation.
+func (s *UserService) WithPasswordHasher(hasher PasswordHasher) *UserService {
+	s.hasher = hasher
+	return s
+}
+
+// CreateUserCommand defines the inputs for administrative user creation.
+type CreateUserCommand struct {
+	Email       string
+	Password    string
+	DisplayName string
+	Phone       string
+	Role        domain.Role
+	TenantID    *string
+}
+
+// CreateUser creates a new active user account with an explicit role (Admin only).
+func (s *UserService) CreateUser(ctx context.Context, actor Principal, cmd CreateUserCommand) (*domain.User, error) {
+	if actor.Role != domain.RoleAdmin {
+		return nil, domain.ErrForbidden
+	}
+	return s.createAccount(ctx, actor, cmd)
+}
+
+// CreateCourierAccount creates a new active COURIER account (Admin or Dispatcher).
+func (s *UserService) CreateCourierAccount(ctx context.Context, actor Principal, email, password, displayName, phone string) (*domain.User, error) {
+	if actor.Role != domain.RoleAdmin && actor.Role != domain.RoleDispatcher {
+		return nil, domain.ErrForbidden
+	}
+	return s.createAccount(ctx, actor, CreateUserCommand{
+		Email:       email,
+		Password:    password,
+		DisplayName: displayName,
+		Phone:       phone,
+		Role:        domain.RoleCourier,
+	})
+}
+
+func (s *UserService) createAccount(ctx context.Context, actor Principal, cmd CreateUserCommand) (*domain.User, error) {
+	if s.hasher == nil {
+		return nil, fmt.Errorf("password hasher is not configured")
+	}
+
+	emailVO, err := domain.NewEmail(cmd.Email)
+	if err != nil {
+		return nil, domain.ErrInvalidEmail
+	}
+
+	if err := domain.ValidatePlaintextPassword(cmd.Password); err != nil {
+		return nil, err
+	}
+
+	displayName := strings.TrimSpace(cmd.DisplayName)
+	if displayName == "" {
+		return nil, fmt.Errorf("display_name is required")
+	}
+
+	phone := strings.TrimSpace(cmd.Phone)
+	if phone != "" && !e164Regex.MatchString(phone) {
+		return nil, domain.ErrInvalidPhone
+	}
+
+	if !domain.IsValidRole(cmd.Role) {
+		return nil, domain.ErrInvalidRole
+	}
+
+	var tenantID *string
+	if cmd.Role == domain.RoleMerchant {
+		if cmd.TenantID == nil || strings.TrimSpace(*cmd.TenantID) == "" {
+			return nil, domain.ErrTenantRequired
+		}
+		trimmed := strings.TrimSpace(*cmd.TenantID)
+		tenantID = &trimmed
+	}
+
+	if _, err := s.userRepo.FindByEmail(ctx, emailVO.String()); err == nil {
+		return nil, domain.ErrEmailAlreadyExists
+	}
+
+	passwordHash, err := s.hasher.HashPassword(cmd.Password)
+	if err != nil {
+		return nil, fmt.Errorf("failed to hash password: %w", err)
+	}
+
+	now := time.Now().UTC()
+	newUser := domain.NewUser(
+		newEntityID(),
+		emailVO,
+		passwordHash,
+		displayName,
+		phone,
+		cmd.Role,
+		tenantID,
+		domain.StatusActive,
+		now,
+		now,
+	)
+	newUser.EmailVerified = true
+	newUser.TermsAcceptedAt = &now
+	if parts := strings.SplitN(displayName, " ", 2); len(parts) == 2 {
+		newUser.FirstName = parts[0]
+		newUser.LastName = parts[1]
+	} else {
+		newUser.FirstName = displayName
+	}
+
+	if err := s.userRepo.Save(ctx, newUser); err != nil {
+		return nil, fmt.Errorf("failed to save user: %w", err)
+	}
+
+	if s.auditWriter != nil {
+		meta := map[string]interface{}{
+			"role":  string(newUser.Role),
+			"email": newUser.Email.String(),
+		}
+		if tenantID != nil {
+			meta["tenant_id"] = *tenantID
+		}
+		_ = s.auditWriter.WriteAuditLog(ctx, AuditEntry{
+			ActorID:    actor.UserID,
+			ActorRole:  string(actor.Role),
+			Action:     "USER_CREATED",
+			EntityType: "USER",
+			EntityID:   newUser.ID,
+			Metadata:   meta,
+		})
+	}
+
+	return newUser, nil
 }
 
 // AssignRole directly assigns a new role and optional tenant to a user.

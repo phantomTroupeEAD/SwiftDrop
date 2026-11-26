@@ -20,7 +20,7 @@ func setupAdminTestRouter() (*http.ServeMux, application.TokenProvider, *applica
 	userRepo := infrastructure.NewMockUserRepository(hasher)
 	auditWriter := infrastructure.NewMockAuditWriter()
 
-	userService := application.NewUserService(userRepo, auditWriter)
+	userService := application.NewUserService(userRepo, auditWriter).WithPasswordHasher(hasher)
 	security := transport.NewSecurityMiddleware(tokenProvider)
 	adminHandler := transport.NewAdminHandler(userService)
 
@@ -153,6 +153,53 @@ func TestAdminHandler_ListUsers_and_UpdateRole(t *testing.T) {
 
 		if rec2.Code != http.StatusOK {
 			t.Fatalf("Expected 200 OK on reactivate, got %d: %s", rec2.Code, rec2.Body.String())
+		}
+	})
+
+	t.Run("POST /admin/users creates DISPATCHER for Admin and rejects non-admin", func(t *testing.T) {
+		payload, _ := json.Marshal(map[string]interface{}{
+			"email":        "staff.dispatcher@swiftdrop.local",
+			"password":     "SecurePass123!",
+			"display_name": "Ruwan Jayawardena",
+			"phone":        "+94771112233",
+			"role":         "DISPATCHER",
+		})
+		// Non-admin rejected
+		reqDenied := httptest.NewRequest(http.MethodPost, "/api/v1/admin/users", bytes.NewBuffer(payload))
+		reqDenied.Header.Set("Authorization", "Bearer "+customerToken)
+		reqDenied.Header.Set("Content-Type", "application/json")
+		recDenied := httptest.NewRecorder()
+		mux.ServeHTTP(recDenied, reqDenied)
+		if recDenied.Code != http.StatusForbidden {
+			t.Fatalf("Expected 403 Forbidden, got %d", recDenied.Code)
+		}
+
+		// Admin succeeds
+		req := httptest.NewRequest(http.MethodPost, "/api/v1/admin/users", bytes.NewBuffer(payload))
+		req.Header.Set("Authorization", "Bearer "+adminToken)
+		req.Header.Set("Content-Type", "application/json")
+		rec := httptest.NewRecorder()
+		mux.ServeHTTP(rec, req)
+		if rec.Code != http.StatusCreated {
+			t.Fatalf("Expected 201 Created, got %d: %s", rec.Code, rec.Body.String())
+		}
+
+		var res struct {
+			Data transport.UserDTO `json:"data"`
+		}
+		_ = json.NewDecoder(rec.Body).Decode(&res)
+		if res.Data.Role != domain.RoleDispatcher || res.Data.Email != "staff.dispatcher@swiftdrop.local" {
+			t.Fatalf("Unexpected created user DTO: %+v", res.Data)
+		}
+
+		// Duplicate email returns 409
+		reqDup := httptest.NewRequest(http.MethodPost, "/api/v1/admin/users", bytes.NewBuffer(payload))
+		reqDup.Header.Set("Authorization", "Bearer "+adminToken)
+		reqDup.Header.Set("Content-Type", "application/json")
+		recDup := httptest.NewRecorder()
+		mux.ServeHTTP(recDup, reqDup)
+		if recDup.Code != http.StatusConflict {
+			t.Fatalf("Expected 409 Conflict for duplicate email, got %d", recDup.Code)
 		}
 	})
 }

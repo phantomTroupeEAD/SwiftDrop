@@ -20,16 +20,17 @@ import {
 } from "../admin-console/ui";
 import {
   listCourierCandidates,
+  onboardCourier,
   registerCourier,
   type CourierCandidate,
   type CourierCreateInput,
+  type OnboardCourierInput,
   type VehicleType,
   type ZoneOption,
 } from "./fleetApi";
 
-// Adds a courier profile for an account that already has the COURIER role (dispatch API.md
-// section 1). Both admins and dispatchers query the dedicated candidates endpoint to pick an
-// unprovisioned courier account, with a manual UUID entry fallback.
+// Adds a courier: defaults to one-step onboarding (creates COURIER account + fleet profile),
+// with a toggle to link an existing COURIER account via candidates or manual UUID.
 
 const VEHICLES: { value: VehicleType; label: string }[] = [
   { value: "MOTORCYCLE", label: "Motorcycle" },
@@ -40,8 +41,13 @@ const CODE_MAX = 20; // employee_code column is VARCHAR(20)
 const CAP_MIN = 1;
 const CAP_MAX = 200;
 const UUID = /^[0-9a-f]{8}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{12}$/i;
+const E164 = /^\+[1-9]\d{6,14}$/;
 
 interface Errors {
+  displayName?: string;
+  email?: string;
+  phone?: string;
+  password?: string;
   user?: string;
   code?: string;
   vehicle?: string;
@@ -50,6 +56,10 @@ interface Errors {
 }
 
 const FIELD_FOR: Record<string, keyof Errors> = {
+  display_name: "displayName",
+  email: "email",
+  phone: "phone",
+  password: "password",
   user_id: "user",
   employee_code: "code",
   vehicle_type: "vehicle",
@@ -75,9 +85,14 @@ export const AddCourierModal: React.FC<AddCourierModalProps> = ({
   onClose,
   onSaved,
 }) => {
+  const [linkExisting, setLinkExisting] = useState(false);
   const [candidates, setCandidates] = useState<CourierCandidate[] | null>(null);
   const [candidatesError, setCandidatesError] = useState<ApiError | null>(null);
   const [manualEntry, setManualEntry] = useState(false);
+  const [displayName, setDisplayName] = useState("");
+  const [email, setEmail] = useState("");
+  const [phone, setPhone] = useState("");
+  const [password, setPassword] = useState("");
   const [userId, setUserId] = useState("");
   const [code, setCode] = useState("");
   const [vehicle, setVehicle] = useState<VehicleType>("MOTORCYCLE");
@@ -88,6 +103,7 @@ export const AddCourierModal: React.FC<AddCourierModalProps> = ({
   const [saving, setSaving] = useState(false);
 
   useEffect(() => {
+    if (!linkExisting) return;
     let cancelled = false;
     listCourierCandidates(token)
       .then((res) => !cancelled && setCandidates(res))
@@ -103,7 +119,7 @@ export const AddCourierModal: React.FC<AddCourierModalProps> = ({
     return () => {
       cancelled = true;
     };
-  }, [token]);
+  }, [token, linkExisting]);
 
   const available = useMemo(
     () => (candidates ?? []).filter((c) => !existingIds.has(c.user_id)),
@@ -113,13 +129,22 @@ export const AddCourierModal: React.FC<AddCourierModalProps> = ({
 
   const validate = (): Errors => {
     const e: Errors = {};
-    if (!userId.trim())
-      e.user = manualEntry
-        ? "Enter the courier account id."
-        : "Choose a courier candidate.";
-    else if (!UUID.test(userId.trim()))
-      e.user =
-        "The account id must look like 3fa85f64-5717-4562-b3fc-2c963f66afa6.";
+    if (linkExisting) {
+      if (!userId.trim())
+        e.user = manualEntry
+          ? "Enter the courier account id."
+          : "Choose a courier candidate.";
+      else if (!UUID.test(userId.trim()))
+        e.user =
+          "The account id must look like 3fa85f64-5717-4562-b3fc-2c963f66afa6.";
+    } else {
+      if (!displayName.trim()) e.displayName = "Enter the courier's full name.";
+      if (!email.trim() || !email.includes("@")) e.email = "Enter a valid email address.";
+      if (phone.trim() && !E164.test(phone.trim()))
+        e.phone = "Use international format, e.g. +94771234567.";
+      if (password.length < 8 || !/[A-Za-z]/.test(password) || !/\d/.test(password))
+        e.password = "Use at least 8 characters with a letter and a number.";
+    }
     if (!code.trim()) e.code = "Enter an employee code.";
     else if (code.trim().length > CODE_MAX)
       e.code = `Use at most ${CODE_MAX} characters.`;
@@ -139,24 +164,47 @@ export const AddCourierModal: React.FC<AddCourierModalProps> = ({
     setErrors(found);
     if (Object.keys(found).length > 0) return;
 
-    const input: CourierCreateInput = {
-      user_id: userId.trim(),
-      employee_code: code.trim(),
-      vehicle_type: vehicle,
-      max_capacity: capacity.trim() === "" ? 0 : Number(capacity),
-      current_zone_id: zone,
-    };
     setSaving(true);
     try {
-      const saved = await registerCourier(token, input);
-      onSaved(`Courier ${saved.employee_code} added. They start off shift.`);
+      if (linkExisting) {
+        const input: CourierCreateInput = {
+          user_id: userId.trim(),
+          employee_code: code.trim(),
+          vehicle_type: vehicle,
+          max_capacity: capacity.trim() === "" ? 0 : Number(capacity),
+          current_zone_id: zone,
+        };
+        const saved = await registerCourier(token, input);
+        onSaved(`Courier ${saved.employee_code} added. They start off shift.`);
+      } else {
+        const input: OnboardCourierInput = {
+          display_name: displayName.trim(),
+          email: email.trim(),
+          password,
+          phone: phone.trim() || undefined,
+          employee_code: code.trim(),
+          vehicle_type: vehicle,
+          max_capacity: capacity.trim() === "" ? 0 : Number(capacity),
+          current_zone_id: zone,
+        };
+        const saved = await onboardCourier(token, input);
+        onSaved(`Courier ${saved.employee_code} (${email.trim()}) added. They start off shift.`);
+      }
     } catch (err) {
       const api =
         err instanceof ApiError
           ? err
           : new ApiError(0, "UNKNOWN", "Couldn't add the courier. Try again.");
       const next: Errors = {};
-      if (api.code === "COURIER_PROFILE_EXISTS")
+      if (api.code === "EMAIL_ALREADY_EXISTS")
+        next.email = "An account with this email already exists.";
+      else if (api.code === "INVALID_EMAIL")
+        next.email = "Enter a valid email address.";
+      else if (api.code === "WEAK_PASSWORD")
+        next.password = "Use at least 8 characters with a letter and a number.";
+      else if (api.code === "INVALID_PHONE")
+        next.phone = "Use international format, e.g. +94771234567.";
+      else if (api.code === "COURIER_PROFILE_EXISTS")
         next.user = "This account already has a courier profile.";
       else if (api.code === "USER_NOT_A_COURIER")
         next.user =
@@ -180,7 +228,11 @@ export const AddCourierModal: React.FC<AddCourierModalProps> = ({
   return (
     <AdminDialog
       title="Add a courier"
-      description="Create the fleet profile for an account that has the Courier role. The courier starts off shift."
+      description={
+        linkExisting
+          ? "Link a fleet profile to an existing account that has the Courier role. They start off shift."
+          : "Create a Courier account and fleet profile in one step. They start off shift."
+      }
       onClose={onClose}
       busy={saving}
       testId="fleet-add-dialog"
@@ -199,7 +251,97 @@ export const AddCourierModal: React.FC<AddCourierModalProps> = ({
             </Banner>
           )}
 
-          <div className="grid content-start gap-1.5">
+          <div className="flex items-center justify-between gap-2">
+            <span className="text-xs font-medium text-text-muted">
+              {linkExisting ? "Linking an existing Courier account" : "New Courier account"}
+            </span>
+            <Button
+              type="button"
+              variant="ghost"
+              size="sm"
+              className="h-auto p-0 text-xs text-text-muted hover:text-text"
+              onClick={() => {
+                setLinkExisting((v) => !v);
+                setErrors({});
+                setBanner(null);
+              }}
+              data-testid="fleet-toggle-link-mode"
+            >
+              {linkExisting ? "Create new courier account" : "Link existing account"}
+            </Button>
+          </div>
+
+          {!linkExisting ? (
+            <div className="grid gap-4 sm:grid-cols-2">
+              <div className="grid content-start gap-1.5">
+                <Label htmlFor="fleet-display-name">Full name</Label>
+                <Input
+                  id="fleet-display-name"
+                  data-testid="fleet-add-name"
+                  value={displayName}
+                  onChange={(e) => {
+                    setDisplayName(e.target.value);
+                    setErrors((x) => ({ ...x, displayName: undefined }));
+                  }}
+                  placeholder="Kasun Perera"
+                  aria-invalid={Boolean(errors.displayName)}
+                  aria-describedby={errors.displayName ? "fleet-name-error" : undefined}
+                />
+                {errors.displayName && <FieldError id="fleet-name-error">{errors.displayName}</FieldError>}
+              </div>
+              <div className="grid content-start gap-1.5">
+                <Label htmlFor="fleet-email">Email</Label>
+                <Input
+                  id="fleet-email"
+                  data-testid="fleet-add-email"
+                  type="email"
+                  value={email}
+                  onChange={(e) => {
+                    setEmail(e.target.value);
+                    setErrors((x) => ({ ...x, email: undefined }));
+                  }}
+                  placeholder="kasun@swiftdrop.local"
+                  aria-invalid={Boolean(errors.email)}
+                  aria-describedby={errors.email ? "fleet-email-error" : undefined}
+                />
+                {errors.email && <FieldError id="fleet-email-error">{errors.email}</FieldError>}
+              </div>
+              <div className="grid content-start gap-1.5">
+                <Label htmlFor="fleet-phone">Phone (optional)</Label>
+                <Input
+                  id="fleet-phone"
+                  data-testid="fleet-add-phone"
+                  value={phone}
+                  onChange={(e) => {
+                    setPhone(e.target.value);
+                    setErrors((x) => ({ ...x, phone: undefined }));
+                  }}
+                  placeholder="+94771234567"
+                  aria-invalid={Boolean(errors.phone)}
+                  aria-describedby={errors.phone ? "fleet-phone-error" : undefined}
+                />
+                {errors.phone && <FieldError id="fleet-phone-error">{errors.phone}</FieldError>}
+              </div>
+              <div className="grid content-start gap-1.5">
+                <Label htmlFor="fleet-password">Temporary password</Label>
+                <Input
+                  id="fleet-password"
+                  data-testid="fleet-add-password"
+                  type="password"
+                  value={password}
+                  onChange={(e) => {
+                    setPassword(e.target.value);
+                    setErrors((x) => ({ ...x, password: undefined }));
+                  }}
+                  placeholder="Min 8 chars, letter + digit"
+                  aria-invalid={Boolean(errors.password)}
+                  aria-describedby={errors.password ? "fleet-password-error" : undefined}
+                />
+                {errors.password && <FieldError id="fleet-password-error">{errors.password}</FieldError>}
+              </div>
+            </div>
+          ) : (
+            <div className="grid content-start gap-1.5">
             <div className="flex items-center justify-between gap-2">
               <Label htmlFor="fleet-user">
                 {manualEntry ? "Courier account id" : "Courier candidate"}
@@ -235,8 +377,7 @@ export const AddCourierModal: React.FC<AddCourierModalProps> = ({
                 {noCandidates && (
                   <Banner tone="info" testId="fleet-add-no-accounts">
                     Every account with the Courier role already has a profile.
-                    To add someone new, first give their account the Courier
-                    role under Users and roles.
+                    Switch to &ldquo;Create new courier account&rdquo; above to add someone new.
                   </Banner>
                 )}
                 {available.length > 0 && (
@@ -296,7 +437,8 @@ export const AddCourierModal: React.FC<AddCourierModalProps> = ({
             {errors.user && (
               <FieldError id="fleet-user-error">{errors.user}</FieldError>
             )}
-          </div>
+            </div>
+          )}
 
           <div className="grid gap-4 sm:grid-cols-2">
             <div className="grid content-start gap-1.5">
@@ -418,7 +560,7 @@ export const AddCourierModal: React.FC<AddCourierModalProps> = ({
           </Button>
           <Button
             type="submit"
-            disabled={saving || (!manualEntry && noCandidates)}
+            disabled={saving || (linkExisting && !manualEntry && noCandidates)}
             data-testid="fleet-add-save-btn"
           >
             {saving ? <Busy label="Adding..." /> : "Add courier"}

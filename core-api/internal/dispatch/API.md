@@ -53,6 +53,41 @@ Onboards an existing authenticated user into the operational courier delivery fl
 
 ---
 
+## 1.0.1 Onboard New Courier (One-Step Account + Fleet Profile)
+
+Creates a new `COURIER`-role user account and registers their operational fleet profile in one workflow. Allowed for both `DISPATCHER` and `ADMIN` roles (`COURIER` role is hardcoded server-side).
+
+- **Method / Path:** `POST /api/v1/dispatch/couriers/onboard`
+- **Auth Required:** Bearer JWT (`ADMIN`, `DISPATCHER`)
+- **Headers:**
+  - `Authorization: Bearer <token>`
+  - `Content-Type: application/json`
+
+### Request Body
+```json
+{
+  "email": "kasun@swiftdrop.local",
+  "password": "SecurePassword123",
+  "display_name": "Kasun Perera",
+  "phone": "+94771234567",
+  "employee_code": "CR-7001",
+  "vehicle_type": "MOTORCYCLE",
+  "max_capacity": 25,
+  "current_zone_id": "ZONE_COLOMBO_01"
+}
+```
+
+### Success Response (`201 Created`)
+Returns the created `CourierProfileResponse` (`{ "data": { user_id, employee_code, vehicle_type, max_capacity, status: "OFF_SHIFT", current_zone_id, is_active: true, created_at } }`).
+
+### Error Responses
+- `400 Bad Request`: `INVALID_EMAIL`, `WEAK_PASSWORD`, `INVALID_PHONE`, `INVALID_VEHICLE_TYPE`, `INVALID_ZONE_ID`
+- `403 Forbidden`: `AUTH_FORBIDDEN`
+- `409 Conflict`: `EMAIL_ALREADY_EXISTS`, `COURIER_PROFILE_EXISTS`
+- `422 Unprocessable Entity`: `VALIDATION_FAILED`
+
+---
+
 ## 1.1 List Eligible Courier Candidates
 
 Retrieves active identity users holding the `COURIER` role who do not yet have an active operational profile in the delivery fleet. Used by the Dispatcher frontend to populate onboarding dropdown selections without requiring manual UUID entry.

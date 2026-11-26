@@ -24,6 +24,11 @@ func RegisterRoutes(
 	)
 
 	mux.Handle(
+		"POST /api/v1/dispatch/couriers/onboard",
+		security.Authenticate(dispatcherOrAdmin(http.HandlerFunc(dispatchHandler.OnboardCourier))),
+	)
+
+	mux.Handle(
 		"GET /api/v1/dispatch/couriers",
 		security.Authenticate(dispatcherOrAdmin(http.HandlerFunc(dispatchHandler.ListCouriers))),
 	)

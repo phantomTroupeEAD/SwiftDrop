@@ -1,5 +1,5 @@
 import React, { useCallback, useEffect, useMemo, useState } from 'react';
-import { ChevronLeft, ChevronRight, RefreshCw, Search, Users } from 'lucide-react';
+import { ChevronLeft, ChevronRight, Plus, RefreshCw, Search, Users } from 'lucide-react';
 import { Badge } from '@/shared/components/ui/badge';
 import { Button } from '@/shared/components/ui/button';
 import { Card, CardContent, CardDescription, CardHeader, CardTitle } from '@/shared/components/ui/card';
@@ -11,7 +11,8 @@ import { Skeleton } from '@/shared/components/ui/skeleton';
 import { Table, TableBody, TableCell, TableHead, TableHeader, TableRow } from '@/shared/components/ui/table';
 import type { Role, User } from '@/shared/types/auth';
 import { ApiError } from '../api';
-import { changeUserRole, listUsers, setUserStatus } from './consoleApi';
+import { listZoneOptions, onboardCourier, type VehicleType, type ZoneOption } from '../fleet/fleetApi';
+import { changeUserRole, createUser, listUsers, setUserStatus } from './consoleApi';
 import { AdminDialog, Banner, Busy, FieldError, FieldHint } from './ui';
 
 const PER_PAGE_CHOICES = ['10', '20', '50', '100'];
@@ -48,6 +49,7 @@ export const UsersPanel: React.FC<UsersPanelProps> = ({ token, currentUserId, on
   const [query, setQuery] = useState('');
   const [roleUser, setRoleUser] = useState<User | null>(null);
   const [suspendUser, setSuspendUser] = useState<User | null>(null);
+  const [creating, setCreating] = useState(false);
   const [rowBusy, setRowBusy] = useState<string | null>(null);
   const [rowError, setRowError] = useState<ApiError | null>(null);
 
@@ -106,17 +108,22 @@ export const UsersPanel: React.FC<UsersPanelProps> = ({ token, currentUserId, on
           <CardTitle id="users-title">Users and access</CardTitle>
           <CardDescription>Find an account, change its role, or suspend it.</CardDescription>
         </div>
-        <Button
-          type="button"
-          variant="outline"
-          size="icon"
-          onClick={() => void load()}
-          disabled={loading}
-          aria-label="Refresh users"
-          title="Refresh users"
-        >
-          <RefreshCw className={loading ? 'animate-spin' : undefined} aria-hidden="true" />
-        </Button>
+        <div className="flex items-center gap-2">
+          <Button
+            type="button"
+            variant="outline"
+            size="icon"
+            onClick={() => void load()}
+            disabled={loading}
+            aria-label="Refresh users"
+            title="Refresh users"
+          >
+            <RefreshCw className={loading ? 'animate-spin' : undefined} aria-hidden="true" />
+          </Button>
+          <Button type="button" onClick={() => setCreating(true)} data-testid="admin-users-add-btn">
+            <Plus aria-hidden="true" /> Add user
+          </Button>
+        </div>
       </CardHeader>
 
       <CardContent className="grid gap-4">
@@ -348,6 +355,18 @@ export const UsersPanel: React.FC<UsersPanelProps> = ({ token, currentUserId, on
         )}
       </CardContent>
 
+      {creating && (
+        <CreateUserDialog
+          token={token}
+          onClose={() => setCreating(false)}
+          onSaved={(message) => {
+            setCreating(false);
+            onNotice(message);
+            onChanged();
+            void load();
+          }}
+        />
+      )}
       {roleUser && (
         <RoleDialog
           user={roleUser}
@@ -531,6 +550,286 @@ const SuspendDialog: React.FC<{ user: User; token: string | null; onClose: () =>
           {saving ? <Busy label="Suspending…" /> : 'Suspend account'}
         </Button>
       </DialogFooter>
+    </AdminDialog>
+  );
+};
+
+const CREATE_VEHICLES: { value: VehicleType; label: string }[] = [
+  { value: 'MOTORCYCLE', label: 'Motorcycle' },
+  { value: 'VAN', label: 'Van' },
+  { value: 'TRUCK', label: 'Truck' },
+];
+const E164_PHONE = /^\+[1-9]\d{6,14}$/;
+
+const CreateUserDialog: React.FC<{
+  token: string | null;
+  onClose: () => void;
+  onSaved: (message: string) => void;
+}> = ({ token, onClose, onSaved }) => {
+  const [role, setRole] = useState<Role>('DISPATCHER');
+  const [displayName, setDisplayName] = useState('');
+  const [email, setEmail] = useState('');
+  const [phone, setPhone] = useState('');
+  const [password, setPassword] = useState('');
+  const [tenantId, setTenantId] = useState('');
+  const [zones, setZones] = useState<ZoneOption[]>([]);
+  const [employeeCode, setEmployeeCode] = useState('');
+  const [vehicleType, setVehicleType] = useState<VehicleType>('MOTORCYCLE');
+  const [maxCapacity, setMaxCapacity] = useState('');
+  const [zoneId, setZoneId] = useState('');
+  const [errors, setErrors] = useState<Record<string, string | undefined>>({});
+  const [banner, setBanner] = useState<ApiError | null>(null);
+  const [saving, setSaving] = useState(false);
+
+  useEffect(() => {
+    if (role !== 'COURIER' || zones.length > 0) return;
+    listZoneOptions().then(setZones).catch(() => setZones([]));
+  }, [role, zones.length]);
+
+  const validate = (): Record<string, string | undefined> => {
+    const e: Record<string, string | undefined> = {};
+    if (!displayName.trim()) e.displayName = 'Enter a full name.';
+    if (!email.trim() || !email.includes('@')) e.email = 'Enter a valid email address.';
+    if (phone.trim() && !E164_PHONE.test(phone.trim())) e.phone = 'Use international format, e.g. +94771234567.';
+    if (password.length < 8 || !/[A-Za-z]/.test(password) || !/\d/.test(password)) {
+      e.password = 'Use at least 8 characters with a letter and a number.';
+    }
+    if (role === 'MERCHANT' && !tenantId.trim()) e.tenantId = 'Enter the merchant tenant ID.';
+    if (role === 'COURIER') {
+      if (!employeeCode.trim()) e.employeeCode = 'Enter an employee code.';
+      else if (employeeCode.trim().length > 20) e.employeeCode = 'Use at most 20 characters.';
+      if (maxCapacity.trim() !== '') {
+        const n = Number(maxCapacity);
+        if (!Number.isInteger(n) || n < 1 || n > 200) e.maxCapacity = 'Enter a whole number from 1 to 200, or leave blank.';
+      }
+      if (!zoneId) e.zoneId = 'Choose a starting zone.';
+    }
+    return e;
+  };
+
+  const submit = async (ev: React.FormEvent) => {
+    ev.preventDefault();
+    setBanner(null);
+    const found = validate();
+    setErrors(found);
+    if (Object.keys(found).length > 0) return;
+
+    setSaving(true);
+    try {
+      if (role === 'COURIER') {
+        const saved = await onboardCourier(token, {
+          display_name: displayName.trim(),
+          email: email.trim(),
+          password,
+          phone: phone.trim() || undefined,
+          employee_code: employeeCode.trim(),
+          vehicle_type: vehicleType,
+          max_capacity: maxCapacity.trim() === '' ? 0 : Number(maxCapacity),
+          current_zone_id: zoneId,
+        });
+        onSaved(`Courier ${saved.employee_code} (${email.trim()}) created and ready for dispatch.`);
+      } else {
+        const created = await createUser(token, {
+          display_name: displayName.trim(),
+          email: email.trim(),
+          password,
+          phone: phone.trim() || undefined,
+          role,
+          tenant_id: role === 'MERCHANT' ? tenantId.trim() : null,
+        });
+        onSaved(`Account ${created.email} created with role ${created.role}.`);
+      }
+    } catch (err) {
+      const api = err instanceof ApiError ? err : new ApiError(0, 'UNKNOWN', "Couldn't create the account. Try again.");
+      setBanner(api);
+    } finally {
+      setSaving(false);
+    }
+  };
+
+  return (
+    <AdminDialog
+      title="Add user"
+      description="Create a staff, courier, or portal account directly."
+      onClose={onClose}
+      busy={saving}
+      testId="admin-user-create-dialog"
+    >
+      <form onSubmit={submit} noValidate>
+        <div className="grid max-h-96 gap-4 overflow-y-auto px-5 py-5">
+          {banner && (
+            <Banner tone="err" reference={banner.correlationId}>
+              {banner.message}
+            </Banner>
+          )}
+          <div className="grid gap-1.5">
+            <Label htmlFor="create-role">Role</Label>
+            <Select value={role} onValueChange={(v) => { setRole(v as Role); setErrors({}); }} disabled={saving}>
+              <SelectTrigger id="create-role" data-testid="admin-user-create-role">
+                <SelectValue />
+              </SelectTrigger>
+              <SelectContent>
+                {ROLES.map((r) => (
+                  <SelectItem key={r} value={r}>
+                    {r} — {ROLE_HELP[r]}
+                  </SelectItem>
+                ))}
+              </SelectContent>
+            </Select>
+          </div>
+          <div className="grid gap-4 sm:grid-cols-2">
+            <div className="grid content-start gap-1.5">
+              <Label htmlFor="create-name">Full name</Label>
+              <Input
+                id="create-name"
+                data-testid="admin-user-create-name"
+                value={displayName}
+                onChange={(e) => { setDisplayName(e.target.value); setErrors((x) => ({ ...x, displayName: undefined })); }}
+                disabled={saving}
+                placeholder="Nimal Perera"
+                aria-invalid={Boolean(errors.displayName)}
+                aria-describedby={errors.displayName ? 'create-name-error' : undefined}
+              />
+              {errors.displayName && <FieldError id="create-name-error">{errors.displayName}</FieldError>}
+            </div>
+            <div className="grid content-start gap-1.5">
+              <Label htmlFor="create-email">Email</Label>
+              <Input
+                id="create-email"
+                data-testid="admin-user-create-email"
+                type="email"
+                value={email}
+                onChange={(e) => { setEmail(e.target.value); setErrors((x) => ({ ...x, email: undefined })); }}
+                disabled={saving}
+                placeholder="nimal@swiftdrop.local"
+                aria-invalid={Boolean(errors.email)}
+                aria-describedby={errors.email ? 'create-email-error' : undefined}
+              />
+              {errors.email && <FieldError id="create-email-error">{errors.email}</FieldError>}
+            </div>
+            <div className="grid content-start gap-1.5">
+              <Label htmlFor="create-phone">Phone (optional)</Label>
+              <Input
+                id="create-phone"
+                data-testid="admin-user-create-phone"
+                value={phone}
+                onChange={(e) => { setPhone(e.target.value); setErrors((x) => ({ ...x, phone: undefined })); }}
+                disabled={saving}
+                placeholder="+94771234567"
+                aria-invalid={Boolean(errors.phone)}
+                aria-describedby={errors.phone ? 'create-phone-error' : undefined}
+              />
+              {errors.phone && <FieldError id="create-phone-error">{errors.phone}</FieldError>}
+            </div>
+            <div className="grid content-start gap-1.5">
+              <Label htmlFor="create-password">Temporary password</Label>
+              <Input
+                id="create-password"
+                data-testid="admin-user-create-password"
+                type="password"
+                value={password}
+                onChange={(e) => { setPassword(e.target.value); setErrors((x) => ({ ...x, password: undefined })); }}
+                disabled={saving}
+                placeholder="Min 8 chars, letter + digit"
+                aria-invalid={Boolean(errors.password)}
+                aria-describedby={errors.password ? 'create-password-error' : undefined}
+              />
+              {errors.password && <FieldError id="create-password-error">{errors.password}</FieldError>}
+            </div>
+          </div>
+
+          {role === 'MERCHANT' && (
+            <div className="grid gap-1.5">
+              <Label htmlFor="create-tenant">Merchant tenant ID</Label>
+              <Input
+                id="create-tenant"
+                className="font-mono"
+                value={tenantId}
+                onChange={(e) => { setTenantId(e.target.value); setErrors((x) => ({ ...x, tenantId: undefined })); }}
+                disabled={saving}
+                placeholder="mrc_01HMERCHANTTENANT00001"
+                aria-invalid={Boolean(errors.tenantId)}
+                aria-describedby={errors.tenantId ? 'create-tenant-error' : undefined}
+              />
+              {errors.tenantId && <FieldError id="create-tenant-error">{errors.tenantId}</FieldError>}
+            </div>
+          )}
+
+          {role === 'COURIER' && (
+            <div className="grid gap-4 rounded-md border border-border bg-surface-subtle p-4 sm:grid-cols-2">
+              <div className="grid content-start gap-1.5">
+                <Label htmlFor="create-emp-code">Employee code</Label>
+                <Input
+                  id="create-emp-code"
+                  data-testid="admin-user-create-emp-code"
+                  className="font-mono"
+                  value={employeeCode}
+                  onChange={(e) => { setEmployeeCode(e.target.value); setErrors((x) => ({ ...x, employeeCode: undefined })); }}
+                  disabled={saving}
+                  placeholder="CR-7001"
+                  aria-invalid={Boolean(errors.employeeCode)}
+                  aria-describedby={errors.employeeCode ? 'create-emp-error' : undefined}
+                />
+                {errors.employeeCode && <FieldError id="create-emp-error">{errors.employeeCode}</FieldError>}
+              </div>
+              <div className="grid content-start gap-1.5">
+                <Label htmlFor="create-vehicle">Vehicle</Label>
+                <Select value={vehicleType} onValueChange={(v) => setVehicleType(v as VehicleType)} disabled={saving}>
+                  <SelectTrigger id="create-vehicle" data-testid="admin-user-create-vehicle">
+                    <SelectValue />
+                  </SelectTrigger>
+                  <SelectContent>
+                    {CREATE_VEHICLES.map((v) => (
+                      <SelectItem key={v.value} value={v.value}>
+                        {v.label}
+                      </SelectItem>
+                    ))}
+                  </SelectContent>
+                </Select>
+              </div>
+              <div className="grid content-start gap-1.5">
+                <Label htmlFor="create-capacity">Capacity (optional)</Label>
+                <Input
+                  id="create-capacity"
+                  className="font-mono tabular-nums"
+                  inputMode="numeric"
+                  value={maxCapacity}
+                  onChange={(e) => { setMaxCapacity(e.target.value); setErrors((x) => ({ ...x, maxCapacity: undefined })); }}
+                  disabled={saving}
+                  placeholder="Vehicle default"
+                  aria-invalid={Boolean(errors.maxCapacity)}
+                  aria-describedby={errors.maxCapacity ? 'create-cap-error' : undefined}
+                />
+                {errors.maxCapacity && <FieldError id="create-cap-error">{errors.maxCapacity}</FieldError>}
+              </div>
+              <div className="grid content-start gap-1.5">
+                <Label htmlFor="create-zone">Starting zone</Label>
+                <Select value={zoneId} onValueChange={(v) => { setZoneId(v); setErrors((x) => ({ ...x, zoneId: undefined })); }} disabled={saving}>
+                  <SelectTrigger id="create-zone" data-testid="admin-user-create-zone" aria-invalid={Boolean(errors.zoneId)} aria-describedby={errors.zoneId ? 'create-zone-error' : undefined}>
+                    <SelectValue placeholder="Choose a zone" />
+                  </SelectTrigger>
+                  <SelectContent>
+                    {zones.map((z) => (
+                      <SelectItem key={z.id} value={z.id}>
+                        {z.name} ({z.code})
+                      </SelectItem>
+                    ))}
+                  </SelectContent>
+                </Select>
+                {errors.zoneId && <FieldError id="create-zone-error">{errors.zoneId}</FieldError>}
+              </div>
+            </div>
+          )}
+        </div>
+        <DialogFooter>
+          <Button type="button" variant="outline" onClick={onClose} disabled={saving}>
+            Cancel
+          </Button>
+          <Button type="submit" disabled={saving} data-testid="admin-user-create-save-btn">
+            {saving ? <Busy label="Creating…" /> : 'Create account'}
+          </Button>
+        </DialogFooter>
+      </form>
     </AdminDialog>
   );
 };

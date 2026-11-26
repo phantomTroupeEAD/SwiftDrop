@@ -243,6 +243,20 @@ Completes progressive onboarding (phone number + terms acceptance).
 Lists users with optional role filtering and pagination.
 - **Query Params:** `role=COURIER`, `limit=20`, `offset=0`
 
+### `POST /api/v1/admin/users`
+Creates an active user account with an explicit role (`DISPATCHER`, `COURIER`, `ADMIN`, `MERCHANT`, `CUSTOMER`). Requires `ADMIN` role.
+```json
+{
+  "email": "nimal@swiftdrop.local",
+  "password": "SecurePassword123",
+  "display_name": "Nimal Perera",
+  "phone": "+94771234567",
+  "role": "DISPATCHER"
+}
+```
+- **Success (`201 Created`):** Returns `{ "data": UserDTO }`.
+- **Errors:** `400 INVALID_EMAIL` / `WEAK_PASSWORD` / `INVALID_PHONE` / `INVALID_ROLE` / `TENANT_REQUIRED`, `403 AUTH_FORBIDDEN`, `409 EMAIL_ALREADY_EXISTS`.
+
 ### `PUT /api/v1/admin/users/{id}/role`
 Promotes or updates a user's role. If promoting to `MERCHANT`, `tenant_id` is required.
 ```json

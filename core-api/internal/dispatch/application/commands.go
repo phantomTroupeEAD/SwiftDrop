@@ -21,6 +21,10 @@ var (
 	ErrUserNotFound                     = errors.New("user account not found")
 	ErrUserNotCourier                   = errors.New("user account does not possess the COURIER role")
 	ErrCourierProfileExists             = errors.New("courier operational profile already exists for this user")
+	ErrEmailAlreadyExists               = errors.New("email is already registered")
+	ErrWeakPassword                     = errors.New("password does not meet security requirements")
+	ErrInvalidEmail                     = errors.New("invalid email format")
+	ErrInvalidPhone                     = errors.New("invalid phone number format")
 )
 
 // AssignCourierCommand carries input parameters for parcel dispatch.

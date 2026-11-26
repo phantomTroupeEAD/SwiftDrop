@@ -1,0 +1,149 @@
+package transport_test
+
+import (
+	"bytes"
+	"context"
+	"encoding/json"
+	"net/http"
+	"net/http/httptest"
+	"testing"
+
+	"github.com/google/uuid"
+	"github.com/stretchr/testify/assert"
+
+	"github.com/swiftdrop/core-api/internal/dispatch/application"
+	"github.com/swiftdrop/core-api/internal/dispatch/domain"
+	"github.com/swiftdrop/core-api/internal/dispatch/transport"
+	identityApp "github.com/swiftdrop/core-api/internal/identity/application"
+	identityDomain "github.com/swiftdrop/core-api/internal/identity/domain"
+	identityInfra "github.com/swiftdrop/core-api/internal/identity/infrastructure"
+	identityTransport "github.com/swiftdrop/core-api/internal/identity/transport"
+)
+
+type stubCourierAccountCreator struct {
+	calls int
+	err   error
+	users map[string]string
+}
+
+func (s *stubCourierAccountCreator) CreateCourierAccount(_ context.Context, _, _, email, _, _, _ string) (string, error) {
+	s.calls++
+	if s.err != nil {
+		return "", s.err
+	}
+	if _, exists := s.users[email]; exists {
+		return "", application.ErrEmailAlreadyExists
+	}
+	id := uuid.New().String()
+	s.users[email] = id
+	return id, nil
+}
+
+func TestDispatchHandler_OnboardCourier(t *testing.T) {
+	courierRepo := &mockCourierRepo{
+		couriers: make(map[uuid.UUID]*domain.Courier),
+	}
+	creator := &stubCourierAccountCreator{users: make(map[string]string)}
+	regUC := application.NewRegisterCourierUseCase(courierRepo, courierRepo)
+	onboardUC := application.NewOnboardCourierUseCase(creator, regUC)
+
+	handler := transport.NewDispatchHandler(regUC, nil, nil, nil, nil, nil).WithOnboardCourier(onboardUC)
+	tokenProv := identityInfra.NewJWTTokenProvider("test-secret-at-least-32-chars-long")
+	sec := identityTransport.NewSecurityMiddleware(tokenProv)
+
+	mux := http.NewServeMux()
+	transport.RegisterRoutes(mux, handler, transport.NewCourierShiftHandler(nil), sec)
+
+	dispToken, _ := tokenProv.GenerateAccessToken(identityApp.Principal{
+		UserID: uuid.New().String(),
+		Email:  "dispatcher@swiftdrop.local",
+		Role:   identityDomain.RoleDispatcher,
+	})
+	custToken, _ := tokenProv.GenerateAccessToken(identityApp.Principal{
+		UserID: uuid.New().String(),
+		Email:  "customer@swiftdrop.local",
+		Role:   identityDomain.RoleCustomer,
+	})
+
+	t.Run("DISPATCHER onboards new courier in one step", func(t *testing.T) {
+		body, _ := json.Marshal(map[string]any{
+			"email":           "courier.one@swiftdrop.local",
+			"password":        "SecurePass123!",
+			"display_name":    "Amal Perera",
+			"phone":           "+94771234567",
+			"employee_code":   "EMP-901",
+			"vehicle_type":    "MOTORCYCLE",
+			"max_capacity":    15,
+			"current_zone_id": "ZONE_COLOMBO_01",
+		})
+		req := httptest.NewRequest(http.MethodPost, "/api/v1/dispatch/couriers/onboard", bytes.NewReader(body))
+		req.Header.Set("Authorization", "Bearer "+dispToken)
+		rec := httptest.NewRecorder()
+
+		mux.ServeHTTP(rec, req)
+		assert.Equal(t, http.StatusCreated, rec.Code)
+
+		var env struct {
+			Data transport.CourierProfileResponse `json:"data"`
+		}
+		assert.NoError(t, json.NewDecoder(rec.Body).Decode(&env))
+		assert.Equal(t, "EMP-901", env.Data.EmployeeCode)
+		assert.Equal(t, "MOTORCYCLE", env.Data.VehicleType)
+		assert.Equal(t, "OFF_SHIFT", env.Data.Status)
+		assert.True(t, env.Data.IsActive)
+		assert.Equal(t, 1, creator.calls)
+	})
+
+	t.Run("CUSTOMER is forbidden (403)", func(t *testing.T) {
+		body, _ := json.Marshal(map[string]any{
+			"email":           "denied@swiftdrop.local",
+			"password":        "SecurePass123!",
+			"display_name":    "Denied",
+			"employee_code":   "EMP-902",
+			"vehicle_type":    "VAN",
+			"current_zone_id": "ZONE_COLOMBO_01",
+		})
+		req := httptest.NewRequest(http.MethodPost, "/api/v1/dispatch/couriers/onboard", bytes.NewReader(body))
+		req.Header.Set("Authorization", "Bearer "+custToken)
+		rec := httptest.NewRecorder()
+
+		mux.ServeHTTP(rec, req)
+		assert.Equal(t, http.StatusForbidden, rec.Code)
+	})
+
+	t.Run("Invalid fleet fields fail before creating identity user", func(t *testing.T) {
+		prevCalls := creator.calls
+		body, _ := json.Marshal(map[string]any{
+			"email":           "badfleet@swiftdrop.local",
+			"password":        "SecurePass123!",
+			"display_name":    "Bad Fleet",
+			"employee_code":   "EMP-903",
+			"vehicle_type":    "HELICOPTER",
+			"current_zone_id": "ZONE_COLOMBO_01",
+		})
+		req := httptest.NewRequest(http.MethodPost, "/api/v1/dispatch/couriers/onboard", bytes.NewReader(body))
+		req.Header.Set("Authorization", "Bearer "+dispToken)
+		rec := httptest.NewRecorder()
+
+		mux.ServeHTTP(rec, req)
+		assert.Equal(t, http.StatusBadRequest, rec.Code)
+		assert.Equal(t, prevCalls, creator.calls)
+	})
+
+	t.Run("Duplicate email returns 409 EMAIL_ALREADY_EXISTS", func(t *testing.T) {
+		body, _ := json.Marshal(map[string]any{
+			"email":           "courier.one@swiftdrop.local",
+			"password":        "SecurePass123!",
+			"display_name":    "Dup",
+			"employee_code":   "EMP-904",
+			"vehicle_type":    "VAN",
+			"current_zone_id": "ZONE_COLOMBO_01",
+		})
+		req := httptest.NewRequest(http.MethodPost, "/api/v1/dispatch/couriers/onboard", bytes.NewReader(body))
+		req.Header.Set("Authorization", "Bearer "+dispToken)
+		rec := httptest.NewRecorder()
+
+		mux.ServeHTTP(rec, req)
+		assert.Equal(t, http.StatusConflict, rec.Code)
+	})
+}
