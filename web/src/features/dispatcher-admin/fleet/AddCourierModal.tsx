@@ -37,7 +37,6 @@ const VEHICLES: { value: VehicleType; label: string }[] = [
   { value: "VAN", label: "Van" },
   { value: "TRUCK", label: "Truck" },
 ];
-const CODE_MAX = 20; // employee_code column is VARCHAR(20)
 const CAP_MIN = 1;
 const CAP_MAX = 200;
 const UUID = /^[0-9a-f]{8}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{12}$/i;
@@ -49,7 +48,6 @@ interface Errors {
   phone?: string;
   password?: string;
   user?: string;
-  code?: string;
   vehicle?: string;
   capacity?: string;
   zone?: string;
@@ -61,7 +59,6 @@ const FIELD_FOR: Record<string, keyof Errors> = {
   phone: "phone",
   password: "password",
   user_id: "user",
-  employee_code: "code",
   vehicle_type: "vehicle",
   max_capacity: "capacity",
   current_zone_id: "zone",
@@ -94,7 +91,6 @@ export const AddCourierModal: React.FC<AddCourierModalProps> = ({
   const [phone, setPhone] = useState("");
   const [password, setPassword] = useState("");
   const [userId, setUserId] = useState("");
-  const [code, setCode] = useState("");
   const [vehicle, setVehicle] = useState<VehicleType>("MOTORCYCLE");
   const [capacity, setCapacity] = useState("");
   const [zone, setZone] = useState("");
@@ -145,9 +141,6 @@ export const AddCourierModal: React.FC<AddCourierModalProps> = ({
       if (password.length < 8 || !/[A-Za-z]/.test(password) || !/\d/.test(password))
         e.password = "Use at least 8 characters with a letter and a number.";
     }
-    if (!code.trim()) e.code = "Enter an employee code.";
-    else if (code.trim().length > CODE_MAX)
-      e.code = `Use at most ${CODE_MAX} characters.`;
     if (capacity.trim() !== "") {
       const n = Number(capacity);
       if (!Number.isInteger(n) || n < CAP_MIN || n > CAP_MAX)
@@ -169,7 +162,6 @@ export const AddCourierModal: React.FC<AddCourierModalProps> = ({
       if (linkExisting) {
         const input: CourierCreateInput = {
           user_id: userId.trim(),
-          employee_code: code.trim(),
           vehicle_type: vehicle,
           max_capacity: capacity.trim() === "" ? 0 : Number(capacity),
           current_zone_id: zone,
@@ -182,7 +174,6 @@ export const AddCourierModal: React.FC<AddCourierModalProps> = ({
           email: email.trim(),
           password,
           phone: phone.trim() || undefined,
-          employee_code: code.trim(),
           vehicle_type: vehicle,
           max_capacity: capacity.trim() === "" ? 0 : Number(capacity),
           current_zone_id: zone,
@@ -441,27 +432,6 @@ export const AddCourierModal: React.FC<AddCourierModalProps> = ({
           )}
 
           <div className="grid gap-4 sm:grid-cols-2">
-            <div className="grid content-start gap-1.5">
-              <Label htmlFor="fleet-code">Employee code</Label>
-              <Input
-                id="fleet-code"
-                data-testid="fleet-add-code"
-                className="font-mono"
-                value={code}
-                maxLength={CODE_MAX + 10}
-                onChange={(e) => {
-                  setCode(e.target.value);
-                  setErrors((x) => ({ ...x, code: undefined }));
-                }}
-                placeholder="CR-7001"
-                autoComplete="off"
-                aria-invalid={Boolean(errors.code)}
-                aria-describedby={errors.code ? "fleet-code-error" : undefined}
-              />
-              {errors.code && (
-                <FieldError id="fleet-code-error">{errors.code}</FieldError>
-              )}
-            </div>
             <div className="grid content-start gap-1.5">
               <Label htmlFor="fleet-vehicle">Vehicle</Label>
               <Select

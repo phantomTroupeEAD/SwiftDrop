@@ -55,7 +55,7 @@ Onboards an existing authenticated user into the operational courier delivery fl
 
 ## 1.0.1 Onboard New Courier (One-Step Account + Fleet Profile)
 
-Creates a new `COURIER`-role user account and registers their operational fleet profile in one workflow. Allowed for both `DISPATCHER` and `ADMIN` roles (`COURIER` role is hardcoded server-side).
+Creates a new `COURIER`-role user account and registers their operational fleet profile in one workflow. Allowed for both `DISPATCHER` and `ADMIN` roles (`COURIER` role is hardcoded server-side). `employee_code` is optional on both `POST /api/v1/dispatch/couriers` and `POST /api/v1/dispatch/couriers/onboard`—when omitted or blank, the server auto-generates `CR-1001`, `CR-1002`, etc. via `courier_employee_code_seq`.
 
 - **Method / Path:** `POST /api/v1/dispatch/couriers/onboard`
 - **Auth Required:** Bearer JWT (`ADMIN`, `DISPATCHER`)

@@ -58,9 +58,13 @@ func (uc *OnboardCourierUseCase) Execute(ctx context.Context, cmd OnboardCourier
 	}
 
 	// Validate fleet fields before creating the identity user so invalid fleet input never leaves an orphan user.
+	previewCode := strings.TrimSpace(cmd.EmployeeCode)
+	if previewCode == "" {
+		previewCode = "CR-PENDING"
+	}
 	if _, err := domain.NewCourier(
 		uuid.New(),
-		strings.TrimSpace(cmd.EmployeeCode),
+		previewCode,
 		cmd.VehicleType,
 		cmd.MaxCapacity,
 		strings.TrimSpace(cmd.CurrentZoneID),

@@ -109,6 +109,18 @@ func (r *PostgresCourierRepository) Save(ctx context.Context, tx *sql.Tx, c *dom
 	return nil
 }
 
+// NextEmployeeCode generates the next sequential courier employee code (e.g., CR-1001).
+func (r *PostgresCourierRepository) NextEmployeeCode(ctx context.Context) (string, error) {
+	if r.db == nil {
+		return "", fmt.Errorf("failed to generate employee code: %w", db.ErrNilDB)
+	}
+	var seq int64
+	if err := r.db.QueryRowContext(ctx, "SELECT nextval('courier_employee_code_seq')").Scan(&seq); err != nil {
+		return "", fmt.Errorf("failed to generate employee code: %w", err)
+	}
+	return fmt.Sprintf("CR-%04d", seq), nil
+}
+
 // List queries courier profiles with optional filters.
 func (r *PostgresCourierRepository) List(
 	ctx context.Context,

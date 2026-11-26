@@ -23,8 +23,8 @@ func (r *RegisterCourierRequest) Validate() []httpx.ErrorDetail {
 	if _, err := uuid.Parse(strings.TrimSpace(r.UserID)); err != nil {
 		details = append(details, httpx.ErrorDetail{Field: "user_id", Issue: "Must be a valid UUID"})
 	}
-	if strings.TrimSpace(r.EmployeeCode) == "" {
-		details = append(details, httpx.ErrorDetail{Field: "employee_code", Issue: "Employee code is required"})
+	if len(strings.TrimSpace(r.EmployeeCode)) > 20 {
+		details = append(details, httpx.ErrorDetail{Field: "employee_code", Issue: "Employee code must be at most 20 characters"})
 	}
 	if strings.TrimSpace(r.VehicleType) == "" {
 		details = append(details, httpx.ErrorDetail{Field: "vehicle_type", Issue: "Vehicle type is required (MOTORCYCLE, VAN, TRUCK)"})
@@ -59,8 +59,8 @@ func (r *OnboardCourierRequest) Validate() []httpx.ErrorDetail {
 	if strings.TrimSpace(r.DisplayName) == "" {
 		details = append(details, httpx.ErrorDetail{Field: "display_name", Issue: "Display name is required"})
 	}
-	if strings.TrimSpace(r.EmployeeCode) == "" {
-		details = append(details, httpx.ErrorDetail{Field: "employee_code", Issue: "Employee code is required"})
+	if len(strings.TrimSpace(r.EmployeeCode)) > 20 {
+		details = append(details, httpx.ErrorDetail{Field: "employee_code", Issue: "Employee code must be at most 20 characters"})
 	}
 	if strings.TrimSpace(r.VehicleType) == "" {
 		details = append(details, httpx.ErrorDetail{Field: "vehicle_type", Issue: "Vehicle type is required (MOTORCYCLE, VAN, TRUCK)"})

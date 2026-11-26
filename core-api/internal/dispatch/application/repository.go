@@ -22,6 +22,11 @@ type CourierCandidateReader interface {
 	ListCandidates(ctx context.Context) ([]CourierCandidateDTO, error)
 }
 
+// EmployeeCodeGenerator produces unique sequential company employee codes (e.g., CR-1001).
+type EmployeeCodeGenerator interface {
+	NextEmployeeCode(ctx context.Context) (string, error)
+}
+
 // CourierCandidateDTO represents an identity user holding the COURIER role eligible for fleet registration.
 type CourierCandidateDTO struct {
 	UserID      string `json:"user_id"`

@@ -573,7 +573,6 @@ const CreateUserDialog: React.FC<{
   const [password, setPassword] = useState('');
   const [tenantId, setTenantId] = useState('');
   const [zones, setZones] = useState<ZoneOption[]>([]);
-  const [employeeCode, setEmployeeCode] = useState('');
   const [vehicleType, setVehicleType] = useState<VehicleType>('MOTORCYCLE');
   const [maxCapacity, setMaxCapacity] = useState('');
   const [zoneId, setZoneId] = useState('');
@@ -596,8 +595,6 @@ const CreateUserDialog: React.FC<{
     }
     if (role === 'MERCHANT' && !tenantId.trim()) e.tenantId = 'Enter the merchant tenant ID.';
     if (role === 'COURIER') {
-      if (!employeeCode.trim()) e.employeeCode = 'Enter an employee code.';
-      else if (employeeCode.trim().length > 20) e.employeeCode = 'Use at most 20 characters.';
       if (maxCapacity.trim() !== '') {
         const n = Number(maxCapacity);
         if (!Number.isInteger(n) || n < 1 || n > 200) e.maxCapacity = 'Enter a whole number from 1 to 200, or leave blank.';
@@ -622,7 +619,6 @@ const CreateUserDialog: React.FC<{
           email: email.trim(),
           password,
           phone: phone.trim() || undefined,
-          employee_code: employeeCode.trim(),
           vehicle_type: vehicleType,
           max_capacity: maxCapacity.trim() === '' ? 0 : Number(maxCapacity),
           current_zone_id: zoneId,
@@ -660,6 +656,16 @@ const CreateUserDialog: React.FC<{
           {banner && (
             <Banner tone="err" reference={banner.correlationId}>
               {banner.message}
+              {banner.details.length > 0 && (
+                <ul className="mt-1 list-disc pl-4 text-xs">
+                  {banner.details.map((d, i) => (
+                    <li key={i}>
+                      {d.field ? `${d.field}: ` : ''}
+                      {d.issue}
+                    </li>
+                  ))}
+                </ul>
+              )}
             </Banner>
           )}
           <div className="grid gap-1.5">
@@ -757,21 +763,6 @@ const CreateUserDialog: React.FC<{
 
           {role === 'COURIER' && (
             <div className="grid gap-4 rounded-md border border-border bg-surface-subtle p-4 sm:grid-cols-2">
-              <div className="grid content-start gap-1.5">
-                <Label htmlFor="create-emp-code">Employee code</Label>
-                <Input
-                  id="create-emp-code"
-                  data-testid="admin-user-create-emp-code"
-                  className="font-mono"
-                  value={employeeCode}
-                  onChange={(e) => { setEmployeeCode(e.target.value); setErrors((x) => ({ ...x, employeeCode: undefined })); }}
-                  disabled={saving}
-                  placeholder="CR-7001"
-                  aria-invalid={Boolean(errors.employeeCode)}
-                  aria-describedby={errors.employeeCode ? 'create-emp-error' : undefined}
-                />
-                {errors.employeeCode && <FieldError id="create-emp-error">{errors.employeeCode}</FieldError>}
-              </div>
               <div className="grid content-start gap-1.5">
                 <Label htmlFor="create-vehicle">Vehicle</Label>
                 <Select value={vehicleType} onValueChange={(v) => setVehicleType(v as VehicleType)} disabled={saving}>

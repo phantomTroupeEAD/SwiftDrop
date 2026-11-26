@@ -4,6 +4,7 @@ import (
 	"bytes"
 	"context"
 	"encoding/json"
+	"fmt"
 	"net/http"
 	"net/http/httptest"
 	"testing"
@@ -39,12 +40,22 @@ func (s *stubCourierAccountCreator) CreateCourierAccount(_ context.Context, _, _
 	return id, nil
 }
 
+type stubEmployeeCodeGen struct {
+	seq int
+}
+
+func (g *stubEmployeeCodeGen) NextEmployeeCode(_ context.Context) (string, error) {
+	g.seq++
+	return fmt.Sprintf("CR-%04d", 1000+g.seq), nil
+}
+
 func TestDispatchHandler_OnboardCourier(t *testing.T) {
 	courierRepo := &mockCourierRepo{
 		couriers: make(map[uuid.UUID]*domain.Courier),
 	}
 	creator := &stubCourierAccountCreator{users: make(map[string]string)}
-	regUC := application.NewRegisterCourierUseCase(courierRepo, courierRepo)
+	regUC := application.NewRegisterCourierUseCase(courierRepo, courierRepo).
+		WithEmployeeCodeGenerator(&stubEmployeeCodeGen{})
 	onboardUC := application.NewOnboardCourierUseCase(creator, regUC)
 
 	handler := transport.NewDispatchHandler(regUC, nil, nil, nil, nil, nil).WithOnboardCourier(onboardUC)
@@ -145,5 +156,27 @@ func TestDispatchHandler_OnboardCourier(t *testing.T) {
 
 		mux.ServeHTTP(rec, req)
 		assert.Equal(t, http.StatusConflict, rec.Code)
+	})
+
+	t.Run("Omitted employee_code is auto-generated sequentially", func(t *testing.T) {
+		body, _ := json.Marshal(map[string]any{
+			"email":           "courier.auto@swiftdrop.local",
+			"password":        "SecurePass123!",
+			"display_name":    "Auto Code",
+			"vehicle_type":    "VAN",
+			"current_zone_id": "ZONE_COLOMBO_01",
+		})
+		req := httptest.NewRequest(http.MethodPost, "/api/v1/dispatch/couriers/onboard", bytes.NewReader(body))
+		req.Header.Set("Authorization", "Bearer "+dispToken)
+		rec := httptest.NewRecorder()
+
+		mux.ServeHTTP(rec, req)
+		assert.Equal(t, http.StatusCreated, rec.Code)
+
+		var env struct {
+			Data transport.CourierProfileResponse `json:"data"`
+		}
+		assert.NoError(t, json.NewDecoder(rec.Body).Decode(&env))
+		assert.Equal(t, "CR-1001", env.Data.EmployeeCode)
 	})
 }

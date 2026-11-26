@@ -21,7 +21,7 @@ export interface CourierLoad {
 
 export interface CourierCreateInput {
   user_id: string;
-  employee_code: string;
+  employee_code?: string;
   vehicle_type: VehicleType;
   /** 0 means "use the vehicle's default capacity". */
   max_capacity: number;
@@ -87,7 +87,7 @@ export interface OnboardCourierInput {
   password: string;
   display_name: string;
   phone?: string;
-  employee_code: string;
+  employee_code?: string;
   vehicle_type: VehicleType;
   max_capacity: number;
   current_zone_id: string;

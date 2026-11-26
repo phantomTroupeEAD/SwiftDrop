@@ -69,7 +69,8 @@ func registerDispatchAndDeliveryModules(
 	}
 
 	// 1. Dispatch Application Use Cases
-	regCourierUC := dispatchApp.NewRegisterCourierUseCase(courierRepo, roleChecker)
+	regCourierUC := dispatchApp.NewRegisterCourierUseCase(courierRepo, roleChecker).
+		WithEmployeeCodeGenerator(pgCourierRepo)
 	listCouriersQ := dispatchApp.NewListCouriersQueryHandler(courierRepo)
 	boardQ := dispatchApp.NewGetDispatchBoardQueryHandler(boardReader)
 	assignCourierUC := dispatchApp.NewAssignCourierUseCase(txMgr, courierRepo, asgnRepo, parcelUpdater, outboxWriter)

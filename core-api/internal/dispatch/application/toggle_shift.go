@@ -3,6 +3,7 @@ package application
 import (
 	"context"
 	"fmt"
+	"strings"
 
 	"github.com/google/uuid"
 	"github.com/swiftdrop/core-api/internal/dispatch/domain"
@@ -48,6 +49,7 @@ func (uc *ToggleShiftUseCase) Execute(ctx context.Context, cmd ToggleShiftComman
 type RegisterCourierUseCase struct {
 	courierRepo CourierRepository
 	roleChecker UserRoleChecker
+	codeGen     EmployeeCodeGenerator
 }
 
 // NewRegisterCourierUseCase constructs the registration use case.
@@ -56,6 +58,12 @@ func NewRegisterCourierUseCase(courierRepo CourierRepository, roleChecker UserRo
 		courierRepo: courierRepo,
 		roleChecker: roleChecker,
 	}
+}
+
+// WithEmployeeCodeGenerator configures automatic employee_code generation when omitted.
+func (uc *RegisterCourierUseCase) WithEmployeeCodeGenerator(gen EmployeeCodeGenerator) *RegisterCourierUseCase {
+	uc.codeGen = gen
+	return uc
 }
 
 // Execute validates and saves a new courier fleet profile.
@@ -88,9 +96,18 @@ func (uc *RegisterCourierUseCase) Execute(ctx context.Context, cmd RegisterCouri
 		return nil, ErrCourierProfileExists
 	}
 
+	employeeCode := strings.TrimSpace(cmd.EmployeeCode)
+	if employeeCode == "" && uc.codeGen != nil {
+		generated, err := uc.codeGen.NextEmployeeCode(ctx)
+		if err != nil {
+			return nil, fmt.Errorf("failed to generate employee code: %w", err)
+		}
+		employeeCode = generated
+	}
+
 	courier, err := domain.NewCourier(
 		userUUID,
-		cmd.EmployeeCode,
+		employeeCode,
 		cmd.VehicleType,
 		cmd.MaxCapacity,
 		cmd.CurrentZoneID,
