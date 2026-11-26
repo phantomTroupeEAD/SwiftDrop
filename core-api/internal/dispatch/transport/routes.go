@@ -60,6 +60,10 @@ func RegisterRoutes(
 
 	// Courier Shift State Management
 	mux.Handle(
+		"GET /api/v1/courier/shift",
+		security.Authenticate(courierOrStaff(http.HandlerFunc(courierHandler.GetShift))),
+	)
+	mux.Handle(
 		"POST /api/v1/courier/shift",
 		security.Authenticate(courierOrStaff(http.HandlerFunc(courierHandler.ToggleShift))),
 	)

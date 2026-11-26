@@ -317,7 +317,7 @@ Dispatcher approves and authorizes a new delivery reattempt for a parcel previou
 
 Transitions a courier between operational shift states (`ON_SHIFT`, `OFF_SHIFT`, `ON_BREAK`). Supports self-service toggling by couriers as well as administrative override by dispatchers/admins.
 
-- **Method / Path:** `POST /api/v1/courier/shift`
+- **Method / Path:** `GET /api/v1/courier/shift` (reads the authenticated courier's current shift status) & `POST /api/v1/courier/shift` (transitions shift status)
 - **Auth Required:** Bearer JWT (`COURIER`, `DISPATCHER`, `ADMIN`)
 
 ### Request Body

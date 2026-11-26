@@ -250,6 +250,22 @@ export function CourierDashboard() {
 
   useEffect(() => {
     const controller = new AbortController();
+    void portalRequest<{ new_status?: string }>('/courier/shift', { token: accessToken, signal: controller.signal })
+      .then(result => {
+        if (!controller.signal.aborted && result?.new_status) {
+          setShift(result.new_status);
+        }
+      })
+      .catch(() => {
+        if (!controller.signal.aborted) {
+          setShift(prev => prev || 'OFF_SHIFT');
+        }
+      });
+    return () => controller.abort();
+  }, [accessToken]);
+
+  useEffect(() => {
+    const controller = new AbortController();
     void portalRequest<Task[] | null>('/courier/parcels', { token: accessToken, signal: controller.signal })
       .then(result => { if (!controller.signal.aborted) { setTasks(result ?? []); setLoadError(''); } })
       .catch(cause => { if (!controller.signal.aborted) setLoadError(errorMessage(cause)); });
@@ -358,15 +374,24 @@ export function CourierDashboard() {
           <p className="mt-2">Manage your shift and assigned deliveries.</p></div>
       </section>
       <Card><CardContent className="flex flex-wrap items-center justify-between gap-3 p-4">
-        <div><h2 className="font-semibold">Shift</h2>{shift && <p className="capitalize text-text-muted">{statusLabel(shift)}</p>}</div>
+        <div><h2 className="font-semibold">Shift</h2><p className="capitalize text-text-muted">{shift ? statusLabel(shift) : 'Loading shift…'}</p></div>
         <div className="flex flex-wrap gap-2">
-          {['ON_SHIFT', 'OFF_SHIFT'].filter(status => status !== shift).map(status =>
-            <Button key={status} variant="outline" className="min-h-11" disabled={pending} onClick={() => void run(async () => {
-              const result = await portalRequest<{ new_status: string }>('/courier/shift', {
-                method: 'POST', token: accessToken, body: { target_status: status },
-              });
-              setShift(result.new_status);
-            })}>{status === 'ON_SHIFT' ? 'Start shift' : 'End shift'}</Button>)}
+          {shift !== '' && (
+            <Button
+              variant="outline"
+              className="min-h-11"
+              disabled={pending}
+              onClick={() => void run(async () => {
+                const target = shift === 'ON_SHIFT' ? 'OFF_SHIFT' : 'ON_SHIFT';
+                const result = await portalRequest<{ new_status: string }>('/courier/shift', {
+                  method: 'POST', token: accessToken, body: { target_status: target },
+                });
+                setShift(result.new_status);
+              })}
+            >
+              {shift === 'ON_SHIFT' ? 'End shift' : 'Start shift'}
+            </Button>
+          )}
         </div>
       </CardContent></Card>
 

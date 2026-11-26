@@ -107,7 +107,8 @@ func registerDispatchAndDeliveryModules(
 		cancelAsgnUC,
 		reschedUC,
 	).WithCandidatesQuery(candidatesQ).WithOnboardCourier(onboardCourierUC)
-	courierShiftHandler := dispatchTransport.NewCourierShiftHandler(toggleShiftUC)
+	courierShiftHandler := dispatchTransport.NewCourierShiftHandler(toggleShiftUC).
+		WithCourierRepo(courierRepo)
 
 	deliveryHandler := deliveryTransport.NewDeliveryHandler(
 		uploadPhotoUC,

@@ -180,3 +180,42 @@ func TestDispatchHandler_OnboardCourier(t *testing.T) {
 		assert.Equal(t, "CR-1001", env.Data.EmployeeCode)
 	})
 }
+
+func TestCourierShiftHandler_GetShift(t *testing.T) {
+	courierID := uuid.New()
+	courier, _ := domain.NewCourier(courierID, "CR-5001", domain.VehicleType("MOTORCYCLE"), 10, "ZONE_COLOMBO_01")
+	courierRepo := &mockCourierRepo{
+		couriers: map[uuid.UUID]*domain.Courier{
+			courierID: courier,
+		},
+	}
+
+	tokenProv := identityInfra.NewJWTTokenProvider("test-secret-at-least-32-chars-long")
+	sec := identityTransport.NewSecurityMiddleware(tokenProv)
+	mux := http.NewServeMux()
+	transport.RegisterRoutes(
+		mux,
+		transport.NewDispatchHandler(nil, nil, nil, nil, nil, nil),
+		transport.NewCourierShiftHandler(nil).WithCourierRepo(courierRepo),
+		sec,
+	)
+
+	courierToken, _ := tokenProv.GenerateAccessToken(identityApp.Principal{
+		UserID: courierID.String(),
+		Email:  "courier@swiftdrop.local",
+		Role:   identityDomain.RoleCourier,
+	})
+
+	req := httptest.NewRequest(http.MethodGet, "/api/v1/courier/shift", nil)
+	req.Header.Set("Authorization", "Bearer "+courierToken)
+	rec := httptest.NewRecorder()
+
+	mux.ServeHTTP(rec, req)
+	assert.Equal(t, http.StatusOK, rec.Code)
+
+	var env struct {
+		Data transport.ShiftStatusResponse `json:"data"`
+	}
+	assert.NoError(t, json.NewDecoder(rec.Body).Decode(&env))
+	assert.Equal(t, "OFF_SHIFT", env.Data.NewStatus)
+}

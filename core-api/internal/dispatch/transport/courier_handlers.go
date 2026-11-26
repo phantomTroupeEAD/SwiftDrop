@@ -5,6 +5,7 @@ import (
 	"strings"
 	"time"
 
+	"github.com/google/uuid"
 	"github.com/swiftdrop/core-api/internal/dispatch/application"
 	"github.com/swiftdrop/core-api/internal/dispatch/domain"
 	identityTransport "github.com/swiftdrop/core-api/internal/identity/transport"
@@ -14,6 +15,7 @@ import (
 // CourierShiftHandler handles courier shift state transitions.
 type CourierShiftHandler struct {
 	toggleShiftUC *application.ToggleShiftUseCase
+	courierRepo   application.CourierRepository
 }
 
 // NewCourierShiftHandler constructs the shift handler.
@@ -21,6 +23,44 @@ func NewCourierShiftHandler(toggleShiftUC *application.ToggleShiftUseCase) *Cour
 	return &CourierShiftHandler{
 		toggleShiftUC: toggleShiftUC,
 	}
+}
+
+// WithCourierRepo attaches a CourierRepository for reading the caller's current shift status.
+func (h *CourierShiftHandler) WithCourierRepo(repo application.CourierRepository) *CourierShiftHandler {
+	h.courierRepo = repo
+	return h
+}
+
+// GetShift handles GET /api/v1/courier/shift
+func (h *CourierShiftHandler) GetShift(w http.ResponseWriter, r *http.Request) {
+	if h.courierRepo == nil {
+		httpx.WriteError(w, r, http.StatusServiceUnavailable, "SHIFT_UNAVAILABLE", "Courier shift lookup is not configured")
+		return
+	}
+
+	actorID := identityTransport.GetUserID(r.Context())
+	courierUUID, err := uuid.Parse(strings.TrimSpace(actorID))
+	if err != nil {
+		httpx.WriteError(w, r, http.StatusBadRequest, "INVALID_COURIER_ID", "Invalid courier identifier")
+		return
+	}
+
+	courier, err := h.courierRepo.GetByID(r.Context(), courierUUID)
+	if err != nil {
+		MapError(w, r, err)
+		return
+	}
+	if courier == nil {
+		MapError(w, r, application.ErrCourierNotFound)
+		return
+	}
+
+	resp := ShiftStatusResponse{
+		CourierID: courier.UserID.String(),
+		NewStatus: courier.Status.String(),
+		UpdatedAt: courier.UpdatedAt.UTC().Format(time.RFC3339),
+	}
+	_ = httpx.WriteData(w, http.StatusOK, resp)
 }
 
 // ToggleShift handles POST /api/v1/courier/shift
