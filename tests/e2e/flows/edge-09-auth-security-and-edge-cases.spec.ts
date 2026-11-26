@@ -370,7 +370,7 @@ test.describe('Suite 9: Sign-Up Security, OTP Lifecycle & Invariant Protection',
     await page.locator(testId(SELECTORS.AUTH.REGISTER_TERMS_CHECKBOX)).check();
     await page.locator(testId(SELECTORS.AUTH.REGISTER_SUBMIT_BTN)).click();
 
-    await expect(page.getByText('Account created')).toBeVisible({ timeout: 10000 });
+    await expect(page).toHaveURL(/\/dashboard/, { timeout: 10000 });
     expect(xssTriggered).toBe(false);
   });
 
