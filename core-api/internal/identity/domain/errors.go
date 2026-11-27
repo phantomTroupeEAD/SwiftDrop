@@ -20,8 +20,9 @@ var (
 	ErrForbidden          = errors.New("access denied for this role")
 	ErrTenantRequired     = errors.New("merchant tenant context is required")
 	ErrConcurrentConflict = errors.New("concurrent update conflict")
-	ErrInvalidPhone       = errors.New("invalid phone number format")
-	ErrCannotDeleteSelf   = errors.New("cannot delete your own account")
+	ErrInvalidPhone            = errors.New("invalid phone number format")
+	ErrCannotDeleteSelf        = errors.New("cannot delete your own account")
+	ErrUserHasActiveDeliveries = errors.New("courier has active in-transit deliveries")
 
 	// Registration OTP errors
 	ErrOTPInvalid        = errors.New("otp code is invalid or has already been used")

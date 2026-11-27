@@ -266,6 +266,8 @@ func (h *AdminHandler) UpdateStatus(w http.ResponseWriter, r *http.Request) {
 			writeJSONError(w, http.StatusNotFound, "USER_NOT_FOUND", "Target user does not exist")
 		case errors.Is(err, domain.ErrForbidden):
 			writeJSONError(w, http.StatusForbidden, "AUTH_FORBIDDEN", "Only Administrators can modify user status")
+		case errors.Is(err, domain.ErrUserHasActiveDeliveries):
+			writeJSONError(w, http.StatusConflict, "COURIER_HAS_IN_TRANSIT_PARCELS", "Courier has active in-transit deliveries; complete or resolve them before suspending")
 		default:
 			writeJSONError(w, http.StatusInternalServerError, "INTERNAL_ERROR", "Failed to update user status")
 		}
@@ -320,6 +322,8 @@ func (h *AdminHandler) DeleteUser(w http.ResponseWriter, r *http.Request) {
 			writeJSONError(w, http.StatusForbidden, "AUTH_FORBIDDEN", "Only Administrators can delete users")
 		case errors.Is(err, domain.ErrCannotDeleteSelf):
 			writeJSONError(w, http.StatusBadRequest, "CANNOT_DELETE_SELF", "You cannot delete your own account")
+		case errors.Is(err, domain.ErrUserHasActiveDeliveries):
+			writeJSONError(w, http.StatusConflict, "COURIER_HAS_IN_TRANSIT_PARCELS", "Courier has active in-transit deliveries; complete or resolve them before deleting")
 		default:
 			writeJSONError(w, http.StatusInternalServerError, "INTERNAL_ERROR", "Failed to delete user")
 		}

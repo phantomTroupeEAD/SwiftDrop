@@ -267,7 +267,7 @@ Promotes or updates a user's role. For `MERCHANT`, `tenant_id` is optional (auto
 ```
 
 ### `PUT /api/v1/admin/users/{id}/status`
-Suspends or reactivates an account.
+Suspends or reactivates an account. If suspending a `COURIER`, pre-pickup `ASSIGNED` parcels are auto-unassigned; returns `409 COURIER_HAS_IN_TRANSIT_PARCELS` if the courier has in-transit (`PICKED_UP` / `IN_TRANSIT` / `OUT_FOR_DELIVERY`) parcels.
 ```json
 {
   "status": "SUSPENDED"
@@ -276,7 +276,7 @@ Suspends or reactivates an account.
 *(Options: `"ACTIVE"`, `"SUSPENDED"`)*
 
 ### `DELETE /api/v1/admin/users/{id}`
-Soft-deletes a user account (`status = 'DELETED'`, `deleted_at = NOW()`). Soft-deleted users cannot log in and are excluded from all user and fleet directories. Admins cannot delete their own account (`400 CANNOT_DELETE_SELF`).
+Soft-deletes a user account (`status = 'DELETED'`, `deleted_at = NOW()`). Soft-deleted users cannot log in and are excluded from all user and fleet directories. Admins cannot delete their own account (`400 CANNOT_DELETE_SELF`). If deleting a `COURIER`, pre-pickup `ASSIGNED` parcels are auto-unassigned; returns `409 COURIER_HAS_IN_TRANSIT_PARCELS` if the courier has in-transit parcels.
 
 ---
 

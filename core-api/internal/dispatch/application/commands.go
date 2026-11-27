@@ -25,6 +25,7 @@ var (
 	ErrWeakPassword                     = errors.New("password does not meet security requirements")
 	ErrInvalidEmail                     = errors.New("invalid email format")
 	ErrInvalidPhone                     = errors.New("invalid phone number format")
+	ErrCourierHasInTransitParcels       = errors.New("courier has active in-transit deliveries")
 )
 
 // AssignCourierCommand carries input parameters for parcel dispatch.

@@ -86,6 +86,11 @@ func registerDispatchAndDeliveryModules(
 			&identityToDispatchCourierCreator{userService: userService},
 			regCourierUC,
 		)
+		deactivateCourierUC := dispatchApp.NewDeactivateCourierUseCase(
+			boardReader.(*dispatchInfra.PostgresDispatchBoardReader),
+			cancelAsgnUC,
+		)
+		userService.WithCourierDeactivationHandler(&dispatchToIdentityDeactivationAdapter{uc: deactivateCourierUC})
 	}
 
 	// 2. Delivery Application Use Cases
@@ -187,4 +192,16 @@ func (a *identityToDispatchCourierCreator) CreateCourierAccount(ctx context.Cont
 		}
 	}
 	return u.ID, nil
+}
+
+type dispatchToIdentityDeactivationAdapter struct {
+	uc *dispatchApp.DeactivateCourierUseCase
+}
+
+func (a *dispatchToIdentityDeactivationAdapter) HandleCourierDeactivation(ctx context.Context, courierID, actorID, reason string) error {
+	err := a.uc.Execute(ctx, courierID, actorID, reason)
+	if errors.Is(err, dispatchApp.ErrCourierHasInTransitParcels) {
+		return identityDomain.ErrUserHasActiveDeliveries
+	}
+	return err
 }

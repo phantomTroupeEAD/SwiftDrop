@@ -9,11 +9,17 @@ import (
 	"github.com/swiftdrop/core-api/internal/identity/domain"
 )
 
+// CourierDeactivationHandler checks/unassigns a courier's parcels before account suspension or deletion.
+type CourierDeactivationHandler interface {
+	HandleCourierDeactivation(ctx context.Context, courierID, actorID, reason string) error
+}
+
 // UserService manages user profile administration and role assignments.
 type UserService struct {
-	userRepo    UserRepository
-	auditWriter AuditWriter
-	hasher      PasswordHasher
+	userRepo     UserRepository
+	auditWriter  AuditWriter
+	hasher       PasswordHasher
+	courierGuard CourierDeactivationHandler
 }
 
 // NewUserService constructs a configured UserService.
@@ -27,6 +33,12 @@ func NewUserService(userRepo UserRepository, auditWriter AuditWriter) *UserServi
 // WithPasswordHasher configures the password hasher required for administrative user creation.
 func (s *UserService) WithPasswordHasher(hasher PasswordHasher) *UserService {
 	s.hasher = hasher
+	return s
+}
+
+// WithCourierDeactivationHandler configures pre-deactivation checks and unassignment for couriers.
+func (s *UserService) WithCourierDeactivationHandler(h CourierDeactivationHandler) *UserService {
+	s.courierGuard = h
 	return s
 }
 
@@ -280,6 +292,11 @@ func (s *UserService) UpdateUserStatus(ctx context.Context, actor Principal, tar
 
 	oldStatus := user.Status
 	if newStatus == domain.StatusSuspended {
+		if user.Role == domain.RoleCourier && s.courierGuard != nil {
+			if err := s.courierGuard.HandleCourierDeactivation(ctx, targetUserID, actor.UserID, "Courier account suspended"); err != nil {
+				return err
+			}
+		}
 		user.Suspend()
 	} else if newStatus == domain.StatusActive {
 		user.Reactivate()
@@ -320,6 +337,12 @@ func (s *UserService) DeleteUser(ctx context.Context, actor Principal, targetUse
 	user, err := s.userRepo.FindByID(ctx, targetUserID)
 	if err != nil {
 		return domain.ErrUserNotFound
+	}
+
+	if user.Role == domain.RoleCourier && s.courierGuard != nil {
+		if err := s.courierGuard.HandleCourierDeactivation(ctx, targetUserID, actor.UserID, "Courier account deleted"); err != nil {
+			return err
+		}
 	}
 
 	user.SoftDelete()

@@ -347,3 +347,39 @@ func (r *PostgresDispatchBoardReader) ListCourierParcels(
 		TotalItems: totalFiltered,
 	}, nil
 }
+
+// ListActiveByCourier returns all active parcel assignments for a specific courier.
+func (r *PostgresDispatchBoardReader) ListActiveByCourier(ctx context.Context, courierID uuid.UUID) ([]application.AssignedParcelDTO, error) {
+	if r.db == nil {
+		return nil, fmt.Errorf("failed to list active assignments by courier: %w", db.ErrNilDB)
+	}
+	query := `
+		SELECT
+			p.id,
+			p.tracking_number,
+			p.actual_weight_kg AS weight_kg,
+			COALESCE(p.dropoff_address->>'city', '') AS recipient_city,
+			p.status,
+			ca.courier_id
+		FROM courier_assignments ca
+		JOIN parcels p ON p.id = ca.parcel_id
+		WHERE ca.courier_id = $1
+		  AND ca.status = 'ACTIVE'
+		ORDER BY ca.assigned_at ASC;
+	`
+	rows, err := r.db.QueryContext(ctx, query, courierID)
+	if err != nil {
+		return nil, fmt.Errorf("failed to query active assignments for courier: %w", err)
+	}
+	defer rows.Close()
+
+	var list []application.AssignedParcelDTO
+	for rows.Next() {
+		var item application.AssignedParcelDTO
+		if err := rows.Scan(&item.ID, &item.TrackingNumber, &item.WeightKg, &item.RecipientCity, &item.Status, &item.CourierID); err != nil {
+			return nil, fmt.Errorf("failed to scan active courier assignment: %w", err)
+		}
+		list = append(list, item)
+	}
+	return list, rows.Err()
+}

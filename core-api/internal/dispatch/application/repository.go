@@ -124,6 +124,11 @@ type CourierParcelsReader interface {
 	ListCourierParcels(ctx context.Context, courierID uuid.UUID, category, query string, page, perPage int) (*CourierParcelsPageDTO, error)
 }
 
+// CourierActiveAssignmentsReader lists active parcel assignments for a specific courier.
+type CourierActiveAssignmentsReader interface {
+	ListActiveByCourier(ctx context.Context, courierID uuid.UUID) ([]AssignedParcelDTO, error)
+}
+
 // AssignedParcelsReader provides queries for currently assigned parcels on the Dispatcher Board.
 type AssignedParcelsReader interface {
 	GetAssignedParcels(ctx context.Context, zoneID string) ([]AssignedParcelDTO, error)

@@ -9,6 +9,14 @@ import (
 	"github.com/swiftdrop/core-api/internal/identity/infrastructure"
 )
 
+type stubCourierGuard struct {
+	err error
+}
+
+func (s *stubCourierGuard) HandleCourierDeactivation(_ context.Context, _, _, _ string) error {
+	return s.err
+}
+
 func TestUserService_AssignRole(t *testing.T) {
 	ctx := context.Background()
 	hasher := infrastructure.NewStandardPasswordHasher()
@@ -129,6 +137,28 @@ func TestUserService_AssignRole(t *testing.T) {
 
 		if _, err := svc.GetProfile(ctx, created.ID); err != domain.ErrUserNotFound {
 			t.Fatalf("expected ErrUserNotFound after soft-delete, got %v", err)
+		}
+	})
+
+	t.Run("DeleteUser and Suspend block when courier guard returns ErrUserHasActiveDeliveries", func(t *testing.T) {
+		adminActor := application.Principal{
+			UserID: "usr_admin",
+			Email:  "admin@swiftdrop.local",
+			Role:   domain.RoleAdmin,
+		}
+		courier, err := svc.CreateCourierAccount(ctx, adminActor, "busy.courier@swiftdrop.local", "SecurePass123!", "Busy Courier", "+94775554444")
+		if err != nil {
+			t.Fatalf("CreateCourierAccount failed: %v", err)
+		}
+
+		svc.WithCourierDeactivationHandler(&stubCourierGuard{err: domain.ErrUserHasActiveDeliveries})
+		defer svc.WithCourierDeactivationHandler(nil)
+
+		if err := svc.DeleteUser(ctx, adminActor, courier.ID); err != domain.ErrUserHasActiveDeliveries {
+			t.Fatalf("expected ErrUserHasActiveDeliveries on DeleteUser, got %v", err)
+		}
+		if err := svc.UpdateUserStatus(ctx, adminActor, courier.ID, domain.StatusSuspended); err != domain.ErrUserHasActiveDeliveries {
+			t.Fatalf("expected ErrUserHasActiveDeliveries on Suspend, got %v", err)
 		}
 	})
 
