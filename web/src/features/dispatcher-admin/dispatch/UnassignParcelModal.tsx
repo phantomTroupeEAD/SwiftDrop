@@ -50,7 +50,12 @@ export const UnassignParcelModal: React.FC<UnassignParcelModalProps> = ({
       onDone(`Parcel ${trackingNumber} unassigned and returned to waiting queue.`);
     } catch (err) {
       const api = err instanceof ApiError ? err : new ApiError(0, 'UNKNOWN', "Couldn't unassign this parcel. Try again.");
-      if (api.code === 'INVALID_PARCEL_STATE') {
+      if (
+        api.code === 'INVALID_PARCEL_STATE' &&
+        /cannot cancel assignment when parcel is in status|PICKED_UP|IN_TRANSIT|OUT_FOR_DELIVERY|DELIVERED/i.test(
+          api.message,
+        )
+      ) {
         setBanner(new ApiError(api.status, api.code, 'This parcel was already picked up and can no longer be unassigned.', api.correlationId));
       } else {
         setBanner(api);

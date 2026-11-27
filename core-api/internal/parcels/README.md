@@ -28,7 +28,7 @@ The `parcels` module is the authoritative owner of the **Parcel Aggregate Root**
 1. **Exclusive Aggregate Root Authority:** Only the `Parcel` aggregate may mutate parcel status. No other module, handler, or raw SQL script may update `parcels.status`.
 2. **Canonical 9-State Lifecycle Machine:**
    - `CREATED` → `ASSIGNED` or `CANCELLED`
-   - `ASSIGNED` → `PICKED_UP` or `OUT_FOR_DELIVERY` (direct courier departure from depot)
+   - `ASSIGNED` → `CREATED` (dispatcher unassignment before pickup), `PICKED_UP`, or `OUT_FOR_DELIVERY` (direct courier departure from depot)
    - `PICKED_UP` → `IN_TRANSIT`
    - `IN_TRANSIT` → `OUT_FOR_DELIVERY`
    - `OUT_FOR_DELIVERY` → `DELIVERED` or `ATTEMPT_FAILED`

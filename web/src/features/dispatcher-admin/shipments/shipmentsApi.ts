@@ -106,6 +106,18 @@ export interface ParcelHistoryData {
   history: StatusHistoryItem[];
 }
 
+export async function getParcelById(
+  token: string | null,
+  parcelId: string,
+): Promise<ParcelSummary> {
+  const res = await request<{ data: ParcelSummary }>(
+    token,
+    'GET',
+    `/api/v1/parcels/${encodeURIComponent(parcelId)}`,
+  );
+  return res.data;
+}
+
 export async function getParcelHistory(
   token: string | null,
   parcelId: string,

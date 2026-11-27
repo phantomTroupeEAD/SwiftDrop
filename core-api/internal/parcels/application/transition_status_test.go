@@ -804,6 +804,52 @@ func TestTransitionParcelStatus_ExecuteTx_Integration(t *testing.T) {
 	}
 }
 
+func TestTransitionParcelStatus_ExecuteTx_UnassignAssignedToCreated(t *testing.T) {
+	db := getTestDB(t)
+	parcelRepo := newMockParcelRepo()
+	historyRepo := newMockStatusHistoryRepo()
+	outbox := eventstest.NewInMemoryWriter()
+	now := time.Now().UTC()
+	clock := fixedClock{now: now}
+	idGen := &mockIDGen{}
+
+	parcel := createTestParcel(t, now, domain.StatusAssigned, 0, 2)
+	parcelRepo.parcels[parcel.ID] = parcel
+
+	txManager := NewDBTransactionManager(db)
+	uc, _ := NewTransitionParcelStatusUseCase(txManager, parcelRepo, historyRepo, outbox, idGen, clock)
+
+	err := txManager.WithTx(context.Background(), func(tx *sql.Tx) error {
+		res, err := uc.ExecuteTx(context.Background(), tx, TransitionParcelStatusCommand{
+			ParcelID:     parcel.ID,
+			TargetStatus: domain.StatusCreated,
+			ActorID:      strPtr("dispatcher-001"),
+			ActorType:    domain.ActorTypeUser,
+			ActorRole:    "DISPATCHER",
+			Reason:       "Assignment cancelled: courier unavailable",
+		})
+		if err != nil {
+			return err
+		}
+		if res.Parcel.Status != domain.StatusCreated {
+			t.Errorf("expected CREATED, got %s", res.Parcel.Status)
+		}
+		return nil
+	})
+	if err != nil {
+		t.Fatalf("unexpected ExecuteTx error: %v", err)
+	}
+	if parcelRepo.parcels[parcel.ID].Status != domain.StatusCreated {
+		t.Errorf("expected parcel repo to reflect CREATED, got %s", parcelRepo.parcels[parcel.ID].Status)
+	}
+	if len(historyRepo.entries) != 1 {
+		t.Fatalf("expected 1 history entry, got %d", len(historyRepo.entries))
+	}
+	if len(outbox.Events()) != 0 {
+		t.Fatalf("expected 0 parcel outbox envelopes for ASSIGNED -> CREATED (handled by courier.unassigned.v1), got %d", len(outbox.Events()))
+	}
+}
+
 func TestTransitionParcelStatus_ValidationErrors(t *testing.T) {
 	db := getTestDB(t)
 	txManager := NewDBTransactionManager(db)

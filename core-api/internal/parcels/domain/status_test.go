@@ -98,6 +98,12 @@ func TestValidateTransition(t *testing.T) {
 
 		// ASSIGNED transitions
 		{
+			name:    "ASSIGNED to CREATED (unassign before pickup)",
+			from:    StatusAssigned,
+			to:      StatusCreated,
+			wantErr: nil,
+		},
+		{
 			name:    "ASSIGNED to PICKED_UP",
 			from:    StatusAssigned,
 			to:      StatusPickedUp,
