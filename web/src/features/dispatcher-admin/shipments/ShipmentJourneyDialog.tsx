@@ -89,6 +89,7 @@ interface ShipmentJourneyDialogProps {
   error: ApiError | null;
   tracking: AuthenticatedTracking | null;
   participants: ParcelParticipants | null;
+  participantsError?: string | null;
   deliveryHistory: DeliveryHistoryData | null;
   onRetry: () => void;
   onClose: () => void;
@@ -102,6 +103,7 @@ export const ShipmentJourneyDialog: React.FC<ShipmentJourneyDialogProps> = ({
   error,
   tracking,
   participants,
+  participantsError,
   deliveryHistory,
   onRetry,
   onClose,
@@ -225,6 +227,9 @@ export const ShipmentJourneyDialog: React.FC<ShipmentJourneyDialogProps> = ({
             </div>
 
             {/* Involved People & Links */}
+            {participantsError && (
+              <Banner tone="attn">{participantsError}</Banner>
+            )}
             <div className="grid gap-3 sm:grid-cols-2">
               <div className="rounded-md border border-border bg-surface p-3.5 grid gap-2.5">
                 <div className="flex items-center gap-1.5 text-xs font-semibold uppercase tracking-wider text-text-muted">

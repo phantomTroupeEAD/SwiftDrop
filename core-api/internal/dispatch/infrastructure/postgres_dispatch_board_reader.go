@@ -446,12 +446,12 @@ func (r *PostgresDispatchBoardReader) GetParcelParticipants(ctx context.Context,
 	asgnQuery := `
 		SELECT
 			ca.courier_id::text,
-			COALESCE(cu.display_name, c.employee_code, '') AS courier_name,
+			COALESCE(NULLIF(cu.display_name, ''), c.employee_code, '') AS courier_name,
 			COALESCE(c.employee_code, '') AS employee_code,
 			COALESCE(cu.phone, '') AS courier_phone,
 			COALESCE(c.vehicle_type, '') AS vehicle_type,
 			COALESCE(ca.assigned_by::text, '') AS assigned_by_id,
-			COALESCE(du.display_name, '') AS dispatcher_name,
+			COALESCE(NULLIF(du.display_name, ''), du.email, '') AS dispatcher_name,
 			COALESCE(du.email, '') AS dispatcher_email,
 			COALESCE(du.role, 'DISPATCHER') AS dispatcher_role,
 			ca.assigned_at
@@ -494,12 +494,80 @@ func (r *PostgresDispatchBoardReader) GetParcelParticipants(ctx context.Context,
 		return nil, fmt.Errorf("failed to query parcel assignment participants: %w", err)
 	}
 
+	// Fallback 1: if no courier_assignments row exists, check delivery_attempts for the courier.
+	if out.Courier == nil {
+		var daCourierID, daName, daEmpCode, daPhone, daVehicle string
+		daErr := r.db.QueryRowContext(ctx, `
+			SELECT
+				da.courier_id::text,
+				COALESCE(NULLIF(cu.display_name, ''), c.employee_code, '') AS courier_name,
+				COALESCE(c.employee_code, '') AS employee_code,
+				COALESCE(cu.phone, '') AS courier_phone,
+				COALESCE(c.vehicle_type, '') AS vehicle_type
+			FROM delivery_attempts da
+			LEFT JOIN couriers c ON c.user_id = da.courier_id
+			LEFT JOIN users cu ON cu.id = da.courier_id
+			WHERE da.parcel_id = $1
+			ORDER BY da.attempt_number DESC, da.attempted_at DESC
+			LIMIT 1;
+		`, parcelID).Scan(&daCourierID, &daName, &daEmpCode, &daPhone, &daVehicle)
+		if daErr == nil && daCourierID != "" {
+			out.Courier = &application.ParcelCourierParticipantDTO{
+				ID:           daCourierID,
+				Name:         daName,
+				EmployeeCode: daEmpCode,
+				Phone:        daPhone,
+				VehicleType:  daVehicle,
+			}
+			if daName != "" {
+				out.ActorNames[daCourierID] = daName
+			}
+		}
+	}
+
+	// Fallback 2: if no dispatcher was resolved from courier_assignments, check parcel_status_history for ASSIGNED.
+	if out.AssignedBy == nil {
+		var histDispID, histDispName, histDispEmail, histDispRole string
+		var histOccurredAt time.Time
+		histErr := r.db.QueryRowContext(ctx, `
+			SELECT
+				h.actor_id,
+				COALESCE(NULLIF(u.display_name, ''), u.email, '') AS dispatcher_name,
+				COALESCE(u.email, '') AS dispatcher_email,
+				COALESCE(NULLIF(u.role, ''), h.actor_role, 'DISPATCHER') AS dispatcher_role,
+				h.occurred_at
+			FROM parcel_status_history h
+			LEFT JOIN users u ON u.id::text = h.actor_id
+			WHERE h.parcel_id = $1
+			  AND h.to_status = 'ASSIGNED'
+			  AND h.actor_id IS NOT NULL
+			  AND h.actor_id <> ''
+			ORDER BY h.occurred_at DESC
+			LIMIT 1;
+		`, parcelID).Scan(&histDispID, &histDispName, &histDispEmail, &histDispRole, &histOccurredAt)
+		if histErr == nil && histDispID != "" {
+			out.AssignedBy = &application.ParcelParticipantDTO{
+				ID:    histDispID,
+				Name:  histDispName,
+				Email: histDispEmail,
+				Role:  histDispRole,
+			}
+			if out.AssignedAt == nil {
+				out.AssignedAt = &histOccurredAt
+			}
+			if histDispName != "" {
+				out.ActorNames[histDispID] = histDispName
+			}
+		}
+	}
+
 	actorRows, err := r.db.QueryContext(ctx, `
-		SELECT DISTINCT h.actor_id::text, COALESCE(u.display_name, '')
+		SELECT DISTINCT h.actor_id, COALESCE(NULLIF(u.display_name, ''), u.email, '')
 		FROM parcel_status_history h
-		JOIN users u ON u.id = h.actor_id
+		JOIN users u ON u.id::text = h.actor_id
 		WHERE h.parcel_id = $1
-		  AND h.actor_id IS NOT NULL;
+		  AND h.actor_id IS NOT NULL
+		  AND h.actor_id <> '';
 	`, parcelID)
 	if err == nil {
 		defer actorRows.Close()

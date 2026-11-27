@@ -111,6 +111,7 @@ export const ShipmentsPanel: React.FC<ShipmentsPanelProps> = ({ token, onNotice 
   const [journeyError, setJourneyError] = useState<ApiError | null>(null);
   const [journeyData, setJourneyData] = useState<AuthenticatedTracking | null>(null);
   const [journeyParticipants, setJourneyParticipants] = useState<ParcelParticipants | null>(null);
+  const [journeyParticipantsError, setJourneyParticipantsError] = useState<string | null>(null);
   const [journeyDelivery, setJourneyDelivery] = useState<DeliveryHistoryData | null>(null);
   const [unassignTarget, setUnassignTarget] = useState<ParcelSummary | null>(null);
 
@@ -171,6 +172,7 @@ export const ShipmentsPanel: React.FC<ShipmentsPanelProps> = ({ token, onNotice 
     setJourneyError(null);
     setJourneyData(null);
     setJourneyParticipants(null);
+    setJourneyParticipantsError(null);
     setJourneyDelivery(null);
 
     try {
@@ -182,6 +184,14 @@ export const ShipmentsPanel: React.FC<ShipmentsPanelProps> = ({ token, onNotice 
 
       const resolvedParticipants = partRes.status === 'fulfilled' ? partRes.value : null;
       setJourneyParticipants(resolvedParticipants);
+      if (partRes.status === 'rejected') {
+        const reason = partRes.reason;
+        setJourneyParticipantsError(
+          reason instanceof ApiError
+            ? `Participant details unavailable (${reason.status || reason.code}): ${reason.message}`
+            : 'Participant details could not be loaded.',
+        );
+      }
       setJourneyDelivery(delRes.status === 'fulfilled' ? delRes.value : null);
 
       if (histRes.status === 'fulfilled') {
@@ -231,6 +241,7 @@ export const ShipmentsPanel: React.FC<ShipmentsPanelProps> = ({ token, onNotice 
     setViewingParcel(null);
     setJourneyData(null);
     setJourneyParticipants(null);
+    setJourneyParticipantsError(null);
     setJourneyDelivery(null);
     setJourneyError(null);
   };
@@ -499,6 +510,7 @@ export const ShipmentsPanel: React.FC<ShipmentsPanelProps> = ({ token, onNotice 
         error={journeyError}
         tracking={journeyData}
         participants={journeyParticipants}
+        participantsError={journeyParticipantsError}
         deliveryHistory={journeyDelivery}
         onRetry={() => viewingParcel && void handleOpenJourney(viewingParcel)}
         onClose={handleCloseJourney}
