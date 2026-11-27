@@ -1,4 +1,5 @@
 import React, { useCallback, useEffect, useMemo, useState } from 'react';
+import { Link } from 'react-router-dom';
 import { Plus, RefreshCw, SearchX, Truck } from 'lucide-react';
 import { Badge } from '@/shared/components/ui/badge';
 import { Button } from '@/shared/components/ui/button';
@@ -208,6 +209,7 @@ export const FleetPanel: React.FC<FleetPanelProps> = ({ token, canListUsers, onN
                     <TableHead>Zone</TableHead>
                     <TableHead>Vehicle</TableHead>
                     <TableHead className="text-right">Parcels / capacity</TableHead>
+                    <TableHead className="text-right">Action</TableHead>
                   </TableRow>
                 </TableHeader>
                 <TableBody>
@@ -257,6 +259,11 @@ export const FleetPanel: React.FC<FleetPanelProps> = ({ token, canListUsers, onN
                                   Full
                                 </Badge>
                               )}
+                            </TableCell>
+                            <TableCell className="text-right">
+                              <Button asChild size="sm" variant="outline" className="touch:min-h-[44px]" data-testid="fleet-view-packages-btn">
+                                <Link to={`/ops/couriers/${encodeURIComponent(c.user_id)}`}>Packages</Link>
+                              </Button>
                             </TableCell>
                           </TableRow>
                         );

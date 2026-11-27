@@ -271,3 +271,90 @@ func TestDispatchHandler_ReassignCourier_AuthAndValidation(t *testing.T) {
 		assert.Equal(t, http.StatusUnprocessableEntity, rec.Code)
 	})
 }
+
+type stubCourierParcelsReader struct {
+	page *application.CourierParcelsPageDTO
+	err  error
+}
+
+func (s *stubCourierParcelsReader) ListCourierParcels(_ context.Context, _ uuid.UUID, _, _ string, _, _ int) (*application.CourierParcelsPageDTO, error) {
+	return s.page, s.err
+}
+
+func TestDispatchHandler_GetCourierParcels(t *testing.T) {
+	courierID := uuid.New()
+	reader := &stubCourierParcelsReader{
+		page: &application.CourierParcelsPageDTO{
+			Courier: application.CourierLoadDTO{
+				CourierID:    courierID.String(),
+				Name:         "Kasun Perera",
+				EmployeeCode: "CR-1001",
+				Status:       domain.ShiftStatus("ON_SHIFT"),
+			},
+			Summary: application.CourierParcelsSummaryDTO{
+				Assigned:   1,
+				Delivering: 2,
+				Delivered:  5,
+				Cancelled:  1,
+				Total:      9,
+			},
+			Items:      []application.CourierParcelItemDTO{},
+			Page:       1,
+			PerPage:    20,
+			TotalItems: 0,
+		},
+	}
+
+	handler := transport.NewDispatchHandler(nil, nil, nil, nil, nil, nil).
+		WithCourierParcelsQuery(application.NewGetCourierParcelsQueryHandler(reader))
+
+	tokenProv := identityInfra.NewJWTTokenProvider("test-secret-at-least-32-chars-long")
+	sec := identityTransport.NewSecurityMiddleware(tokenProv)
+	mux := http.NewServeMux()
+	transport.RegisterRoutes(mux, handler, transport.NewCourierShiftHandler(nil), sec)
+
+	dispToken, _ := tokenProv.GenerateAccessToken(identityApp.Principal{
+		UserID: uuid.New().String(),
+		Email:  "dispatcher@swiftdrop.local",
+		Role:   identityDomain.RoleDispatcher,
+	})
+	custToken, _ := tokenProv.GenerateAccessToken(identityApp.Principal{
+		UserID: uuid.New().String(),
+		Email:  "customer@swiftdrop.local",
+		Role:   identityDomain.RoleCustomer,
+	})
+
+	t.Run("CUSTOMER is forbidden (403)", func(t *testing.T) {
+		req := httptest.NewRequest(http.MethodGet, "/api/v1/dispatch/couriers/"+courierID.String()+"/parcels", nil)
+		req.Header.Set("Authorization", "Bearer "+custToken)
+		rec := httptest.NewRecorder()
+		mux.ServeHTTP(rec, req)
+		assert.Equal(t, http.StatusForbidden, rec.Code)
+	})
+
+	t.Run("Invalid UUID returns 400", func(t *testing.T) {
+		req := httptest.NewRequest(http.MethodGet, "/api/v1/dispatch/couriers/not-a-uuid/parcels", nil)
+		req.Header.Set("Authorization", "Bearer "+dispToken)
+		rec := httptest.NewRecorder()
+		mux.ServeHTTP(rec, req)
+		assert.Equal(t, http.StatusBadRequest, rec.Code)
+	})
+
+	t.Run("DISPATCHER receives courier summary and parcels (200)", func(t *testing.T) {
+		req := httptest.NewRequest(http.MethodGet, "/api/v1/dispatch/couriers/"+courierID.String()+"/parcels?category=ASSIGNED", nil)
+		req.Header.Set("Authorization", "Bearer "+dispToken)
+		rec := httptest.NewRecorder()
+		mux.ServeHTTP(rec, req)
+		assert.Equal(t, http.StatusOK, rec.Code)
+
+		var env struct {
+			Data application.CourierParcelsPageDTO `json:"data"`
+		}
+		assert.NoError(t, json.NewDecoder(rec.Body).Decode(&env))
+		assert.Equal(t, "CR-1001", env.Data.Courier.EmployeeCode)
+		assert.Equal(t, 1, env.Data.Summary.Assigned)
+		assert.Equal(t, 2, env.Data.Summary.Delivering)
+		assert.Equal(t, 5, env.Data.Summary.Delivered)
+		assert.Equal(t, 1, env.Data.Summary.Cancelled)
+	})
+}

@@ -330,6 +330,18 @@ Atomically cancels the active assignment for an `ASSIGNED` parcel and assigns it
 - **Request Body:** `{ "courier_id": "<uuid>", "reason": "Courier vehicle breakdown" }`
 - **Success (`200 OK`):** Returns `{ "data": AssignmentResultDTO }`.
 - **Errors:** `409 INVALID_PARCEL_STATE` (if already `PICKED_UP` or later), `409 COURIER_NOT_ON_SHIFT` / `COURIER_CAPACITY_EXCEEDED`, `403 FORBIDDEN`.
+
+---
+
+## 8. List Courier Packages (Assigned, Delivering, Delivered, Cancelled)
+
+Returns courier metadata, per-category counts (`assigned`, `delivering`, `delivered`, `cancelled`, `total`), and paginated parcel history for a specific courier.
+
+- **Method / Path:** `GET /api/v1/dispatch/couriers/{id}/parcels`
+- **Auth Required:** Bearer JWT (`ADMIN`, `DISPATCHER`)
+- **Query Params:** `category` (`ALL` | `ASSIGNED` | `DELIVERING` | `DELIVERED` | `CANCELLED`), `q` (tracking #, recipient, or city), `page` (default `1`), `per_page` (default `20`, max `100`).
+- **Success (`200 OK`):** Returns `{ "data": { courier, summary, items, page, per_page, total_items } }`.
+- **Errors:** `400 INVALID_COMMAND` (invalid UUID or category), `403 FORBIDDEN`, `404 COURIER_NOT_FOUND`.
 - **Auth Required:** Bearer JWT (`COURIER`, `DISPATCHER`, `ADMIN`)
 
 ### Request Body

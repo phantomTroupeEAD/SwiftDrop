@@ -3,9 +3,11 @@ package infrastructure
 import (
 	"context"
 	"database/sql"
+	"errors"
 	"fmt"
 	"time"
 
+	"github.com/google/uuid"
 	"github.com/swiftdrop/core-api/internal/dispatch/application"
 	"github.com/swiftdrop/core-api/internal/dispatch/domain"
 	"github.com/swiftdrop/core-api/internal/platform/db"
@@ -184,4 +186,164 @@ func (r *PostgresDispatchBoardReader) GetAssignedParcels(ctx context.Context, zo
 	}
 
 	return list, rows.Err()
+}
+
+// ListCourierParcels queries courier header, bucket counts, and paginated assignment history.
+func (r *PostgresDispatchBoardReader) ListCourierParcels(
+	ctx context.Context,
+	courierID uuid.UUID,
+	category, search string,
+	page, perPage int,
+) (*application.CourierParcelsPageDTO, error) {
+	if r.db == nil {
+		return nil, fmt.Errorf("failed to list courier parcels: %w", db.ErrNilDB)
+	}
+
+	var (
+		courier    application.CourierLoadDTO
+		statusStr  string
+		vehicleStr string
+	)
+	courierQuery := `
+		SELECT
+			c.user_id,
+			COALESCE(u.display_name, c.employee_code) AS courier_name,
+			c.employee_code,
+			COALESCE(c.current_zone_id, '') AS current_zone_id,
+			COUNT(ca.id) FILTER (WHERE ca.status = 'ACTIVE') AS active_count,
+			c.max_capacity,
+			c.status,
+			c.vehicle_type
+		FROM couriers c
+		INNER JOIN users u ON u.id = c.user_id
+		LEFT JOIN courier_assignments ca ON ca.courier_id = c.user_id
+		WHERE c.user_id = $1
+		  AND u.deleted_at IS NULL
+		GROUP BY c.user_id, u.display_name, c.employee_code, c.current_zone_id, c.max_capacity, c.status, c.vehicle_type;
+	`
+	err := r.db.QueryRowContext(ctx, courierQuery, courierID).Scan(
+		&courier.CourierID,
+		&courier.Name,
+		&courier.EmployeeCode,
+		&courier.CurrentZoneID,
+		&courier.ActiveAssignments,
+		&courier.MaxCapacity,
+		&statusStr,
+		&vehicleStr,
+	)
+	if err != nil {
+		if errors.Is(err, sql.ErrNoRows) {
+			return nil, application.ErrCourierNotFound
+		}
+		return nil, fmt.Errorf("failed to load courier profile: %w", err)
+	}
+	courier.Status = domain.ShiftStatus(statusStr)
+	courier.VehicleType = domain.VehicleType(vehicleStr)
+
+	var summary application.CourierParcelsSummaryDTO
+	summaryQuery := `
+		SELECT
+			COUNT(*) FILTER (WHERE ca.status = 'ACTIVE' AND p.status = 'ASSIGNED') AS assigned_count,
+			COUNT(*) FILTER (WHERE ca.status = 'ACTIVE' AND p.status IN ('PICKED_UP', 'IN_TRANSIT', 'OUT_FOR_DELIVERY')) AS delivering_count,
+			COUNT(*) FILTER (WHERE p.status = 'DELIVERED') AS delivered_count,
+			COUNT(*) FILTER (WHERE ca.status IN ('CANCELLED', 'REASSIGNED') OR p.status IN ('CANCELLED', 'RETURNED')) AS cancelled_count,
+			COUNT(*) AS total_count
+		FROM courier_assignments ca
+		JOIN parcels p ON p.id = ca.parcel_id
+		WHERE ca.courier_id = $1;
+	`
+	if err := r.db.QueryRowContext(ctx, summaryQuery, courierID).Scan(
+		&summary.Assigned,
+		&summary.Delivering,
+		&summary.Delivered,
+		&summary.Cancelled,
+		&summary.Total,
+	); err != nil {
+		return nil, fmt.Errorf("failed to summarize courier parcels: %w", err)
+	}
+
+	categorySQL := `
+		CASE
+			WHEN ca.status IN ('CANCELLED', 'REASSIGNED') OR p.status IN ('CANCELLED', 'RETURNED') THEN 'CANCELLED'
+			WHEN p.status = 'DELIVERED' THEN 'DELIVERED'
+			WHEN ca.status = 'ACTIVE' AND p.status = 'ASSIGNED' THEN 'ASSIGNED'
+			ELSE 'DELIVERING'
+		END
+	`
+	filterWhere := `
+		WHERE ca.courier_id = $1
+		  AND ($2 = 'ALL' OR (` + categorySQL + `) = $2)
+		  AND ($3 = '' OR p.tracking_number ILIKE '%' || $3 || '%' OR COALESCE(p.dropoff_address->>'city', '') ILIKE '%' || $3 || '%' OR COALESCE(p.recipient_name, '') ILIKE '%' || $3 || '%')
+	`
+
+	var totalFiltered int
+	countQuery := `SELECT COUNT(*) FROM courier_assignments ca JOIN parcels p ON p.id = ca.parcel_id ` + filterWhere
+	if err := r.db.QueryRowContext(ctx, countQuery, courierID, category, search).Scan(&totalFiltered); err != nil {
+		return nil, fmt.Errorf("failed to count filtered courier parcels: %w", err)
+	}
+
+	offset := (page - 1) * perPage
+	itemsQuery := `
+		SELECT
+			p.id,
+			p.tracking_number,
+			p.status,
+			ca.status,
+			` + categorySQL + ` AS category,
+			COALESCE(p.recipient_name, '') AS recipient_name,
+			COALESCE(p.dropoff_address->>'city', '') AS recipient_city,
+			p.actual_weight_kg,
+			ca.assigned_at,
+			ca.ended_at,
+			COALESCE(ca.notes, '') AS notes
+		FROM courier_assignments ca
+		JOIN parcels p ON p.id = ca.parcel_id
+		` + filterWhere + `
+		ORDER BY ca.assigned_at DESC
+		LIMIT $4 OFFSET $5;
+	`
+
+	rows, err := r.db.QueryContext(ctx, itemsQuery, courierID, category, search, perPage, offset)
+	if err != nil {
+		return nil, fmt.Errorf("failed to query courier parcels: %w", err)
+	}
+	defer rows.Close()
+
+	items := make([]application.CourierParcelItemDTO, 0)
+	for rows.Next() {
+		var item application.CourierParcelItemDTO
+		var endedAt sql.NullTime
+		if err := rows.Scan(
+			&item.ParcelID,
+			&item.TrackingNumber,
+			&item.ParcelStatus,
+			&item.AssignmentStatus,
+			&item.Category,
+			&item.RecipientName,
+			&item.RecipientCity,
+			&item.WeightKg,
+			&item.AssignedAt,
+			&endedAt,
+			&item.Notes,
+		); err != nil {
+			return nil, fmt.Errorf("failed to scan courier parcel: %w", err)
+		}
+		if endedAt.Valid {
+			t := endedAt.Time
+			item.EndedAt = &t
+		}
+		items = append(items, item)
+	}
+	if err := rows.Err(); err != nil {
+		return nil, err
+	}
+
+	return &application.CourierParcelsPageDTO{
+		Courier:    courier,
+		Summary:    summary,
+		Items:      items,
+		Page:       page,
+		PerPage:    perPage,
+		TotalItems: totalFiltered,
+	}, nil
 }

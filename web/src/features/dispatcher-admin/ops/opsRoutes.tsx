@@ -12,6 +12,7 @@ export const opsRoutes = (
     <Route path="dispatch" element={<DispatchPage />} />
     <Route path="shipments" element={<ShipmentsPage />} />
     <Route path="couriers" element={<FleetPage />} />
+    <Route path="couriers/:id" element={<FleetPage />} />
     <Route path="failed-deliveries" element={<FailedDeliveriesPage />} />
     <Route path="merchants" element={<MerchantsPage />} />
     <Route path="merchants/:id" element={<MerchantsPage />} />

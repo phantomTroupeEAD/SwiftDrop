@@ -39,6 +39,11 @@ func RegisterRoutes(
 	)
 
 	mux.Handle(
+		"GET /api/v1/dispatch/couriers/{id}/parcels",
+		security.Authenticate(dispatcherOrAdmin(http.HandlerFunc(dispatchHandler.GetCourierParcels))),
+	)
+
+	mux.Handle(
 		"GET /api/v1/dispatch/board",
 		security.Authenticate(dispatcherOrAdmin(http.HandlerFunc(dispatchHandler.GetDispatchBoard))),
 	)

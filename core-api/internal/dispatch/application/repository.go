@@ -85,6 +85,45 @@ type AssignedParcelDTO struct {
 	AssignedAt     time.Time `json:"assigned_at"`
 }
 
+// CourierParcelItemDTO represents a parcel assigned to or handled by a specific courier.
+type CourierParcelItemDTO struct {
+	ParcelID         string     `json:"parcel_id"`
+	TrackingNumber   string     `json:"tracking_number"`
+	ParcelStatus     string     `json:"parcel_status"`
+	AssignmentStatus string     `json:"assignment_status"`
+	Category         string     `json:"category"`
+	RecipientName    string     `json:"recipient_name"`
+	RecipientCity    string     `json:"recipient_city"`
+	WeightKg         float64    `json:"weight_kg"`
+	AssignedAt       time.Time  `json:"assigned_at"`
+	EndedAt          *time.Time `json:"ended_at,omitempty"`
+	Notes            string     `json:"notes,omitempty"`
+}
+
+// CourierParcelsSummaryDTO holds per-category parcel counts for a courier.
+type CourierParcelsSummaryDTO struct {
+	Assigned   int `json:"assigned"`
+	Delivering int `json:"delivering"`
+	Delivered  int `json:"delivered"`
+	Cancelled  int `json:"cancelled"`
+	Total      int `json:"total"`
+}
+
+// CourierParcelsPageDTO combines courier metadata, summary counts, and paginated parcels.
+type CourierParcelsPageDTO struct {
+	Courier    CourierLoadDTO           `json:"courier"`
+	Summary    CourierParcelsSummaryDTO `json:"summary"`
+	Items      []CourierParcelItemDTO   `json:"items"`
+	Page       int                      `json:"page"`
+	PerPage    int                      `json:"per_page"`
+	TotalItems int                      `json:"total_items"`
+}
+
+// CourierParcelsReader queries all packages (assigned, delivering, delivered, cancelled) for a courier.
+type CourierParcelsReader interface {
+	ListCourierParcels(ctx context.Context, courierID uuid.UUID, category, query string, page, perPage int) (*CourierParcelsPageDTO, error)
+}
+
 // AssignedParcelsReader provides queries for currently assigned parcels on the Dispatcher Board.
 type AssignedParcelsReader interface {
 	GetAssignedParcels(ctx context.Context, zoneID string) ([]AssignedParcelDTO, error)

@@ -2,6 +2,7 @@ package transport
 
 import (
 	"net/http"
+	"strconv"
 	"strings"
 	"time"
 
@@ -22,6 +23,7 @@ type DispatchHandler struct {
 	courierCandidatesQ *application.GetCourierCandidatesQueryHandler
 	onboardCourierUC   *application.OnboardCourierUseCase
 	reassignCourierUC  *application.ReassignCourierUseCase
+	courierParcelsQ    *application.GetCourierParcelsQueryHandler
 }
 
 // NewDispatchHandler constructs a DispatchHandler instance with all required use cases.
@@ -58,6 +60,12 @@ func (h *DispatchHandler) WithOnboardCourier(uc *application.OnboardCourierUseCa
 // WithReassignCourier sets the atomic courier reassignment use case.
 func (h *DispatchHandler) WithReassignCourier(uc *application.ReassignCourierUseCase) *DispatchHandler {
 	h.reassignCourierUC = uc
+	return h
+}
+
+// WithCourierParcelsQuery sets the courier parcels query handler.
+func (h *DispatchHandler) WithCourierParcelsQuery(q *application.GetCourierParcelsQueryHandler) *DispatchHandler {
+	h.courierParcelsQ = q
 	return h
 }
 
@@ -258,6 +266,28 @@ func (h *DispatchHandler) GetDispatchBoard(w http.ResponseWriter, r *http.Reques
 	}
 
 	_ = httpx.WriteData(w, http.StatusOK, resp)
+}
+
+// GetCourierParcels handles GET /api/v1/dispatch/couriers/{id}/parcels
+func (h *DispatchHandler) GetCourierParcels(w http.ResponseWriter, r *http.Request) {
+	if h.courierParcelsQ == nil {
+		httpx.WriteError(w, r, http.StatusServiceUnavailable, "COURIER_PARCELS_UNAVAILABLE", "Courier parcels lookup is not configured")
+		return
+	}
+
+	courierID := strings.TrimSpace(r.PathValue("id"))
+	category := r.URL.Query().Get("category")
+	query := r.URL.Query().Get("q")
+	page, _ := strconv.Atoi(r.URL.Query().Get("page"))
+	perPage, _ := strconv.Atoi(r.URL.Query().Get("per_page"))
+
+	result, err := h.courierParcelsQ.Execute(r.Context(), courierID, category, query, page, perPage)
+	if err != nil {
+		MapError(w, r, err)
+		return
+	}
+
+	_ = httpx.WriteData(w, http.StatusOK, result)
 }
 
 // AssignCourier handles POST /api/v1/dispatch/assignments

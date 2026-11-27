@@ -10,6 +10,7 @@ import { UsersPanel } from '../admin-console/UsersPanel';
 import { Banner } from '../admin-console/ui';
 import { DispatchBoardPanel } from '../dispatch/DispatchBoardPanel';
 import { FailedDeliveriesPanel } from '../failed/FailedDeliveriesPanel';
+import { CourierDetailPage } from '../fleet/CourierDetailPage';
 import { FleetPanel } from '../fleet/FleetPanel';
 import { MerchantDetailPage } from '../merchants/MerchantDetailPage';
 import { MerchantsPanel } from '../merchants/MerchantsPanel';
@@ -136,8 +137,10 @@ export function FailedDeliveriesPage() {
 
 export function FleetPage() {
   const { accessToken, user } = useAuth();
+  const { id } = useParams();
   const { banner, show } = useNotice();
   const item = navItem('couriers');
+  if (id) return <CourierDetailPage token={accessToken} courierId={id} />;
   return (
     <>
       <PageHeader title={item.title} description={item.description} />

@@ -2,8 +2,10 @@ package application
 
 import (
 	"context"
+	"fmt"
 	"strings"
 
+	"github.com/google/uuid"
 	"github.com/swiftdrop/core-api/internal/dispatch/domain"
 )
 
@@ -75,4 +77,46 @@ func (h *ListCouriersQueryHandler) Execute(
 	vehicleType *domain.VehicleType,
 ) ([]*domain.Courier, error) {
 	return h.courierRepo.List(ctx, zoneID, status, vehicleType)
+}
+
+// GetCourierParcelsQueryHandler retrieves a courier's parcels across all operational buckets.
+type GetCourierParcelsQueryHandler struct {
+	reader CourierParcelsReader
+}
+
+// NewGetCourierParcelsQueryHandler constructs the courier parcels query handler.
+func NewGetCourierParcelsQueryHandler(reader CourierParcelsReader) *GetCourierParcelsQueryHandler {
+	return &GetCourierParcelsQueryHandler{reader: reader}
+}
+
+// Execute validates inputs and returns paginated parcels + summary counts for a courier.
+func (h *GetCourierParcelsQueryHandler) Execute(
+	ctx context.Context,
+	courierIDStr, category, query string,
+	page, perPage int,
+) (*CourierParcelsPageDTO, error) {
+	courierUUID, err := uuid.Parse(strings.TrimSpace(courierIDStr))
+	if err != nil {
+		return nil, fmt.Errorf("%w: invalid courier_id format", ErrInvalidCommand)
+	}
+
+	cat := strings.ToUpper(strings.TrimSpace(category))
+	switch cat {
+	case "", "ALL":
+		cat = "ALL"
+	case "ASSIGNED", "DELIVERING", "DELIVERED", "CANCELLED":
+	default:
+		return nil, fmt.Errorf("%w: invalid category %q", ErrInvalidCommand, category)
+	}
+
+	if page < 1 {
+		page = 1
+	}
+	if perPage <= 0 {
+		perPage = 20
+	} else if perPage > 100 {
+		perPage = 100
+	}
+
+	return h.reader.ListCourierParcels(ctx, courierUUID, cat, strings.TrimSpace(query), page, perPage)
 }

@@ -291,7 +291,12 @@ export const DispatchBoardPanel: React.FC<DispatchBoardPanelProps> = ({ token, o
                     return (
                       <li key={c.user_id} data-testid="dispatch-courier" className="flex items-center justify-between gap-3 rounded-md border border-border p-3">
                         <div className="min-w-0">
-                          <div className="truncate font-medium">{c.courier_name || <span className="text-text-muted">Name not provided</span>}</div>
+                          <Link
+                            to={`/ops/couriers/${encodeURIComponent(c.user_id)}`}
+                            className="block truncate font-medium hover:underline"
+                          >
+                            {c.courier_name || <span className="text-text-muted">Name not provided</span>}
+                          </Link>
                           <div className="font-mono text-xs text-text-muted">
                             {c.employee_code}
                             {c.current_zone_id ? ` · ${zoneName.get(c.current_zone_id) ?? c.current_zone_id}` : ''}
