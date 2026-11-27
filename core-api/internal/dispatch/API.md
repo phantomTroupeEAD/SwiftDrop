@@ -318,6 +318,18 @@ Dispatcher approves and authorizes a new delivery reattempt for a parcel previou
 Transitions a courier between operational shift states (`ON_SHIFT`, `OFF_SHIFT`, `ON_BREAK`). Supports self-service toggling by couriers as well as administrative override by dispatchers/admins.
 
 - **Method / Path:** `GET /api/v1/courier/shift` (reads the authenticated courier's current shift status) & `POST /api/v1/courier/shift` (transitions shift status)
+
+---
+
+## 7. Reassign Courier (Before Pickup)
+
+Atomically cancels the active assignment for an `ASSIGNED` parcel and assigns it to another eligible courier in a single transaction.
+
+- **Method / Path:** `POST /api/v1/dispatch/assignments/{id}/reassign` (`{id}` is the parcel UUID)
+- **Auth Required:** Bearer JWT (`ADMIN`, `DISPATCHER`)
+- **Request Body:** `{ "courier_id": "<uuid>", "reason": "Courier vehicle breakdown" }`
+- **Success (`200 OK`):** Returns `{ "data": AssignmentResultDTO }`.
+- **Errors:** `409 INVALID_PARCEL_STATE` (if already `PICKED_UP` or later), `409 COURIER_NOT_ON_SHIFT` / `COURIER_CAPACITY_EXCEEDED`, `403 FORBIDDEN`.
 - **Auth Required:** Bearer JWT (`COURIER`, `DISPATCHER`, `ADMIN`)
 
 ### Request Body

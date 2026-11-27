@@ -74,12 +74,15 @@ type DispatchBoardReader interface {
 
 // AssignedParcelDTO represents an active courier assignment on the Dispatcher Board.
 type AssignedParcelDTO struct {
-	ID             string  `json:"id"`
-	TrackingNumber string  `json:"tracking_number"`
-	WeightKg       float64 `json:"weight_kg"`
-	RecipientCity  string  `json:"recipient_city"`
-	Status         string  `json:"status"`
-	CourierID      string  `json:"courier_id"`
+	ID             string    `json:"id"`
+	TrackingNumber string    `json:"tracking_number"`
+	WeightKg       float64   `json:"weight_kg"`
+	RecipientCity  string    `json:"recipient_city"`
+	Status         string    `json:"status"`
+	CourierID      string    `json:"courier_id"`
+	CourierName    string    `json:"courier_name"`
+	EmployeeCode   string    `json:"employee_code"`
+	AssignedAt     time.Time `json:"assigned_at"`
 }
 
 // AssignedParcelsReader provides queries for currently assigned parcels on the Dispatcher Board.

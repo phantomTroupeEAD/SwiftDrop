@@ -12,7 +12,8 @@ import { ApiError } from '../api';
 import { Banner, FieldHint } from '../admin-console/ui';
 import { listZoneOptions, type ZoneOption } from '../fleet/fleetApi';
 import { AssignParcelModal, SHIFT_LABEL, whyNot } from './AssignParcelModal';
-import { getBoard, waitedFor, type DispatchBoard, type WaitingParcel } from './dispatchApi';
+import { getBoard, waitedFor, type AssignedParcel, type DispatchBoard, type WaitingParcel } from './dispatchApi';
+import { UnassignParcelModal } from './UnassignParcelModal';
 
 // Dispatch board: parcels waiting for a courier and the couriers who could take them, for one
 // zone or all zones. It reloads every 30 seconds while the tab is visible and the assign window
@@ -46,6 +47,8 @@ export const DispatchBoardPanel: React.FC<DispatchBoardPanelProps> = ({ token, o
   const [refreshing, setRefreshing] = useState(false);
   const [error, setError] = useState<ApiError | null>(null);
   const [assigning, setAssigning] = useState<WaitingParcel | null>(null);
+  const [unassigning, setUnassigning] = useState<AssignedParcel | null>(null);
+  const [reassigning, setReassigning] = useState<AssignedParcel | null>(null);
   const [now, setNow] = useState(() => new Date());
 
   const latest = useRef(0);
@@ -92,7 +95,7 @@ export const DispatchBoardPanel: React.FC<DispatchBoardPanelProps> = ({ token, o
 
   // Poll every 30 seconds while the tab is visible and nobody is in the assign window.
   useEffect(() => {
-    if (assigning) return;
+    if (assigning || unassigning || reassigning) return;
     const tick = () => {
       setNow(new Date());
       if (!document.hidden) void load(zoneRef.current);
@@ -109,10 +112,11 @@ export const DispatchBoardPanel: React.FC<DispatchBoardPanelProps> = ({ token, o
       window.clearInterval(timer);
       document.removeEventListener('visibilitychange', onVisible);
     };
-  }, [assigning, load]);
+  }, [assigning, unassigning, reassigning, load]);
 
   const zoneName = useMemo(() => new Map(zones.map((z) => [z.id, z.name])), [zones]);
   const parcels = board?.parcels ?? [];
+  const assigned = board?.assigned ?? [];
   const couriers = board?.couriers ?? [];
   const onShift = couriers.filter((c) => c.status === 'ON_SHIFT').length;
   const stale = error !== null && board !== null;
@@ -305,10 +309,114 @@ export const DispatchBoardPanel: React.FC<DispatchBoardPanelProps> = ({ token, o
                   })}
                 </ul>
               )}
-              <FieldHint>Parcels that already have a courier are not listed on this board.</FieldHint>
+              <FieldHint>Assigned and in-progress parcels are tracked in Active deliveries below.</FieldHint>
             </CardContent>
           </Card>
         </div>
+      )}
+
+      {!blocked && (
+        <Card role="region" aria-labelledby="dispatch-active-title">
+          <CardHeader className="space-y-0">
+            <CardTitle id="dispatch-active-title">Active deliveries</CardTitle>
+            <CardDescription data-testid="dispatch-active-summary">
+              {board
+                ? `${assigned.length} ${assigned.length === 1 ? 'parcel' : 'parcels'} currently assigned or in transit. Unassign or reassign before pickup.`
+                : 'Assigned and in-transit deliveries.'}
+            </CardDescription>
+          </CardHeader>
+          <CardContent>
+            {board && assigned.length === 0 ? (
+              <div data-testid="dispatch-active-empty" className="flex flex-col items-center gap-2 rounded-md border border-border bg-surface-subtle px-4 py-10 text-center">
+                <Truck size={24} strokeWidth={2} className="text-text-muted" aria-hidden="true" />
+                <CardTitle>No active deliveries</CardTitle>
+                <CardDescription>Assigned parcels appear here so you can track progress, unassign, or reassign before pickup.</CardDescription>
+              </div>
+            ) : (
+              <Table aria-label="Active deliveries" data-testid="dispatch-active-table" className="min-w-max">
+                <TableHeader>
+                  <TableRow>
+                    <TableHead>Parcel</TableHead>
+                    <TableHead>Deliver to</TableHead>
+                    <TableHead>Courier</TableHead>
+                    <TableHead>Assigned</TableHead>
+                    <TableHead className="text-right">Action</TableHead>
+                  </TableRow>
+                </TableHeader>
+                <TableBody>
+                  {initialLoading || !board
+                    ? [0, 1].map((i) => (
+                        <TableRow key={i} aria-hidden="true">
+                          <TableCell><Skeleton className="h-4 w-32" /></TableCell>
+                          <TableCell><Skeleton className="h-4 w-24" /></TableCell>
+                          <TableCell><Skeleton className="h-4 w-28" /></TableCell>
+                          <TableCell><Skeleton className="h-4 w-16" /></TableCell>
+                          <TableCell><Skeleton className="ml-auto h-8 w-32" /></TableCell>
+                        </TableRow>
+                      ))
+                    : assigned.map((p) => {
+                        const canModify = p.status === 'ASSIGNED';
+                        const courierText = p.courier_name || p.employee_code || p.courier_id;
+                        return (
+                          <TableRow key={p.id} data-testid="dispatch-active-row">
+                            <TableCell>
+                              <div className="font-mono tabular-nums">{p.tracking_number}</div>
+                              <Badge variant={canModify ? 'active' : 'neutral'} className="mt-1">
+                                {p.status.replace(/_/g, ' ')}
+                              </Badge>
+                            </TableCell>
+                            <TableCell>
+                              <div>{p.recipient_city || <span className="text-text-muted">Not recorded</span>}</div>
+                              <div className="font-mono text-xs tabular-nums text-text-muted">{p.weight_kg} kg</div>
+                            </TableCell>
+                            <TableCell>
+                              <div className="font-medium">{courierText}</div>
+                              {p.employee_code && p.courier_name && (
+                                <div className="font-mono text-xs text-text-muted">{p.employee_code}</div>
+                              )}
+                            </TableCell>
+                            <TableCell className="whitespace-nowrap font-mono tabular-nums">
+                              {p.assigned_at ? waitedFor(p.assigned_at, now) : '—'}
+                            </TableCell>
+                            <TableCell className="text-right">
+                              <div className="flex flex-wrap items-center justify-end gap-2">
+                                {canModify && (
+                                  <>
+                                    <Button
+                                      type="button"
+                                      size="sm"
+                                      variant="outline"
+                                      className="touch:min-h-[44px]"
+                                      onClick={() => setReassigning(p)}
+                                      data-testid="dispatch-reassign-btn"
+                                    >
+                                      Reassign
+                                    </Button>
+                                    <Button
+                                      type="button"
+                                      size="sm"
+                                      variant="outline"
+                                      className="touch:min-h-[44px]"
+                                      onClick={() => setUnassigning(p)}
+                                      data-testid="dispatch-unassign-btn"
+                                    >
+                                      Unassign
+                                    </Button>
+                                  </>
+                                )}
+                                <Button asChild size="sm" variant="ghost" className="touch:min-h-[44px]">
+                                  <Link to={`/ops/lookup?tracking=${encodeURIComponent(p.tracking_number)}`}>Track</Link>
+                                </Button>
+                              </div>
+                            </TableCell>
+                          </TableRow>
+                        );
+                      })}
+                </TableBody>
+              </Table>
+            )}
+          </CardContent>
+        </Card>
       )}
 
       {assigning && board && (
@@ -324,6 +432,47 @@ export const DispatchBoardPanel: React.FC<DispatchBoardPanelProps> = ({ token, o
             void load(zoneRef.current);
           }}
           onStale={() => void load(zoneRef.current)}
+        />
+      )}
+      {reassigning && board && (
+        <AssignParcelModal
+          token={token}
+          mode="reassign"
+          currentCourierId={reassigning.courier_id}
+          parcel={{
+            id: reassigning.id,
+            tracking_number: reassigning.tracking_number,
+            weight_kg: reassigning.weight_kg,
+            recipient_city: reassigning.recipient_city,
+            status: reassigning.status,
+            created_at: reassigning.assigned_at,
+          }}
+          couriers={couriers}
+          stillWaiting={assigned.some((p) => p.id === reassigning.id && p.status === 'ASSIGNED')}
+          onClose={() => {
+            setReassigning(null);
+            void load(zoneRef.current);
+          }}
+          onDone={(message) => {
+            setReassigning(null);
+            onNotice(message);
+            void load(zoneRef.current);
+          }}
+          onStale={() => void load(zoneRef.current)}
+        />
+      )}
+      {unassigning && (
+        <UnassignParcelModal
+          token={token}
+          parcelId={unassigning.id}
+          trackingNumber={unassigning.tracking_number}
+          courierLabel={unassigning.courier_name || unassigning.employee_code}
+          onClose={() => setUnassigning(null)}
+          onDone={(message) => {
+            setUnassigning(null);
+            onNotice(message);
+            void load(zoneRef.current);
+          }}
         />
       )}
     </>

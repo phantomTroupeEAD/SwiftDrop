@@ -75,6 +75,7 @@ func registerDispatchAndDeliveryModules(
 	boardQ := dispatchApp.NewGetDispatchBoardQueryHandler(boardReader)
 	assignCourierUC := dispatchApp.NewAssignCourierUseCase(txMgr, courierRepo, asgnRepo, parcelUpdater, outboxWriter)
 	cancelAsgnUC := dispatchApp.NewCancelAssignmentUseCase(txMgr, asgnRepo, parcelUpdater, outboxWriter)
+	reassignUC := dispatchApp.NewReassignCourierUseCase(txMgr, courierRepo, asgnRepo, parcelUpdater, outboxWriter)
 	reschedUC := dispatchApp.NewRescheduleParcelUseCase(txMgr, courierRepo, asgnRepo, parcelUpdater, outboxWriter)
 	toggleShiftUC := dispatchApp.NewToggleShiftUseCase(courierRepo)
 	candidatesQ := dispatchApp.NewGetCourierCandidatesQueryHandler(pgCourierRepo)
@@ -106,7 +107,7 @@ func registerDispatchAndDeliveryModules(
 		assignCourierUC,
 		cancelAsgnUC,
 		reschedUC,
-	).WithCandidatesQuery(candidatesQ).WithOnboardCourier(onboardCourierUC)
+	).WithCandidatesQuery(candidatesQ).WithOnboardCourier(onboardCourierUC).WithReassignCourier(reassignUC)
 	courierShiftHandler := dispatchTransport.NewCourierShiftHandler(toggleShiftUC).
 		WithCourierRepo(courierRepo)
 

@@ -15,15 +15,29 @@ export interface WaitingParcel {
   created_at: string;
 }
 
+export interface AssignedParcel {
+  id: string;
+  tracking_number: string;
+  weight_kg: number;
+  recipient_city: string;
+  status: string;
+  courier_id: string;
+  courier_name: string;
+  employee_code: string;
+  assigned_at: string;
+}
+
 export interface DispatchBoard {
   zone_id: string;
   parcels: WaitingParcel[];
+  assigned: AssignedParcel[];
   couriers: CourierLoad[];
 }
 
 interface RawBoard {
   zone_id?: string;
   unassigned_parcels?: WaitingParcel[] | null;
+  assigned_parcels?: AssignedParcel[] | null;
   courier_loads?: Record<string, unknown>[] | null;
 }
 
@@ -35,6 +49,7 @@ export async function getBoard(token: string | null, zoneId?: string): Promise<D
   return {
     zone_id: raw.zone_id ?? zoneId ?? '',
     parcels: raw.unassigned_parcels ?? [],
+    assigned: raw.assigned_parcels ?? [],
     couriers: (raw.courier_loads ?? []).map(normalizeCourier),
   };
 }
@@ -64,6 +79,21 @@ export async function rescheduleParcel(
   input: { courier_id: string; notes: string },
 ): Promise<AssignmentResult> {
   const res = await request<{ data: AssignmentResult }>(token, 'POST', `/api/v1/dispatch/parcels/${encodeURIComponent(parcelId)}/reschedule`, input);
+  return res.data;
+}
+
+/** Cancels an active assignment before pickup (ASSIGNED -> CREATED). */
+export async function cancelAssignment(token: string | null, parcelId: string, reason: string): Promise<void> {
+  await request<unknown>(token, 'POST', `/api/v1/dispatch/assignments/${encodeURIComponent(parcelId)}/cancel`, { reason });
+}
+
+/** Atomically reassigns an ASSIGNED parcel to another courier before pickup. */
+export async function reassignParcel(
+  token: string | null,
+  parcelId: string,
+  input: { courier_id: string; reason: string },
+): Promise<AssignmentResult> {
+  const res = await request<{ data: AssignmentResult }>(token, 'POST', `/api/v1/dispatch/assignments/${encodeURIComponent(parcelId)}/reassign`, input);
   return res.data;
 }
 

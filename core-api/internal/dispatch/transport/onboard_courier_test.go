@@ -219,3 +219,55 @@ func TestCourierShiftHandler_GetShift(t *testing.T) {
 	assert.NoError(t, json.NewDecoder(rec.Body).Decode(&env))
 	assert.Equal(t, "OFF_SHIFT", env.Data.NewStatus)
 }
+
+func TestDispatchHandler_ReassignCourier_AuthAndValidation(t *testing.T) {
+	courierRepo := &mockCourierRepo{couriers: make(map[uuid.UUID]*domain.Courier)}
+	asgnRepo := &mockAssignmentRepo{assignments: make(map[uuid.UUID]*domain.CourierAssignment)}
+	parcelUpdater := &mockParcelUpdater{statuses: make(map[uuid.UUID]string)}
+	txMgr := &mockTxManager{}
+	outbox := &mockOutboxWriter{}
+
+	reassignUC := application.NewReassignCourierUseCase(txMgr, courierRepo, asgnRepo, parcelUpdater, outbox)
+	handler := transport.NewDispatchHandler(nil, nil, nil, nil, nil, nil).WithReassignCourier(reassignUC)
+
+	tokenProv := identityInfra.NewJWTTokenProvider("test-secret-at-least-32-chars-long")
+	sec := identityTransport.NewSecurityMiddleware(tokenProv)
+	mux := http.NewServeMux()
+	transport.RegisterRoutes(mux, handler, transport.NewCourierShiftHandler(nil), sec)
+
+	dispToken, _ := tokenProv.GenerateAccessToken(identityApp.Principal{
+		UserID: uuid.New().String(),
+		Email:  "dispatcher@swiftdrop.local",
+		Role:   identityDomain.RoleDispatcher,
+	})
+	custToken, _ := tokenProv.GenerateAccessToken(identityApp.Principal{
+		UserID: uuid.New().String(),
+		Email:  "customer@swiftdrop.local",
+		Role:   identityDomain.RoleCustomer,
+	})
+
+	parcelID := uuid.New()
+	t.Run("CUSTOMER is forbidden (403)", func(t *testing.T) {
+		body, _ := json.Marshal(map[string]any{
+			"courier_id": uuid.New().String(),
+			"reason":     "Vehicle issue",
+		})
+		req := httptest.NewRequest(http.MethodPost, "/api/v1/dispatch/assignments/"+parcelID.String()+"/reassign", bytes.NewReader(body))
+		req.Header.Set("Authorization", "Bearer "+custToken)
+		rec := httptest.NewRecorder()
+		mux.ServeHTTP(rec, req)
+		assert.Equal(t, http.StatusForbidden, rec.Code)
+	})
+
+	t.Run("Missing reason returns 422 VALIDATION_FAILED", func(t *testing.T) {
+		body, _ := json.Marshal(map[string]any{
+			"courier_id": uuid.New().String(),
+			"reason":     "",
+		})
+		req := httptest.NewRequest(http.MethodPost, "/api/v1/dispatch/assignments/"+parcelID.String()+"/reassign", bytes.NewReader(body))
+		req.Header.Set("Authorization", "Bearer "+dispToken)
+		rec := httptest.NewRecorder()
+		mux.ServeHTTP(rec, req)
+		assert.Equal(t, http.StatusUnprocessableEntity, rec.Code)
+	})
+}

@@ -138,10 +138,16 @@ func (r *PostgresDispatchBoardReader) GetAssignedParcels(ctx context.Context, zo
 			p.actual_weight_kg AS weight_kg,
 			COALESCE(p.dropoff_address->>'city', '') AS recipient_city,
 			p.status,
-			ca.courier_id
+			ca.courier_id,
+			COALESCE(u.display_name, c.employee_code, '') AS courier_name,
+			COALESCE(c.employee_code, '') AS employee_code,
+			ca.assigned_at
 		FROM parcels p
 		JOIN courier_assignments ca ON ca.parcel_id = p.id AND ca.status = 'ACTIVE'
-		WHERE ($1 = '' OR p.destination_zone_id = $1)
+		LEFT JOIN couriers c ON c.user_id = ca.courier_id
+		LEFT JOIN users u ON u.id = ca.courier_id
+		WHERE p.status IN ('ASSIGNED', 'PICKED_UP', 'IN_TRANSIT', 'OUT_FOR_DELIVERY')
+		  AND ($1 = '' OR p.origin_zone_id = $1 OR p.destination_zone_id = $1)
 		ORDER BY ca.assigned_at DESC
 		LIMIT 100;
 	`
@@ -155,9 +161,21 @@ func (r *PostgresDispatchBoardReader) GetAssignedParcels(ctx context.Context, zo
 	var list []application.AssignedParcelDTO
 	for rows.Next() {
 		var item application.AssignedParcelDTO
-		if err := rows.Scan(&item.ID, &item.TrackingNumber, &item.WeightKg, &item.RecipientCity, &item.Status, &item.CourierID); err != nil {
+		var assignedAt time.Time
+		if err := rows.Scan(
+			&item.ID,
+			&item.TrackingNumber,
+			&item.WeightKg,
+			&item.RecipientCity,
+			&item.Status,
+			&item.CourierID,
+			&item.CourierName,
+			&item.EmployeeCode,
+			&assignedAt,
+		); err != nil {
 			return nil, fmt.Errorf("failed to scan assigned parcel: %w", err)
 		}
+		item.AssignedAt = assignedAt
 		list = append(list, item)
 	}
 

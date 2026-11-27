@@ -52,6 +52,14 @@ type CancelAssignmentCommand struct {
 	Reason      string `json:"reason"`
 }
 
+// ReassignCourierCommand carries input parameters for atomically reassigning an ASSIGNED parcel to another courier.
+type ReassignCourierCommand struct {
+	ParcelID     string `json:"parcel_id"`
+	NewCourierID string `json:"courier_id"`
+	ReassignedBy string `json:"reassigned_by"`
+	Reason       string `json:"reason"`
+}
+
 // RescheduleParcelCommand carries dispatcher authorization to reattempt a failed parcel.
 type RescheduleParcelCommand struct {
 	ParcelID    string `json:"parcel_id"`

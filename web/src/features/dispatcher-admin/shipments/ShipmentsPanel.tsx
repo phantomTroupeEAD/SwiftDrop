@@ -23,6 +23,7 @@ import {
   DialogTitle,
 } from '@/shared/components/ui/dialog';
 import { Label } from '@/shared/components/ui/label';
+import { UnassignParcelModal } from '../dispatch/UnassignParcelModal';
 import {
   Select,
   SelectContent,
@@ -97,7 +98,7 @@ interface ShipmentsPanelProps {
   onNotice?: (message: string) => void;
 }
 
-export const ShipmentsPanel: React.FC<ShipmentsPanelProps> = ({ token }) => {
+export const ShipmentsPanel: React.FC<ShipmentsPanelProps> = ({ token, onNotice }) => {
   const [zones, setZones] = useState<ZoneOption[]>([]);
   const [selectedZone, setSelectedZone] = useState<string>(ANY_ZONE);
   const [selectedStatus, setSelectedStatus] = useState<string>('ALL');
@@ -114,6 +115,7 @@ export const ShipmentsPanel: React.FC<ShipmentsPanelProps> = ({ token }) => {
   const [journeyLoading, setJourneyLoading] = useState<boolean>(false);
   const [journeyError, setJourneyError] = useState<ApiError | null>(null);
   const [journeyData, setJourneyData] = useState<AuthenticatedTracking | null>(null);
+  const [unassignTarget, setUnassignTarget] = useState<ParcelSummary | null>(null);
 
   // Load zone options once on mount
   useEffect(() => {
@@ -412,15 +414,28 @@ export const ShipmentsPanel: React.FC<ShipmentsPanelProps> = ({ token }) => {
                         {formatWhen(parcel.created_at)}
                       </TableCell>
                       <TableCell className="text-right">
-                        <Button
-                          variant="outline"
-                          size="sm"
-                          className="touch:min-h-[44px] text-xs flex items-center gap-1.5 ml-auto"
-                          onClick={() => void handleOpenJourney(parcel)}
-                        >
-                          <Eye size={14} aria-hidden="true" />
-                          <span>View Journey</span>
-                        </Button>
+                        <div className="flex items-center justify-end gap-2">
+                          {parcel.status === 'ASSIGNED' && (
+                            <Button
+                              variant="outline"
+                              size="sm"
+                              className="touch:min-h-[44px] text-xs"
+                              onClick={() => setUnassignTarget(parcel)}
+                              data-testid="shipments-unassign-btn"
+                            >
+                              Unassign
+                            </Button>
+                          )}
+                          <Button
+                            variant="outline"
+                            size="sm"
+                            className="touch:min-h-[44px] text-xs flex items-center gap-1.5"
+                            onClick={() => void handleOpenJourney(parcel)}
+                          >
+                            <Eye size={14} aria-hidden="true" />
+                            <span>View Journey</span>
+                          </Button>
+                        </div>
                       </TableCell>
                     </TableRow>
                   ))}
@@ -592,6 +607,20 @@ export const ShipmentsPanel: React.FC<ShipmentsPanelProps> = ({ token }) => {
           ) : null}
         </DialogContent>
       </Dialog>
+
+      {unassignTarget && (
+        <UnassignParcelModal
+          token={token}
+          parcelId={unassignTarget.id}
+          trackingNumber={unassignTarget.tracking_number}
+          onClose={() => setUnassignTarget(null)}
+          onDone={(msg) => {
+            setUnassignTarget(null);
+            onNotice?.(msg);
+            void loadShipments(false);
+          }}
+        />
+      )}
     </div>
   );
 };

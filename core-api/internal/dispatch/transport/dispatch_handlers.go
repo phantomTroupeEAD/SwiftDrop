@@ -21,6 +21,7 @@ type DispatchHandler struct {
 	rescheduleParcelUC *application.RescheduleParcelUseCase
 	courierCandidatesQ *application.GetCourierCandidatesQueryHandler
 	onboardCourierUC   *application.OnboardCourierUseCase
+	reassignCourierUC  *application.ReassignCourierUseCase
 }
 
 // NewDispatchHandler constructs a DispatchHandler instance with all required use cases.
@@ -51,6 +52,12 @@ func (h *DispatchHandler) WithCandidatesQuery(q *application.GetCourierCandidate
 // WithOnboardCourier sets the one-step courier onboarding use case.
 func (h *DispatchHandler) WithOnboardCourier(uc *application.OnboardCourierUseCase) *DispatchHandler {
 	h.onboardCourierUC = uc
+	return h
+}
+
+// WithReassignCourier sets the atomic courier reassignment use case.
+func (h *DispatchHandler) WithReassignCourier(uc *application.ReassignCourierUseCase) *DispatchHandler {
+	h.reassignCourierUC = uc
 	return h
 }
 
@@ -335,6 +342,59 @@ func (h *DispatchHandler) CancelAssignment(w http.ResponseWriter, r *http.Reques
 	}
 
 	_ = httpx.WriteData(w, http.StatusOK, resp)
+}
+
+// ReassignCourier godoc
+// @Summary      Reassign parcel to another courier
+// @Description  Atomically cancels the active assignment (ASSIGNED only) and assigns a new courier. Requires DISPATCHER or ADMIN role.
+// @Tags         dispatch
+// @Accept       json
+// @Produce      json
+// @Security     BearerAuth
+// @Param        id path string true "Parcel ID"
+// @Param        body body ReassignCourierRequest true "Reassignment payload"
+// @Success      200 {object} application.AssignmentResultDTO
+// @Failure      400 {object} httpx.ErrorEnvelope "Invalid parcel or courier ID"
+// @Failure      403 {object} httpx.ErrorEnvelope "Forbidden"
+// @Failure      409 {object} httpx.ErrorEnvelope "Parcel already picked up or courier ineligible"
+// @Failure      422 {object} httpx.ErrorEnvelope "Validation failed"
+// @Router       /api/v1/dispatch/assignments/{id}/reassign [post]
+func (h *DispatchHandler) ReassignCourier(w http.ResponseWriter, r *http.Request) {
+	if h.reassignCourierUC == nil {
+		httpx.WriteError(w, r, http.StatusServiceUnavailable, "REASSIGN_UNAVAILABLE", "Courier reassignment is not configured")
+		return
+	}
+
+	parcelID := strings.TrimSpace(r.PathValue("id"))
+	if parcelID == "" {
+		httpx.WriteError(w, r, http.StatusBadRequest, "INVALID_PARCEL_ID", "Parcel ID is required in URL path")
+		return
+	}
+
+	var req ReassignCourierRequest
+	if err := httpx.DecodeJSON(w, r, &req, 1024*64); err != nil {
+		httpx.WriteError(w, r, http.StatusBadRequest, "INVALID_REQUEST_BODY", "Malformed or invalid JSON body")
+		return
+	}
+
+	if details := req.Validate(); len(details) > 0 {
+		httpx.WriteError(w, r, http.StatusUnprocessableEntity, "VALIDATION_FAILED", "Validation failed for reassignment", details...)
+		return
+	}
+
+	actorID := identityTransport.GetUserID(r.Context())
+	dto, err := h.reassignCourierUC.Execute(r.Context(), application.ReassignCourierCommand{
+		ParcelID:     parcelID,
+		NewCourierID: req.CourierID,
+		ReassignedBy: actorID,
+		Reason:       req.Reason,
+	})
+	if err != nil {
+		MapError(w, r, err)
+		return
+	}
+
+	_ = httpx.WriteData(w, http.StatusOK, dto)
 }
 
 // RescheduleParcel handles POST /api/v1/dispatch/parcels/{id}/reschedule

@@ -96,6 +96,24 @@ type CancelAssignmentRequest struct {
 	CancellationReason string `json:"cancellation_reason,omitempty"`
 }
 
+// ReassignCourierRequest represents the JSON payload to reassign an ASSIGNED parcel to another courier.
+type ReassignCourierRequest struct {
+	CourierID string `json:"courier_id"`
+	Reason    string `json:"reason"`
+}
+
+// Validate checks reassign request fields.
+func (r *ReassignCourierRequest) Validate() []httpx.ErrorDetail {
+	var details []httpx.ErrorDetail
+	if _, err := uuid.Parse(strings.TrimSpace(r.CourierID)); err != nil {
+		details = append(details, httpx.ErrorDetail{Field: "courier_id", Issue: "Must be a valid courier UUID"})
+	}
+	if strings.TrimSpace(r.Reason) == "" {
+		details = append(details, httpx.ErrorDetail{Field: "reason", Issue: "Reassignment reason is required"})
+	}
+	return details
+}
+
 // Validate checks cancel assignment request fields.
 func (r *CancelAssignmentRequest) Validate() error {
 	if strings.TrimSpace(r.Reason) == "" && strings.TrimSpace(r.CancellationReason) != "" {

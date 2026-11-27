@@ -54,6 +54,11 @@ func RegisterRoutes(
 	)
 
 	mux.Handle(
+		"POST /api/v1/dispatch/assignments/{id}/reassign",
+		security.Authenticate(dispatcherOrAdmin(http.HandlerFunc(dispatchHandler.ReassignCourier))),
+	)
+
+	mux.Handle(
 		"POST /api/v1/dispatch/parcels/{id}/reschedule",
 		security.Authenticate(dispatcherOrAdmin(http.HandlerFunc(dispatchHandler.RescheduleParcel))),
 	)
