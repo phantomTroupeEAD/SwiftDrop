@@ -358,3 +358,69 @@ func TestDispatchHandler_GetCourierParcels(t *testing.T) {
 		assert.Equal(t, 1, env.Data.Summary.Cancelled)
 	})
 }
+
+type stubParcelParticipantsReader struct {
+	dto *application.ParcelParticipantsDTO
+}
+
+func (s *stubParcelParticipantsReader) GetParcelParticipants(_ context.Context, _ uuid.UUID) (*application.ParcelParticipantsDTO, error) {
+	return s.dto, nil
+}
+
+func TestDispatchHandler_GetParcelParticipants(t *testing.T) {
+	parcelID := uuid.New()
+	reader := &stubParcelParticipantsReader{
+		dto: &application.ParcelParticipantsDTO{
+			ParcelID: parcelID.String(),
+			Courier: &application.ParcelCourierParticipantDTO{
+				ID:           uuid.New().String(),
+				Name:         "Kasun Perera",
+				EmployeeCode: "CR-1001",
+			},
+			AssignedBy: &application.ParcelParticipantDTO{
+				ID:   uuid.New().String(),
+				Name: "Kamal Dispatcher",
+				Role: "DISPATCHER",
+			},
+			ActorNames: map[string]string{},
+		},
+	}
+
+	handler := transport.NewDispatchHandler(nil, nil, nil, nil, nil, nil).
+		WithParcelParticipantsQuery(application.NewGetParcelParticipantsQueryHandler(reader))
+
+	tokenProv := identityInfra.NewJWTTokenProvider("test-secret-at-least-32-chars-long")
+	sec := identityTransport.NewSecurityMiddleware(tokenProv)
+	mux := http.NewServeMux()
+	transport.RegisterRoutes(mux, handler, transport.NewCourierShiftHandler(nil), sec)
+
+	dispToken, _ := tokenProv.GenerateAccessToken(identityApp.Principal{
+		UserID: uuid.New().String(),
+		Email:  "dispatcher@swiftdrop.local",
+		Role:   identityDomain.RoleDispatcher,
+	})
+	custToken, _ := tokenProv.GenerateAccessToken(identityApp.Principal{
+		UserID: uuid.New().String(),
+		Email:  "customer@swiftdrop.local",
+		Role:   identityDomain.RoleCustomer,
+	})
+
+	reqDenied := httptest.NewRequest(http.MethodGet, "/api/v1/dispatch/parcels/"+parcelID.String()+"/participants", nil)
+	reqDenied.Header.Set("Authorization", "Bearer "+custToken)
+	recDenied := httptest.NewRecorder()
+	mux.ServeHTTP(recDenied, reqDenied)
+	assert.Equal(t, http.StatusForbidden, recDenied.Code)
+
+	reqOK := httptest.NewRequest(http.MethodGet, "/api/v1/dispatch/parcels/"+parcelID.String()+"/participants", nil)
+	reqOK.Header.Set("Authorization", "Bearer "+dispToken)
+	recOK := httptest.NewRecorder()
+	mux.ServeHTTP(recOK, reqOK)
+	assert.Equal(t, http.StatusOK, recOK.Code)
+
+	var env struct {
+		Data application.ParcelParticipantsDTO `json:"data"`
+	}
+	assert.NoError(t, json.NewDecoder(recOK.Body).Decode(&env))
+	assert.Equal(t, "Kasun Perera", env.Data.Courier.Name)
+	assert.Equal(t, "Kamal Dispatcher", env.Data.AssignedBy.Name)
+}

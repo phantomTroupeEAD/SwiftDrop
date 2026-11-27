@@ -118,6 +118,82 @@ export async function getParcelHistory(
   return res.data;
 }
 
+export interface ParcelParticipant {
+  id: string;
+  name: string;
+  email?: string;
+  phone?: string;
+  role?: string;
+}
+
+export interface ParcelCourierParticipant {
+  id: string;
+  name: string;
+  employee_code: string;
+  phone?: string;
+  vehicle_type?: string;
+}
+
+export interface ParcelParticipants {
+  parcel_id: string;
+  sender?: ParcelParticipant;
+  merchant_name?: string;
+  courier?: ParcelCourierParticipant;
+  assigned_by?: ParcelParticipant;
+  assigned_at?: string;
+  actor_names: Record<string, string>;
+}
+
+export async function getParcelParticipants(
+  token: string | null,
+  parcelId: string,
+): Promise<ParcelParticipants> {
+  const res = await request<{ data: ParcelParticipants }>(
+    token,
+    'GET',
+    `/api/v1/dispatch/parcels/${encodeURIComponent(parcelId)}/participants`,
+  );
+  return res.data;
+}
+
+export interface DeliveryAttemptRecord {
+  attempt_id?: string;
+  id?: string;
+  attempt_number: number;
+  outcome: string;
+  failure_reason_code?: string;
+  notes?: string;
+  proof_type?: string;
+  proof_attachment_url?: string;
+  received_by_name?: string;
+  attempted_at: string;
+}
+
+export interface DeliveryHistoryData {
+  parcel_id: string;
+  current_status: string;
+  attempt_count: number;
+  attempts: DeliveryAttemptRecord[];
+}
+
+export async function getDeliveryHistory(
+  token: string | null,
+  parcelId: string,
+): Promise<DeliveryHistoryData> {
+  const res = await request<DeliveryHistoryData | { data: DeliveryHistoryData }>(
+    token,
+    'GET',
+    `/api/v1/deliveries/parcels/${encodeURIComponent(parcelId)}`,
+  );
+  const payload = 'data' in res && res.data ? res.data : (res as DeliveryHistoryData);
+  return {
+    parcel_id: payload?.parcel_id ?? parcelId,
+    current_status: payload?.current_status ?? '',
+    attempt_count: payload?.attempt_count ?? 0,
+    attempts: payload?.attempts ?? [],
+  };
+}
+
 export async function listShipments(
   token: string | null,
   params: ListShipmentsParams = {},

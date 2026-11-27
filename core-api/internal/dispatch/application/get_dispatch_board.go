@@ -120,3 +120,22 @@ func (h *GetCourierParcelsQueryHandler) Execute(
 
 	return h.reader.ListCourierParcels(ctx, courierUUID, cat, strings.TrimSpace(query), page, perPage)
 }
+
+// GetParcelParticipantsQueryHandler retrieves involved people (sender, courier, dispatcher) for a parcel.
+type GetParcelParticipantsQueryHandler struct {
+	reader ParcelParticipantsReader
+}
+
+// NewGetParcelParticipantsQueryHandler constructs the parcel participants query handler.
+func NewGetParcelParticipantsQueryHandler(reader ParcelParticipantsReader) *GetParcelParticipantsQueryHandler {
+	return &GetParcelParticipantsQueryHandler{reader: reader}
+}
+
+// Execute validates parcelID and returns resolved participant details.
+func (h *GetParcelParticipantsQueryHandler) Execute(ctx context.Context, parcelIDStr string) (*ParcelParticipantsDTO, error) {
+	parcelUUID, err := uuid.Parse(strings.TrimSpace(parcelIDStr))
+	if err != nil {
+		return nil, fmt.Errorf("%w: invalid parcel_id format", ErrInvalidCommand)
+	}
+	return h.reader.GetParcelParticipants(ctx, parcelUUID)
+}

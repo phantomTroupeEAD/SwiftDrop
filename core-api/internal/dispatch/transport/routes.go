@@ -68,6 +68,11 @@ func RegisterRoutes(
 		security.Authenticate(dispatcherOrAdmin(http.HandlerFunc(dispatchHandler.RescheduleParcel))),
 	)
 
+	mux.Handle(
+		"GET /api/v1/dispatch/parcels/{id}/participants",
+		security.Authenticate(dispatcherOrAdmin(http.HandlerFunc(dispatchHandler.GetParcelParticipants))),
+	)
+
 	// Courier Shift State Management
 	mux.Handle(
 		"GET /api/v1/courier/shift",

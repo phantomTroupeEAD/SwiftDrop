@@ -383,3 +383,133 @@ func (r *PostgresDispatchBoardReader) ListActiveByCourier(ctx context.Context, c
 	}
 	return list, rows.Err()
 }
+
+// GetParcelParticipants queries sender, merchant, assigned courier, dispatcher, and history actor names for a parcel.
+func (r *PostgresDispatchBoardReader) GetParcelParticipants(ctx context.Context, parcelID uuid.UUID) (*application.ParcelParticipantsDTO, error) {
+	if r.db == nil {
+		return nil, fmt.Errorf("failed to get parcel participants: %w", db.ErrNilDB)
+	}
+
+	out := &application.ParcelParticipantsDTO{
+		ParcelID:   parcelID.String(),
+		ActorNames: make(map[string]string),
+	}
+
+	var (
+		senderID     sql.NullString
+		senderName   sql.NullString
+		senderEmail  sql.NullString
+		senderPhone  sql.NullString
+		merchantName sql.NullString
+	)
+	parcelQuery := `
+		SELECT
+			p.sender_id::text,
+			COALESCE(u.display_name, '') AS sender_name,
+			COALESCE(u.email, '') AS sender_email,
+			COALESCE(u.phone, '') AS sender_phone,
+			COALESCE(m.business_name, '') AS merchant_name
+		FROM parcels p
+		LEFT JOIN users u ON u.id = p.sender_id
+		LEFT JOIN merchants m ON m.id::text = p.merchant_id::text
+		WHERE p.id = $1;
+	`
+	if err := r.db.QueryRowContext(ctx, parcelQuery, parcelID).Scan(
+		&senderID, &senderName, &senderEmail, &senderPhone, &merchantName,
+	); err != nil {
+		if errors.Is(err, sql.ErrNoRows) {
+			return nil, application.ErrParcelNotFound
+		}
+		return nil, fmt.Errorf("failed to query parcel sender: %w", err)
+	}
+
+	if senderID.Valid && senderID.String != "" {
+		out.Sender = &application.ParcelParticipantDTO{
+			ID:    senderID.String,
+			Name:  senderName.String,
+			Email: senderEmail.String,
+			Phone: senderPhone.String,
+		}
+		if senderName.String != "" {
+			out.ActorNames[senderID.String] = senderName.String
+		}
+	}
+	if merchantName.Valid {
+		out.MerchantName = merchantName.String
+	}
+
+	var (
+		courierID, courierName, empCode, courierPhone, vehicleType string
+		dispID, dispName, dispEmail, dispRole                      string
+		assignedAt                                                 time.Time
+	)
+	asgnQuery := `
+		SELECT
+			ca.courier_id::text,
+			COALESCE(cu.display_name, c.employee_code, '') AS courier_name,
+			COALESCE(c.employee_code, '') AS employee_code,
+			COALESCE(cu.phone, '') AS courier_phone,
+			COALESCE(c.vehicle_type, '') AS vehicle_type,
+			COALESCE(ca.assigned_by::text, '') AS assigned_by_id,
+			COALESCE(du.display_name, '') AS dispatcher_name,
+			COALESCE(du.email, '') AS dispatcher_email,
+			COALESCE(du.role, 'DISPATCHER') AS dispatcher_role,
+			ca.assigned_at
+		FROM courier_assignments ca
+		LEFT JOIN couriers c ON c.user_id = ca.courier_id
+		LEFT JOIN users cu ON cu.id = ca.courier_id
+		LEFT JOIN users du ON du.id = ca.assigned_by
+		WHERE ca.parcel_id = $1
+		ORDER BY (ca.status = 'ACTIVE') DESC, ca.assigned_at DESC
+		LIMIT 1;
+	`
+	err := r.db.QueryRowContext(ctx, asgnQuery, parcelID).Scan(
+		&courierID, &courierName, &empCode, &courierPhone, &vehicleType,
+		&dispID, &dispName, &dispEmail, &dispRole, &assignedAt,
+	)
+	if err == nil {
+		out.Courier = &application.ParcelCourierParticipantDTO{
+			ID:           courierID,
+			Name:         courierName,
+			EmployeeCode: empCode,
+			Phone:        courierPhone,
+			VehicleType:  vehicleType,
+		}
+		out.AssignedAt = &assignedAt
+		if dispID != "" {
+			out.AssignedBy = &application.ParcelParticipantDTO{
+				ID:    dispID,
+				Name:  dispName,
+				Email: dispEmail,
+				Role:  dispRole,
+			}
+			if dispName != "" {
+				out.ActorNames[dispID] = dispName
+			}
+		}
+		if courierName != "" {
+			out.ActorNames[courierID] = courierName
+		}
+	} else if !errors.Is(err, sql.ErrNoRows) {
+		return nil, fmt.Errorf("failed to query parcel assignment participants: %w", err)
+	}
+
+	actorRows, err := r.db.QueryContext(ctx, `
+		SELECT DISTINCT h.actor_id::text, COALESCE(u.display_name, '')
+		FROM parcel_status_history h
+		JOIN users u ON u.id = h.actor_id
+		WHERE h.parcel_id = $1
+		  AND h.actor_id IS NOT NULL;
+	`, parcelID)
+	if err == nil {
+		defer actorRows.Close()
+		for actorRows.Next() {
+			var aid, aname string
+			if scanErr := actorRows.Scan(&aid, &aname); scanErr == nil && aid != "" && aname != "" {
+				out.ActorNames[aid] = aname
+			}
+		}
+	}
+
+	return out, nil
+}

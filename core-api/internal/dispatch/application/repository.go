@@ -129,6 +129,40 @@ type CourierActiveAssignmentsReader interface {
 	ListActiveByCourier(ctx context.Context, courierID uuid.UUID) ([]AssignedParcelDTO, error)
 }
 
+// ParcelParticipantDTO represents a person involved in a parcel's lifecycle.
+type ParcelParticipantDTO struct {
+	ID    string `json:"id"`
+	Name  string `json:"name"`
+	Email string `json:"email,omitempty"`
+	Phone string `json:"phone,omitempty"`
+	Role  string `json:"role,omitempty"`
+}
+
+// ParcelCourierParticipantDTO represents the assigned courier for a parcel.
+type ParcelCourierParticipantDTO struct {
+	ID           string `json:"id"`
+	Name         string `json:"name"`
+	EmployeeCode string `json:"employee_code"`
+	Phone        string `json:"phone,omitempty"`
+	VehicleType  string `json:"vehicle_type,omitempty"`
+}
+
+// ParcelParticipantsDTO holds all involved people for a parcel's journey view.
+type ParcelParticipantsDTO struct {
+	ParcelID     string                       `json:"parcel_id"`
+	Sender       *ParcelParticipantDTO        `json:"sender,omitempty"`
+	MerchantName string                       `json:"merchant_name,omitempty"`
+	Courier      *ParcelCourierParticipantDTO `json:"courier,omitempty"`
+	AssignedBy   *ParcelParticipantDTO        `json:"assigned_by,omitempty"`
+	AssignedAt   *time.Time                   `json:"assigned_at,omitempty"`
+	ActorNames   map[string]string            `json:"actor_names"`
+}
+
+// ParcelParticipantsReader queries involved people for a parcel.
+type ParcelParticipantsReader interface {
+	GetParcelParticipants(ctx context.Context, parcelID uuid.UUID) (*ParcelParticipantsDTO, error)
+}
+
 // AssignedParcelsReader provides queries for currently assigned parcels on the Dispatcher Board.
 type AssignedParcelsReader interface {
 	GetAssignedParcels(ctx context.Context, zoneID string) ([]AssignedParcelDTO, error)

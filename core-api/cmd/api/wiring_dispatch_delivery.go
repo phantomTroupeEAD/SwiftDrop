@@ -80,6 +80,7 @@ func registerDispatchAndDeliveryModules(
 	toggleShiftUC := dispatchApp.NewToggleShiftUseCase(courierRepo)
 	candidatesQ := dispatchApp.NewGetCourierCandidatesQueryHandler(pgCourierRepo)
 	courierParcelsQ := dispatchApp.NewGetCourierParcelsQueryHandler(boardReader.(*dispatchInfra.PostgresDispatchBoardReader))
+	parcelParticipantsQ := dispatchApp.NewGetParcelParticipantsQueryHandler(boardReader.(*dispatchInfra.PostgresDispatchBoardReader))
 	var onboardCourierUC *dispatchApp.OnboardCourierUseCase
 	if userService != nil {
 		onboardCourierUC = dispatchApp.NewOnboardCourierUseCase(
@@ -113,7 +114,7 @@ func registerDispatchAndDeliveryModules(
 		assignCourierUC,
 		cancelAsgnUC,
 		reschedUC,
-	).WithCandidatesQuery(candidatesQ).WithOnboardCourier(onboardCourierUC).WithReassignCourier(reassignUC).WithCourierParcelsQuery(courierParcelsQ)
+	).WithCandidatesQuery(candidatesQ).WithOnboardCourier(onboardCourierUC).WithReassignCourier(reassignUC).WithCourierParcelsQuery(courierParcelsQ).WithParcelParticipantsQuery(parcelParticipantsQ)
 	courierShiftHandler := dispatchTransport.NewCourierShiftHandler(toggleShiftUC).
 		WithCourierRepo(courierRepo)
 

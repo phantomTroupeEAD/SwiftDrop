@@ -1,5 +1,5 @@
-import React, { useState } from 'react';
-import { Link } from 'react-router-dom';
+import React, { useCallback, useEffect, useState } from 'react';
+import { Link, useSearchParams } from 'react-router-dom';
 import { ArrowRight, CheckCircle2, Clock, MapPin, Package, Search, Tag } from 'lucide-react';
 import { Badge } from '@/shared/components/ui/badge';
 import { Button } from '@/shared/components/ui/button';
@@ -38,46 +38,53 @@ interface ParcelLookupPanelProps {
 }
 
 export const ParcelLookupPanel: React.FC<ParcelLookupPanelProps> = ({ token }) => {
-  const [query, setQuery] = useState('');
+  const [searchParams] = useSearchParams();
+  const [query, setQuery] = useState(() => searchParams.get('tracking') ?? '');
   const [error, setError] = useState<string | null>(null);
   const [loading, setLoading] = useState(false);
   const [apiError, setApiError] = useState<ApiError | null>(null);
   const [result, setResult] = useState<AuthenticatedTracking | null>(null);
   const [searchedQuery, setSearchedQuery] = useState<string | null>(null);
 
+  const runLookup = useCallback(
+    async (raw: string) => {
+      const clean = raw.trim().toUpperCase();
+      setApiError(null);
+      if (!clean) {
+        setError('Enter a tracking number to search.');
+        return;
+      }
+      if (!isValidTrackingNumber(clean)) {
+        setError('Tracking number must match format SD-YYYYMMDD-XXXXXX (e.g. SD-20261025-A8F3K2).');
+        return;
+      }
+      setError(null);
+      setLoading(true);
+      setSearchedQuery(clean);
+      try {
+        const res = await getParcelTracking(token, clean);
+        setResult(res);
+      } catch (err) {
+        setResult(null);
+        setApiError(err instanceof ApiError ? err : new ApiError(0, 'UNKNOWN', "Couldn't look up this parcel."));
+      } finally {
+        setLoading(false);
+      }
+    },
+    [token],
+  );
+
+  useEffect(() => {
+    const initial = searchParams.get('tracking');
+    if (initial && isValidTrackingNumber(initial.trim().toUpperCase())) {
+      setQuery(initial.trim().toUpperCase());
+      void runLookup(initial);
+    }
+  }, [searchParams, runLookup]);
+
   const handleSearch = async (e: React.FormEvent) => {
     e.preventDefault();
-    const clean = query.trim().toUpperCase();
-    setApiError(null);
-
-    if (!clean) {
-      setError('Enter a tracking number to search.');
-      return;
-    }
-
-    if (!isValidTrackingNumber(clean)) {
-      setError('Tracking number must match format SD-YYYYMMDD-XXXXXX (e.g. SD-20261025-A8F3K2).');
-      return;
-    }
-
-    setError(null);
-    setLoading(true);
-
-    try {
-      const data = await getParcelTracking(token, clean);
-      setResult(data);
-      setSearchedQuery(clean);
-    } catch (err) {
-      setResult(null);
-      setSearchedQuery(clean);
-      setApiError(
-        err instanceof ApiError
-          ? err
-          : new ApiError(0, 'UNKNOWN', 'Unable to retrieve tracking details. Please try again.'),
-      );
-    } finally {
-      setLoading(false);
-    }
+    await runLookup(query);
   };
 
   return (

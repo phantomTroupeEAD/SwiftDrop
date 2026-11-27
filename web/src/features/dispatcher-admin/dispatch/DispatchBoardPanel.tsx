@@ -410,7 +410,7 @@ export const DispatchBoardPanel: React.FC<DispatchBoardPanelProps> = ({ token, o
                                   </>
                                 )}
                                 <Button asChild size="sm" variant="ghost" className="touch:min-h-[44px]">
-                                  <Link to={`/ops/lookup?tracking=${encodeURIComponent(p.tracking_number)}`}>Track</Link>
+                                  <Link to={`/ops/tracking?tracking=${encodeURIComponent(p.tracking_number)}`}>Track</Link>
                                 </Button>
                               </div>
                             </TableCell>

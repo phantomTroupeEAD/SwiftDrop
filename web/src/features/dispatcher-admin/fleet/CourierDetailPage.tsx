@@ -337,7 +337,7 @@ export const CourierDetailPage: React.FC<CourierDetailPageProps> = ({ token, cou
                               </>
                             )}
                             <Button asChild size="sm" variant="ghost" className="touch:min-h-[44px]">
-                              <Link to={`/ops/lookup?tracking=${encodeURIComponent(item.tracking_number)}`}>Track</Link>
+                              <Link to={`/ops/tracking?tracking=${encodeURIComponent(item.tracking_number)}`}>Track</Link>
                             </Button>
                           </div>
                         </TableCell>

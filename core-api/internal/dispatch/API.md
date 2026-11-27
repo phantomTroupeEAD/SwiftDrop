@@ -342,6 +342,17 @@ Returns courier metadata, per-category counts (`assigned`, `delivering`, `delive
 - **Query Params:** `category` (`ALL` | `ASSIGNED` | `DELIVERING` | `DELIVERED` | `CANCELLED`), `q` (tracking #, recipient, or city), `page` (default `1`), `per_page` (default `20`, max `100`).
 - **Success (`200 OK`):** Returns `{ "data": { courier, summary, items, page, per_page, total_items } }`.
 - **Errors:** `400 INVALID_COMMAND` (invalid UUID or category), `403 FORBIDDEN`, `404 COURIER_NOT_FOUND`.
+
+---
+
+## 9. Parcel Participants & Actor Resolution
+
+Returns involved people for a parcel's journey view (`sender`, `merchant_name`, assigned `courier`, `assigned_by` dispatcher, and `actor_names` map for status history).
+
+- **Method / Path:** `GET /api/v1/dispatch/parcels/{id}/participants`
+- **Auth Required:** Bearer JWT (`ADMIN`, `DISPATCHER`)
+- **Success (`200 OK`):** Returns `{ "data": { parcel_id, sender, merchant_name, courier, assigned_by, assigned_at, actor_names } }`.
+- **Errors:** `400 INVALID_COMMAND`, `403 FORBIDDEN`, `404 PARCEL_NOT_FOUND`.
 - **Auth Required:** Bearer JWT (`COURIER`, `DISPATCHER`, `ADMIN`)
 
 ### Request Body

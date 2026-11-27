@@ -1,27 +1,16 @@
 import React, { useCallback, useEffect, useState } from 'react';
 import {
   ArrowRight,
-  CheckCircle2,
   ChevronLeft,
   ChevronRight,
-  Clock,
   Eye,
-  MapPin,
-  Package,
   RefreshCw,
   SearchX,
-  Tag,
 } from 'lucide-react';
+import { useAuth } from '@/app/providers/AuthContext';
 import { Badge } from '@/shared/components/ui/badge';
 import { Button } from '@/shared/components/ui/button';
 import { Card, CardContent, CardDescription, CardHeader, CardTitle } from '@/shared/components/ui/card';
-import {
-  Dialog,
-  DialogContent,
-  DialogDescription,
-  DialogHeader,
-  DialogTitle,
-} from '@/shared/components/ui/dialog';
 import { Label } from '@/shared/components/ui/label';
 import { UnassignParcelModal } from '../dispatch/UnassignParcelModal';
 import {
@@ -47,9 +36,14 @@ import {
   getParcelTracking,
   type AuthenticatedTracking,
 } from '../tracking/trackingApi';
+import { ShipmentJourneyDialog } from './ShipmentJourneyDialog';
 import {
+  getDeliveryHistory,
   getParcelHistory,
+  getParcelParticipants,
   listShipments,
+  type DeliveryHistoryData,
+  type ParcelParticipants,
   type ParcelSummary,
   type ShipmentsData,
 } from './shipmentsApi';
@@ -99,6 +93,7 @@ interface ShipmentsPanelProps {
 }
 
 export const ShipmentsPanel: React.FC<ShipmentsPanelProps> = ({ token, onNotice }) => {
+  const { user } = useAuth();
   const [zones, setZones] = useState<ZoneOption[]>([]);
   const [selectedZone, setSelectedZone] = useState<string>(ANY_ZONE);
   const [selectedStatus, setSelectedStatus] = useState<string>('ALL');
@@ -115,6 +110,8 @@ export const ShipmentsPanel: React.FC<ShipmentsPanelProps> = ({ token, onNotice 
   const [journeyLoading, setJourneyLoading] = useState<boolean>(false);
   const [journeyError, setJourneyError] = useState<ApiError | null>(null);
   const [journeyData, setJourneyData] = useState<AuthenticatedTracking | null>(null);
+  const [journeyParticipants, setJourneyParticipants] = useState<ParcelParticipants | null>(null);
+  const [journeyDelivery, setJourneyDelivery] = useState<DeliveryHistoryData | null>(null);
   const [unassignTarget, setUnassignTarget] = useState<ParcelSummary | null>(null);
 
   // Load zone options once on mount
@@ -173,16 +170,24 @@ export const ShipmentsPanel: React.FC<ShipmentsPanelProps> = ({ token, onNotice 
     setJourneyLoading(true);
     setJourneyError(null);
     setJourneyData(null);
+    setJourneyParticipants(null);
+    setJourneyDelivery(null);
 
     try {
-      try {
-        const tracking = await getParcelTracking(token, parcel.tracking_number);
-        setJourneyData(tracking);
-        return;
-      } catch {
-        // Fallback to Core API authoritative parcel status history (/api/v1/parcels/{id}/history)
-        const histData = await getParcelHistory(token, parcel.id);
-        const mappedTracking: AuthenticatedTracking = {
+      const [histRes, partRes, delRes] = await Promise.allSettled([
+        getParcelHistory(token, parcel.id),
+        getParcelParticipants(token, parcel.id),
+        getDeliveryHistory(token, parcel.id),
+      ]);
+
+      const resolvedParticipants = partRes.status === 'fulfilled' ? partRes.value : null;
+      setJourneyParticipants(resolvedParticipants);
+      setJourneyDelivery(delRes.status === 'fulfilled' ? delRes.value : null);
+
+      if (histRes.status === 'fulfilled') {
+        const histData = histRes.value;
+        const actorNames = resolvedParticipants?.actor_names ?? {};
+        setJourneyData({
           tracking_number: histData.tracking_number,
           parcel_id: histData.parcel_id,
           status: histData.status,
@@ -192,18 +197,24 @@ export const ShipmentsPanel: React.FC<ShipmentsPanelProps> = ({ token, onNotice 
             postal_code: parcel.dropoff?.postal_code ?? '',
             zone_id: parcel.destination_zone_id ?? '',
           },
-          milestones: histData.history.map((h) => ({
-            status: h.to_status,
-            description:
-              h.reason ||
-              (h.from_status
-                ? `Transitioned from ${h.from_status} to ${h.to_status}`
-                : 'Shipment created and registered in system'),
-            actor_role: h.actor_role || h.actor_type,
-            timestamp: h.occurred_at,
-          })),
-        };
-        setJourneyData(mappedTracking);
+          milestones: histData.history.map((h) => {
+            const actorName = h.actor_id ? actorNames[h.actor_id] : undefined;
+            const roleLabel = h.actor_role || h.actor_type;
+            return {
+              status: h.to_status,
+              description:
+                h.reason ||
+                (h.from_status
+                  ? `Transitioned from ${h.from_status} to ${h.to_status}`
+                  : 'Shipment created and registered in system'),
+              actor_role: actorName ? `${actorName} (${roleLabel})` : roleLabel,
+              timestamp: h.occurred_at,
+            };
+          }),
+        });
+      } else {
+        const tracking = await getParcelTracking(token, parcel.tracking_number);
+        setJourneyData(tracking);
       }
     } catch (err) {
       setJourneyError(
@@ -219,6 +230,8 @@ export const ShipmentsPanel: React.FC<ShipmentsPanelProps> = ({ token, onNotice 
   const handleCloseJourney = () => {
     setViewingParcel(null);
     setJourneyData(null);
+    setJourneyParticipants(null);
+    setJourneyDelivery(null);
     setJourneyError(null);
   };
 
@@ -478,135 +491,18 @@ export const ShipmentsPanel: React.FC<ShipmentsPanelProps> = ({ token, onNotice 
         </CardContent>
       </Card>
 
-      {/* Milestone Journey Dialog */}
-      <Dialog open={!!viewingParcel} onOpenChange={(open) => !open && handleCloseJourney()}>
-        <DialogContent className="max-w-2xl max-h-[85vh] overflow-y-auto">
-          <DialogHeader>
-            <div className="flex items-center gap-2">
-              <DialogTitle className="text-lg font-bold">
-                Shipment Journey
-              </DialogTitle>
-              {viewingParcel && (
-                <Badge variant={STATUS_VARIANT[viewingParcel.status] ?? 'neutral'}>
-                  {humanizeStatus(viewingParcel.status)}
-                </Badge>
-              )}
-            </div>
-            <DialogDescription className="font-mono text-xs tabular-nums text-text-muted">
-              {viewingParcel?.tracking_number}
-            </DialogDescription>
-          </DialogHeader>
-
-          {journeyLoading ? (
-            <div className="py-8 text-center space-y-3">
-              <Busy label="Loading tracking timeline..." />
-            </div>
-          ) : journeyError ? (
-            <Banner
-              tone="err"
-              action={
-                <Button
-                  variant="outline"
-                  size="sm"
-                  onClick={() => viewingParcel && void handleOpenJourney(viewingParcel)}
-                  className="touch:min-h-[44px] text-xs"
-                >
-                  Retry
-                </Button>
-              }
-            >
-              {journeyError.message}
-            </Banner>
-          ) : journeyData ? (
-            <div className="space-y-6 pt-2">
-              {/* Destination & Routing Overview */}
-              <div className="grid grid-cols-1 gap-3 sm:grid-cols-3">
-                <div className="rounded-md border border-border bg-surface-subtle p-3">
-                  <div className="flex items-center gap-1.5 text-xs font-medium text-text-muted">
-                    <MapPin size={14} aria-hidden="true" /> City
-                  </div>
-                  <div className="mt-1 text-sm font-semibold text-text">
-                    {journeyData.destination.city || 'Not specified'}
-                  </div>
-                </div>
-
-                <div className="rounded-md border border-border bg-surface-subtle p-3">
-                  <div className="flex items-center gap-1.5 text-xs font-medium text-text-muted">
-                    <Tag size={14} aria-hidden="true" /> Postal Code
-                  </div>
-                  <div className="mt-1 font-mono text-sm font-semibold tabular-nums text-text">
-                    {journeyData.destination.postal_code || '—'}
-                  </div>
-                </div>
-
-                <div className="rounded-md border border-border bg-surface-subtle p-3">
-                  <div className="flex items-center gap-1.5 text-xs font-medium text-text-muted">
-                    <Package size={14} aria-hidden="true" /> Routing Zone
-                  </div>
-                  <div className="mt-1 font-mono text-sm font-semibold tabular-nums text-text">
-                    {journeyData.destination.zone_id || '—'}
-                  </div>
-                </div>
-              </div>
-
-              {/* Milestones timeline */}
-              <div>
-                <h4 className="text-sm font-semibold text-text mb-3">Milestone Timeline</h4>
-                {journeyData.milestones.length === 0 ? (
-                  <p className="text-sm text-text-muted">No milestone history available for this shipment.</p>
-                ) : (
-                  <ol className="relative border-l border-border pl-6 space-y-6" aria-label="Tracking milestones">
-                    {journeyData.milestones.map((m, index) => {
-                      const isLatest = index === journeyData.milestones.length - 1;
-                      return (
-                        <li key={`${m.status}-${m.timestamp}-${index}`} className="relative">
-                          <span
-                            className={`absolute -left-[31px] mt-1 flex h-4 w-4 items-center justify-center rounded-full border border-border ${
-                              isLatest ? 'bg-primary text-primary-foreground' : 'bg-surface text-text-muted'
-                            }`}
-                            aria-hidden="true"
-                          >
-                            <CheckCircle2 size={10} strokeWidth={2.5} />
-                          </span>
-
-                          <div className="flex flex-wrap items-center justify-between gap-2">
-                            <div className="flex flex-wrap items-center gap-2">
-                              <span className="font-semibold text-xs text-text">
-                                {humanizeStatus(m.status)}
-                              </span>
-                              <Badge variant={STATUS_VARIANT[m.status] ?? 'neutral'}>
-                                {m.status}
-                              </Badge>
-                              {m.actor_role && (
-                                <span className="rounded bg-surface-subtle px-1.5 py-0.5 text-xs text-text-muted">
-                                  By {m.actor_role}
-                                </span>
-                              )}
-                              {m.reason_code && (
-                                <Badge variant="warning">
-                                  {m.reason_code}
-                                </Badge>
-                              )}
-                            </div>
-                            <div className="flex items-center gap-1 font-mono text-xs tabular-nums text-text-muted">
-                              <Clock size={12} aria-hidden="true" />
-                              {formatWhen(m.timestamp)}
-                            </div>
-                          </div>
-
-                          <p className="mt-1 text-xs text-text-muted">
-                            {m.description}
-                          </p>
-                        </li>
-                      );
-                    })}
-                  </ol>
-                )}
-              </div>
-            </div>
-          ) : null}
-        </DialogContent>
-      </Dialog>
+      <ShipmentJourneyDialog
+        parcel={viewingParcel}
+        zones={zones}
+        isAdmin={user?.role === 'ADMIN'}
+        loading={journeyLoading}
+        error={journeyError}
+        tracking={journeyData}
+        participants={journeyParticipants}
+        deliveryHistory={journeyDelivery}
+        onRetry={() => viewingParcel && void handleOpenJourney(viewingParcel)}
+        onClose={handleCloseJourney}
+      />
 
       {unassignTarget && (
         <UnassignParcelModal

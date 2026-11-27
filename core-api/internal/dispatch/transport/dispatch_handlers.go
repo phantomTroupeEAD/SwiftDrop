@@ -24,6 +24,7 @@ type DispatchHandler struct {
 	onboardCourierUC   *application.OnboardCourierUseCase
 	reassignCourierUC  *application.ReassignCourierUseCase
 	courierParcelsQ    *application.GetCourierParcelsQueryHandler
+	parcelParticQ      *application.GetParcelParticipantsQueryHandler
 }
 
 // NewDispatchHandler constructs a DispatchHandler instance with all required use cases.
@@ -66,6 +67,12 @@ func (h *DispatchHandler) WithReassignCourier(uc *application.ReassignCourierUse
 // WithCourierParcelsQuery sets the courier parcels query handler.
 func (h *DispatchHandler) WithCourierParcelsQuery(q *application.GetCourierParcelsQueryHandler) *DispatchHandler {
 	h.courierParcelsQ = q
+	return h
+}
+
+// WithParcelParticipantsQuery sets the parcel participants query handler.
+func (h *DispatchHandler) WithParcelParticipantsQuery(q *application.GetParcelParticipantsQueryHandler) *DispatchHandler {
+	h.parcelParticQ = q
 	return h
 }
 
@@ -282,6 +289,23 @@ func (h *DispatchHandler) GetCourierParcels(w http.ResponseWriter, r *http.Reque
 	perPage, _ := strconv.Atoi(r.URL.Query().Get("per_page"))
 
 	result, err := h.courierParcelsQ.Execute(r.Context(), courierID, category, query, page, perPage)
+	if err != nil {
+		MapError(w, r, err)
+		return
+	}
+
+	_ = httpx.WriteData(w, http.StatusOK, result)
+}
+
+// GetParcelParticipants handles GET /api/v1/dispatch/parcels/{id}/participants
+func (h *DispatchHandler) GetParcelParticipants(w http.ResponseWriter, r *http.Request) {
+	if h.parcelParticQ == nil {
+		httpx.WriteError(w, r, http.StatusServiceUnavailable, "PARTICIPANTS_UNAVAILABLE", "Parcel participants lookup is not configured")
+		return
+	}
+
+	parcelID := strings.TrimSpace(r.PathValue("id"))
+	result, err := h.parcelParticQ.Execute(r.Context(), parcelID)
 	if err != nil {
 		MapError(w, r, err)
 		return
