@@ -42,6 +42,8 @@ func MapError(w http.ResponseWriter, r *http.Request, err error) {
 		httpx.WriteError(w, r, http.StatusConflict, "ATTEMPT_CEILING_EXCEEDED", err.Error())
 
 	// Application state & assignment errors
+	case errors.Is(err, application.ErrParcelNotFound):
+		httpx.WriteError(w, r, http.StatusNotFound, "PARCEL_NOT_FOUND", err.Error())
 	case errors.Is(err, application.ErrParcelNotAssigned):
 		httpx.WriteError(w, r, http.StatusNotFound, "PARCEL_NOT_ASSIGNED", err.Error())
 	case errors.Is(err, application.ErrParcelNotOutForDelivery):
