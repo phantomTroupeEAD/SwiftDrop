@@ -26,11 +26,12 @@ const maxParcelBodyBytes int64 = 64 * 1024
 
 // Handler exposes HTTP REST handlers for the parcels module.
 type Handler struct {
-	bookUseCase        *application.BookParcelUseCase
-	getParcelUseCase   *application.GetParcelUseCase
-	getHistoryUseCase  *application.GetParcelHistoryUseCase
-	listParcelsUseCase *application.ListParcelsUseCase
-	merchantReader     application.MerchantReader
+	bookUseCase           *application.BookParcelUseCase
+	getParcelUseCase      *application.GetParcelUseCase
+	getHistoryUseCase     *application.GetParcelHistoryUseCase
+	listParcelsUseCase    *application.ListParcelsUseCase
+	merchantReader        application.MerchantReader
+	deliverySummaryReader application.DeliverySummaryReader
 }
 
 // NewHandler constructs a parcels HTTP Handler with required use cases and merchant reader ports.
@@ -64,6 +65,12 @@ func NewHandler(
 		listParcelsUseCase: listParcelsUseCase,
 		merchantReader:     merchantReader,
 	}, nil
+}
+
+// WithDeliverySummaryReader attaches an optional read-only courier & delivery proof summary reader.
+func (h *Handler) WithDeliverySummaryReader(reader application.DeliverySummaryReader) *Handler {
+	h.deliverySummaryReader = reader
+	return h
 }
 
 type httpErrorSpec struct {
@@ -198,7 +205,15 @@ func (h *Handler) GetParcel(w http.ResponseWriter, r *http.Request) {
 		return
 	}
 
-	_ = httpx.WriteData(w, http.StatusOK, NewParcelResponse(parcel))
+	resp := NewParcelResponse(parcel)
+	if h.deliverySummaryReader != nil {
+		if summary, sumErr := h.deliverySummaryReader.GetSummary(r.Context(), parcel.ID, parcel.Status); sumErr == nil {
+			resp.Courier = summary.Courier
+			resp.Delivery = summary.Delivery
+		}
+	}
+
+	_ = httpx.WriteData(w, http.StatusOK, resp)
 }
 
 // GetParcelReceipt returns the accepted booking price to authorized callers.

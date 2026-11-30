@@ -130,7 +130,8 @@ func registerMerchantsModule(mux *http.ServeMux, db *sql.DB, tokenProv identitya
 	}
 	merchantUC = merchantUC.WithIdempotency(idempotencyRepo, parcelsapp.DefaultIdempotencyTTL)
 
-	bookingAdapter := infrastructure.NewParcelsBookingAdapter(merchantUC, parcelRepo)
+	bookingAdapter := infrastructure.NewParcelsBookingAdapter(merchantUC, parcelRepo).
+		WithDeliverySummaryReader(parcelsinfra.NewPostgresDeliverySummaryReader(db))
 
 	// 5. Application Service construction
 	var roleAssigner application.RoleAssigner = infrastructure.RoleAssigner{}

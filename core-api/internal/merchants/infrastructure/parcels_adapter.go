@@ -19,8 +19,9 @@ var _ application.ParcelBooking = (*ParcelsBookingAdapter)(nil)
 // ParcelsBookingAdapter adapts Member 2's authoritative parcel booking engine
 // and repository to satisfy Member 4's ParcelBooking port.
 type ParcelsBookingAdapter struct {
-	bookUC     *parcelsapp.BookMerchantParcelUseCase
-	parcelRepo parcelsapp.ParcelRepository
+	bookUC                *parcelsapp.BookMerchantParcelUseCase
+	parcelRepo            parcelsapp.ParcelRepository
+	deliverySummaryReader parcelsapp.DeliverySummaryReader
 }
 
 // NewParcelsBookingAdapter constructs a ParcelsBookingAdapter.
@@ -32,6 +33,12 @@ func NewParcelsBookingAdapter(
 		bookUC:     bookUC,
 		parcelRepo: parcelRepo,
 	}
+}
+
+// WithDeliverySummaryReader attaches an optional read-only courier & delivery proof summary reader.
+func (a *ParcelsBookingAdapter) WithDeliverySummaryReader(reader parcelsapp.DeliverySummaryReader) *ParcelsBookingAdapter {
+	a.deliverySummaryReader = reader
+	return a
 }
 
 // CreateForMerchant validates the incoming merchant order request, maps it to the authoritative
@@ -255,7 +262,26 @@ func (a *ParcelsBookingAdapter) GetForMerchant(ctx context.Context, merchantID, 
 		return application.OrderDetailResult{}, application.ErrNotFound
 	}
 
-	return mapParcelToOrderDetail(p), nil
+	detail := mapParcelToOrderDetail(p)
+	if a.deliverySummaryReader != nil {
+		if summary, sumErr := a.deliverySummaryReader.GetSummary(ctx, p.ID, p.Status); sumErr == nil {
+			if summary.Courier != nil {
+				detail.Courier = &application.OrderAssignedCourier{
+					Name:        summary.Courier.Name,
+					VehicleType: summary.Courier.VehicleType,
+					AssignedAt:  summary.Courier.AssignedAt,
+				}
+			}
+			if summary.Delivery != nil {
+				detail.Delivery = &application.OrderDeliverySummary{
+					ReceivedByName: summary.Delivery.ReceivedByName,
+					ProofType:      summary.Delivery.ProofType,
+					DeliveredAt:    summary.Delivery.DeliveredAt,
+				}
+			}
+		}
+	}
+	return detail, nil
 }
 
 func addressLines(a parcelsdomain.Address) []string {

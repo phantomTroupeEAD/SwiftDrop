@@ -3,6 +3,7 @@ package transport
 import (
 	"time"
 
+	"github.com/swiftdrop/core-api/internal/parcels/application"
 	"github.com/swiftdrop/core-api/internal/parcels/domain"
 )
 
@@ -68,32 +69,34 @@ type AddressResponse struct {
 
 // ParcelResponse represents the authoritative Parcel aggregate root returned inside the standard data envelope.
 type ParcelResponse struct {
-	ID                  string                   `json:"id"`
-	TrackingNumber      string                   `json:"tracking_number"`
-	SenderID            *string                  `json:"sender_id,omitempty"`
-	MerchantID          *string                  `json:"merchant_id,omitempty"`
-	RecipientName       string                   `json:"recipient_name"`
-	RecipientPhone      string                   `json:"recipient_phone"`
-	QuoteID             string                   `json:"quote_id"`
-	PricingRuleID       string                   `json:"pricing_rule_id"`
-	PricingRuleVersion  int                      `json:"pricing_rule_version"`
-	DeliveryFeeCents    int64                    `json:"delivery_fee_cents"`
-	Currency            string                   `json:"currency"`
-	OriginZoneID        string                   `json:"origin_zone_id"`
-	DestinationZoneID   string                   `json:"destination_zone_id"`
-	ServiceLevel        string                   `json:"service_level"`
-	Weight              ParcelWeightResponse     `json:"weight"`
-	Dimensions          ParcelDimensionsResponse `json:"dimensions"`
-	Pickup              AddressResponse          `json:"pickup"`
-	Dropoff             AddressResponse          `json:"dropoff"`
-	ItemDescription     string                   `json:"item_description,omitempty"`
-	SpecialInstructions string                   `json:"special_instructions,omitempty"`
-	Status              string                   `json:"status"`
-	AttemptCount        int                      `json:"attempt_count"`
-	MaxAttempts         int                      `json:"max_attempts"`
-	Version             int                      `json:"version"`
-	CreatedAt           string                   `json:"created_at"`
-	UpdatedAt           string                   `json:"updated_at"`
+	ID                  string                              `json:"id"`
+	TrackingNumber      string                              `json:"tracking_number"`
+	SenderID            *string                             `json:"sender_id,omitempty"`
+	MerchantID          *string                             `json:"merchant_id,omitempty"`
+	RecipientName       string                              `json:"recipient_name"`
+	RecipientPhone      string                              `json:"recipient_phone"`
+	QuoteID             string                              `json:"quote_id"`
+	PricingRuleID       string                              `json:"pricing_rule_id"`
+	PricingRuleVersion  int                                 `json:"pricing_rule_version"`
+	DeliveryFeeCents    int64                               `json:"delivery_fee_cents"`
+	Currency            string                              `json:"currency"`
+	OriginZoneID        string                              `json:"origin_zone_id"`
+	DestinationZoneID   string                              `json:"destination_zone_id"`
+	ServiceLevel        string                              `json:"service_level"`
+	Weight              ParcelWeightResponse                `json:"weight"`
+	Dimensions          ParcelDimensionsResponse            `json:"dimensions"`
+	Pickup              AddressResponse                     `json:"pickup"`
+	Dropoff             AddressResponse                     `json:"dropoff"`
+	ItemDescription     string                              `json:"item_description,omitempty"`
+	SpecialInstructions string                              `json:"special_instructions,omitempty"`
+	Status              string                              `json:"status"`
+	AttemptCount        int                                 `json:"attempt_count"`
+	MaxAttempts         int                                 `json:"max_attempts"`
+	Courier             *application.AssignedCourierSummary `json:"courier,omitempty"`
+	Delivery            *application.DeliverySummary        `json:"delivery,omitempty"`
+	Version             int                                 `json:"version"`
+	CreatedAt           string                              `json:"created_at"`
+	UpdatedAt           string                              `json:"updated_at"`
 }
 
 // StatusHistoryItemResponse represents a single immutable audit record in a parcel's lifecycle.

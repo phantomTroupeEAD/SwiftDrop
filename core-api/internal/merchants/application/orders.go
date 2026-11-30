@@ -130,15 +130,29 @@ type OrderParcelSnapshot struct {
 	Description string  `json:"description,omitempty"`
 }
 
+type OrderAssignedCourier struct {
+	Name        string `json:"name"`
+	VehicleType string `json:"vehicle_type"`
+	AssignedAt  string `json:"assigned_at"`
+}
+
+type OrderDeliverySummary struct {
+	ReceivedByName string `json:"received_by_name,omitempty"`
+	ProofType      string `json:"proof_type,omitempty"`
+	DeliveredAt    string `json:"delivered_at"`
+}
+
 type OrderDetailResult struct {
-	ParcelID          string               `json:"parcel_id"`
-	TrackingNumber    string               `json:"tracking_number"`
-	MerchantReference string               `json:"merchant_reference,omitempty"`
-	Status            string               `json:"status"`
-	ServiceLevel      string               `json:"service_level,omitempty"`
-	Pickup            OrderAddressSnapshot `json:"pickup"`
-	Dropoff           OrderAddressSnapshot `json:"dropoff"`
-	Parcel            OrderParcelSnapshot  `json:"parcel"`
+	ParcelID          string                `json:"parcel_id"`
+	TrackingNumber    string                `json:"tracking_number"`
+	MerchantReference string                `json:"merchant_reference,omitempty"`
+	Status            string                `json:"status"`
+	ServiceLevel      string                `json:"service_level,omitempty"`
+	Pickup            OrderAddressSnapshot  `json:"pickup"`
+	Dropoff           OrderAddressSnapshot  `json:"dropoff"`
+	Parcel            OrderParcelSnapshot   `json:"parcel"`
+	Courier           *OrderAssignedCourier `json:"courier,omitempty"`
+	Delivery          *OrderDeliverySummary `json:"delivery,omitempty"`
 	Fee               struct {
 		Currency    string `json:"currency"`
 		AmountMinor int64  `json:"amount_minor"`

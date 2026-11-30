@@ -420,6 +420,16 @@ Retrieve full pickup, dropoff, parcel, and fee details for a single order owned 
       "height_cm": 10,
       "description": "Electronic components"
     },
+    "courier": {
+      "name": "Kasun Perera",
+      "vehicle_type": "MOTORCYCLE",
+      "assigned_at": "2026-11-07T13:15:00Z"
+    },
+    "delivery": {
+      "received_by_name": "Nimal Perera",
+      "proof_type": "SIGNATURE",
+      "delivered_at": "2026-11-07T16:40:00Z"
+    },
     "fee": {
       "currency": "LKR",
       "amount_minor": 48750

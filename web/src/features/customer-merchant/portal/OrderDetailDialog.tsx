@@ -1,6 +1,6 @@
 import { useEffect, useState } from 'react';
 import { Link } from 'react-router-dom';
-import { AlertCircle, ExternalLink, MapPin, Package, RefreshCw } from 'lucide-react';
+import { AlertCircle, CheckCircle2, ExternalLink, MapPin, Package, RefreshCw, Truck } from 'lucide-react';
 import { Badge } from '@/shared/components/ui/badge';
 import { Button } from '@/shared/components/ui/button';
 import { Dialog, DialogContent, DialogDescription, DialogTitle } from '@/shared/components/ui/dialog';
@@ -34,6 +34,16 @@ export type OrderDetail = {
   pickup: OrderAddressSnapshot;
   dropoff: OrderAddressSnapshot;
   parcel: OrderParcelSnapshot;
+  courier?: {
+    name: string;
+    vehicle_type: string;
+    assigned_at: string;
+  };
+  delivery?: {
+    received_by_name?: string;
+    proof_type?: string;
+    delivered_at: string;
+  };
   fee: {
     currency: string;
     amount_minor: number;
@@ -214,6 +224,68 @@ export function OrderDetailDialog({
                   </div>
                 )}
               </dl>
+            </div>
+
+            <Separator />
+
+            <div className="space-y-2">
+              <h3 className="inline-flex items-center gap-1.5 text-xs font-semibold uppercase tracking-wider text-text-muted">
+                <Truck className="h-3.5 w-3.5" aria-hidden="true" />
+                Courier &amp; Delivery
+              </h3>
+              {detail.courier ? (
+                <dl className="grid gap-3 rounded-sm border border-border bg-surface-subtle p-3.5 text-sm sm:grid-cols-3">
+                  <div>
+                    <dt className="text-xs text-text-muted">Assigned courier</dt>
+                    <dd className="mt-0.5 font-medium text-text">{detail.courier.name}</dd>
+                  </div>
+                  <div>
+                    <dt className="text-xs text-text-muted">Vehicle</dt>
+                    <dd className="mt-0.5">
+                      <Badge variant="neutral" className="font-mono text-xs">
+                        {detail.courier.vehicle_type}
+                      </Badge>
+                    </dd>
+                  </div>
+                  <div>
+                    <dt className="text-xs text-text-muted">Assigned at</dt>
+                    <dd className="mt-0.5 font-mono text-xs tabular-nums text-text">
+                      {new Date(detail.courier.assigned_at).toLocaleString('en-LK')}
+                    </dd>
+                  </div>
+                  {detail.delivery && (
+                    <>
+                      <div>
+                        <dt className="inline-flex items-center gap-1 text-xs text-text-muted">
+                          <CheckCircle2 className="h-3 w-3 text-status-success-ink" aria-hidden="true" />
+                          Received by
+                        </dt>
+                        <dd className="mt-0.5 font-medium text-text">
+                          {detail.delivery.received_by_name || '—'}
+                        </dd>
+                      </div>
+                      <div>
+                        <dt className="text-xs text-text-muted">Proof type</dt>
+                        <dd className="mt-0.5 font-mono text-xs text-text">
+                          {detail.delivery.proof_type || '—'}
+                        </dd>
+                      </div>
+                      <div>
+                        <dt className="text-xs text-text-muted">Delivered at</dt>
+                        <dd className="mt-0.5 font-mono text-xs tabular-nums text-text">
+                          {new Date(detail.delivery.delivered_at).toLocaleString('en-LK')}
+                        </dd>
+                      </div>
+                    </>
+                  )}
+                </dl>
+              ) : (
+                <p className="rounded-sm border border-border bg-surface-subtle px-3.5 py-2.5 text-xs text-text-muted">
+                  {statusKey === 'CREATED'
+                    ? 'Awaiting courier assignment.'
+                    : 'Courier details are unavailable for this order status.'}
+                </p>
+              )}
             </div>
 
             <dl className="grid gap-2 text-xs text-text-muted sm:grid-cols-2">

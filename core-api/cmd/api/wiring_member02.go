@@ -112,6 +112,7 @@ func registerParcelsModule(mux *http.ServeMux, db *sql.DB, sec *identitytranspor
 	if err != nil {
 		return fmt.Errorf("parcels: initialize handler: %w", err)
 	}
+	parcelHandler.WithDeliverySummaryReader(parcelsinfra.NewPostgresDeliverySummaryReader(db))
 
 	parcelstransport.RegisterRoutes(mux, parcelHandler, sec)
 	return nil
