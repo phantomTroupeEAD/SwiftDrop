@@ -261,6 +261,10 @@ func (mockBooking) ListForMerchant(ctx context.Context, merchantID string) ([]Or
 	return nil, nil
 }
 
+func (mockBooking) GetForMerchant(ctx context.Context, merchantID, parcelID string) (OrderDetailResult, error) {
+	return OrderDetailResult{}, nil
+}
+
 type mockObserver struct{}
 
 func (mockObserver) AuthResult(_ string)    {}

@@ -2,9 +2,13 @@ package application
 
 import (
 	"context"
+	"regexp"
+	"strings"
 
 	"github.com/swiftdrop/core-api/internal/merchants/domain"
 )
+
+var orderUUIDRe = regexp.MustCompile(`^[0-9a-fA-F]{8}-[0-9a-fA-F]{4}-[0-9a-fA-F]{4}-[0-9a-fA-F]{4}-[0-9a-fA-F]{12}$`)
 
 // DimensionsRequest specifies parcel physical dimensions in centimeters.
 type DimensionsRequest struct {
@@ -97,11 +101,50 @@ type OrderResult struct {
 	TrackingNumber    string `json:"tracking_number"`
 	MerchantReference string `json:"merchant_reference,omitempty"`
 	Status            string `json:"status"`
+	ServiceLevel      string `json:"service_level,omitempty"`
+	RecipientName     string `json:"recipient_name,omitempty"`
+	DropoffCity       string `json:"dropoff_city,omitempty"`
+	OriginZoneID      string `json:"origin_zone_id,omitempty"`
+	DestinationZoneID string `json:"destination_zone_id,omitempty"`
 	Fee               struct {
 		Currency    string `json:"currency"`
 		AmountMinor int64  `json:"amount_minor"`
 	} `json:"fee"`
 	CreatedAt string `json:"created_at"`
+}
+
+type OrderAddressSnapshot struct {
+	Name         string   `json:"name"`
+	Phone        string   `json:"phone"`
+	AddressLines []string `json:"address_lines"`
+	City         string   `json:"city"`
+	PostalCode   string   `json:"postal_code,omitempty"`
+	ZoneID       string   `json:"zone_id"`
+}
+
+type OrderParcelSnapshot struct {
+	WeightKG    float64 `json:"weight_kg"`
+	LengthCM    float64 `json:"length_cm"`
+	WidthCM     float64 `json:"width_cm"`
+	HeightCM    float64 `json:"height_cm"`
+	Description string  `json:"description,omitempty"`
+}
+
+type OrderDetailResult struct {
+	ParcelID          string               `json:"parcel_id"`
+	TrackingNumber    string               `json:"tracking_number"`
+	MerchantReference string               `json:"merchant_reference,omitempty"`
+	Status            string               `json:"status"`
+	ServiceLevel      string               `json:"service_level,omitempty"`
+	Pickup            OrderAddressSnapshot `json:"pickup"`
+	Dropoff           OrderAddressSnapshot `json:"dropoff"`
+	Parcel            OrderParcelSnapshot  `json:"parcel"`
+	Fee               struct {
+		Currency    string `json:"currency"`
+		AmountMinor int64  `json:"amount_minor"`
+	} `json:"fee"`
+	CreatedAt string `json:"created_at"`
+	UpdatedAt string `json:"updated_at,omitempty"`
 }
 
 // CreateOrder implements F-07: M4 authenticates and scopes; M2 creates the parcel.
@@ -117,4 +160,15 @@ func (s *Service) ListOrders(ctx context.Context, p MerchantPrincipal) ([]OrderR
 		return nil, ErrScopeDenied
 	}
 	return s.Booking.ListForMerchant(ctx, p.MerchantID)
+}
+
+func (s *Service) GetOrder(ctx context.Context, p MerchantPrincipal, parcelID string) (OrderDetailResult, error) {
+	if !p.Scopes.Has(domain.ScopeParcelsRead) {
+		return OrderDetailResult{}, ErrScopeDenied
+	}
+	cleanID := strings.TrimSpace(parcelID)
+	if !orderUUIDRe.MatchString(cleanID) {
+		return OrderDetailResult{}, ValidationError{Field: "parcel_id", Issue: "parcel_id must be a valid UUID"}
+	}
+	return s.Booking.GetForMerchant(ctx, p.MerchantID, cleanID)
 }

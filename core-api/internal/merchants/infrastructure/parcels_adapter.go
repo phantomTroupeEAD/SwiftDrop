@@ -188,15 +188,7 @@ func (a *ParcelsBookingAdapter) CreateForMerchant(
 	}
 
 	// 7. Map to Member 4's OrderResult contract
-	orderResult := application.OrderResult{
-		ParcelID:          res.Parcel.ID,
-		TrackingNumber:    string(res.Parcel.TrackingNumber),
-		MerchantReference: req.MerchantReference,
-		Status:            string(res.Parcel.Status),
-		CreatedAt:         res.Parcel.CreatedAt.Format(time.RFC3339),
-	}
-	orderResult.Fee.Currency = res.Parcel.DeliveryFee.Currency
-	orderResult.Fee.AmountMinor = res.Parcel.DeliveryFee.Amount
+	orderResult := mapParcelToOrderResult(res.Parcel, req.MerchantReference)
 
 	return orderResult, res.Replayed, nil
 }
@@ -223,19 +215,116 @@ func (a *ParcelsBookingAdapter) ListForMerchant(ctx context.Context, merchantID 
 
 	out := make([]application.OrderResult, 0, len(parcels))
 	for _, p := range parcels {
-		item := application.OrderResult{
-			ParcelID:          p.ID,
-			TrackingNumber:    string(p.TrackingNumber),
-			MerchantReference: p.SpecialInstructions,
-			Status:            string(p.Status),
-			CreatedAt:         p.CreatedAt.Format(time.RFC3339),
-		}
-		item.Fee.Currency = p.DeliveryFee.Currency
-		item.Fee.AmountMinor = p.DeliveryFee.Amount
-		out = append(out, item)
+		out = append(out, mapParcelToOrderResult(p, p.SpecialInstructions))
 	}
 
 	return out, nil
+}
+
+// GetForMerchant retrieves a single parcel order belonging to the authenticated merchant tenant.
+// Missing or foreign parcels return ErrNotFound to prevent cross-tenant existence leakage.
+func (a *ParcelsBookingAdapter) GetForMerchant(ctx context.Context, merchantID, parcelID string) (application.OrderDetailResult, error) {
+	if a.parcelRepo == nil {
+		return application.OrderDetailResult{}, errors.New("parcels booking adapter: nil parcel repository")
+	}
+
+	cleanMerchantID := strings.TrimSpace(merchantID)
+	if cleanMerchantID == "" || !events.IsValidUUID(cleanMerchantID) {
+		return application.OrderDetailResult{}, application.ValidationError{
+			Field: "merchant_id",
+			Issue: "authenticated merchant ID is invalid or missing",
+		}
+	}
+
+	cleanParcelID := strings.TrimSpace(parcelID)
+	if cleanParcelID == "" || !events.IsValidUUID(cleanParcelID) {
+		return application.OrderDetailResult{}, application.ValidationError{
+			Field: "parcel_id",
+			Issue: "parcel_id must be a valid UUID",
+		}
+	}
+
+	p, err := a.parcelRepo.FindByID(ctx, nil, cleanParcelID)
+	if err != nil {
+		if errors.Is(err, parcelsdomain.ErrInvalidParcelID) {
+			return application.OrderDetailResult{}, application.ErrNotFound
+		}
+		return application.OrderDetailResult{}, fmt.Errorf("get parcel for merchant: %w", err)
+	}
+	if p.MerchantID == nil || *p.MerchantID != cleanMerchantID {
+		return application.OrderDetailResult{}, application.ErrNotFound
+	}
+
+	return mapParcelToOrderDetail(p), nil
+}
+
+func addressLines(a parcelsdomain.Address) []string {
+	lines := make([]string, 0, 2)
+	if strings.TrimSpace(a.StreetLine1) != "" {
+		lines = append(lines, a.StreetLine1)
+	}
+	if strings.TrimSpace(a.StreetLine2) != "" {
+		lines = append(lines, a.StreetLine2)
+	}
+	return lines
+}
+
+func mapParcelToOrderDetail(p parcelsdomain.Parcel) application.OrderDetailResult {
+	detail := application.OrderDetailResult{
+		ParcelID:          p.ID,
+		TrackingNumber:    string(p.TrackingNumber),
+		MerchantReference: p.SpecialInstructions,
+		Status:            string(p.Status),
+		ServiceLevel:      string(p.ServiceLevel),
+		Pickup: application.OrderAddressSnapshot{
+			Name:         p.PickupAddress.ContactName,
+			Phone:        p.PickupAddress.ContactPhone,
+			AddressLines: addressLines(p.PickupAddress),
+			City:         p.PickupAddress.City,
+			PostalCode:   p.PickupAddress.PostalCode,
+			ZoneID:       p.OriginZoneID,
+		},
+		Dropoff: application.OrderAddressSnapshot{
+			Name:         p.RecipientName,
+			Phone:        p.RecipientPhone,
+			AddressLines: addressLines(p.DropoffAddress),
+			City:         p.DropoffAddress.City,
+			PostalCode:   p.DropoffAddress.PostalCode,
+			ZoneID:       p.DestinationZoneID,
+		},
+		Parcel: application.OrderParcelSnapshot{
+			WeightKG:    p.Weight.ActualKg,
+			LengthCM:    p.Dimensions.LengthCm,
+			WidthCM:     p.Dimensions.WidthCm,
+			HeightCM:    p.Dimensions.HeightCm,
+			Description: p.ItemDescription,
+		},
+		CreatedAt: p.CreatedAt.Format(time.RFC3339),
+	}
+	if !p.UpdatedAt.IsZero() {
+		detail.UpdatedAt = p.UpdatedAt.Format(time.RFC3339)
+	}
+	detail.Fee.Currency = p.DeliveryFee.Currency
+	detail.Fee.AmountMinor = p.DeliveryFee.Amount
+	return detail
+}
+
+func mapParcelToOrderResult(p parcelsdomain.Parcel, merchantReference string) application.OrderResult {
+	item := application.OrderResult{
+		ParcelID:          p.ID,
+		TrackingNumber:    string(p.TrackingNumber),
+		MerchantReference: merchantReference,
+		Status:            string(p.Status),
+		ServiceLevel:      string(p.ServiceLevel),
+		RecipientName:     p.RecipientName,
+		DropoffCity:       p.DropoffAddress.City,
+		OriginZoneID:      p.OriginZoneID,
+		DestinationZoneID: p.DestinationZoneID,
+		CreatedAt:         p.CreatedAt.Format(time.RFC3339),
+	}
+	item.Fee.Currency = p.DeliveryFee.Currency
+	item.Fee.AmountMinor = p.DeliveryFee.Amount
+	return item
 }
 
 func extractAddress(m map[string]any, prefix string) (parcelsapp.AddressDTO, error) {

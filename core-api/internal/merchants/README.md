@@ -14,7 +14,7 @@ The `merchants` module provides B2B capabilities for external merchant partners:
 - **Merchant Onboarding & Lifecycle Management:** Customer submits business application; administrators review and transition through the authoritative status state machine.
 - **Cryptographic API Key Management:** Generates high-entropy base62 API keys (`sd_live_<8prefix>_<32secret>`), stores versioned HMAC-SHA256 hashes with pepper rotation support, enforces max active key limits, and enables constant-time verification.
 - **Webhook Endpoint Management:** Self-service registration of HTTPS callback URLs, server-side generated signing secrets encrypted at rest with AES-256-GCM, and multi-layer SSRF validation.
-- **B2B Order Ingestion:** Ingests external orders via authenticated `X-API-Key` or Bearer JWT, enforces UUID `Idempotency-Key` headers with SHA-256 payload binding, and interfaces with the parcel booking engine.
+- **B2B Order Ingestion & Lookup:** Ingests external orders via authenticated `X-API-Key` or Bearer JWT, enforces UUID `Idempotency-Key` headers with SHA-256 payload binding, enriches list summaries (`service_level`, `recipient_name`, `dropoff_city`, `origin_zone_id`, `destination_zone_id`), and exposes tenant-isolated `GET /api/v1/merchant/orders/{parcel_id}` order details.
 - **Read-Optimized Projections for Event Worker:** Exposes the `merchant_webhook_targets` database view consumed by Member 8's background webhook dispatcher.
 
 ---

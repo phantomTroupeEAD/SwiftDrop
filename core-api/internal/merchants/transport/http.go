@@ -49,6 +49,7 @@ func (h *Handler) Register(mux *http.ServeMux) {
 	mux.HandleFunc("DELETE /api/v1/merchants/me/webhooks/{webhook_id}", h.deleteWebhook)
 	mux.HandleFunc("POST /api/v1/merchant/orders", h.createOrder)
 	mux.HandleFunc("GET /api/v1/merchant/orders", h.listOrders)
+	mux.HandleFunc("GET /api/v1/merchant/orders/{parcel_id}", h.getOrder)
 	// Admin routes: hosted by Member 7's admin module in the real repo (U-10); served here as a stand-in.
 	mux.HandleFunc("GET /api/v1/admin/merchants", h.adminList)
 	mux.HandleFunc("GET /api/v1/admin/merchants/{merchant_id}", h.adminGet)
@@ -563,6 +564,32 @@ func (h *Handler) listOrders(w http.ResponseWriter, r *http.Request) {
 	}
 	_ = httpx.WriteJSON(w, http.StatusOK, map[string]any{"data": out,
 		"meta": map[string]int{"page": 1, "per_page": len(out), "total_items": len(out), "total_pages": 1}})
+}
+
+// getOrder godoc
+// @Summary      Get a merchant parcel delivery order
+// @Description  Returns full pickup, dropoff, parcel, and fee details for a single order owned by the authenticated merchant.
+// @Tags         merchants
+// @Produce      json
+// @Security     BearerAuth
+// @Param        parcel_id path string true "Parcel UUID"
+// @Success      200 {object} httpx.DataEnvelope
+// @Failure      401 {object} httpx.ErrorResponse "Unauthorized"
+// @Failure      403 {object} httpx.ErrorResponse "Missing parcels:read scope"
+// @Failure      404 {object} httpx.ErrorResponse "Order not found"
+// @Failure      422 {object} httpx.ErrorResponse "Invalid parcel_id UUID"
+// @Router       /api/v1/merchant/orders/{parcel_id} [get]
+func (h *Handler) getOrder(w http.ResponseWriter, r *http.Request) {
+	p, ok := h.merchantPrincipal(w, r)
+	if !ok {
+		return
+	}
+	res, err := h.Svc.GetOrder(r.Context(), p, r.PathValue("parcel_id"))
+	if err != nil {
+		h.fail(w, r, err, "ORDER_NOT_FOUND")
+		return
+	}
+	_ = httpx.WriteData(w, http.StatusOK, res)
 }
 
 // ---------------- admin (stand-in for Member 7 routes) ----------------

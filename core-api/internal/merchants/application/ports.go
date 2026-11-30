@@ -137,6 +137,7 @@ type HostResolver interface {
 type ParcelBooking interface {
 	CreateForMerchant(ctx context.Context, merchantID, idemKey, requestHash string, req OrderRequest) (OrderResult, bool, error)
 	ListForMerchant(ctx context.Context, merchantID string) ([]OrderResult, error)
+	GetForMerchant(ctx context.Context, merchantID, parcelID string) (OrderDetailResult, error)
 }
 
 // Observer receives security metrics (Doc 7 §11.2).
