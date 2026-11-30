@@ -1,4 +1,4 @@
-import { Link } from 'react-router-dom';
+import { Link, useSearchParams } from 'react-router-dom';
 import { useEffect, useState } from 'react';
 import { useAuth } from '@/app/providers/AuthContext';
 import { Button } from '@/shared/components/ui/button';
@@ -27,7 +27,15 @@ type ShipmentResult = { rows: Shipment[]; error?: string; unavailable?: boolean 
 function ShipmentOverview({ merchant, token }: { merchant: boolean; token: string }) {
   const [result, setResult] = useState<ShipmentResult>();
   const [attempt, setAttempt] = useState(0);
+  const [searchParams, setSearchParams] = useSearchParams();
   const [selected, setSelected] = useState<{ id: string; trackingNumber: string }>();
+
+  useEffect(() => {
+    const paramKey = merchant ? 'order' : 'parcel';
+    const paramId = searchParams.get(paramKey)?.trim();
+    if (!paramId) return;
+    setSelected(current => (current?.id === paramId ? current : { id: paramId, trackingNumber: '' }));
+  }, [merchant, searchParams]);
   const title = merchant ? 'Recent orders' : 'Recent parcels';
 
   useEffect(() => {
@@ -126,14 +134,28 @@ function ShipmentOverview({ merchant, token }: { merchant: boolean; token: strin
           parcelId={selected.id}
           trackingNumber={selected.trackingNumber}
           token={token}
-          onClose={() => setSelected(undefined)}
+          onClose={() => {
+            setSelected(undefined);
+            if (searchParams.has('order')) {
+              const next = new URLSearchParams(searchParams);
+              next.delete('order');
+              setSearchParams(next, { replace: true });
+            }
+          }}
         />
       ) : (
         <CustomerParcelDetailDialog
           parcelId={selected.id}
           trackingNumber={selected.trackingNumber}
           token={token}
-          onClose={() => setSelected(undefined)}
+          onClose={() => {
+            setSelected(undefined);
+            if (searchParams.has('parcel')) {
+              const next = new URLSearchParams(searchParams);
+              next.delete('parcel');
+              setSearchParams(next, { replace: true });
+            }
+          }}
         />
       )
     )}

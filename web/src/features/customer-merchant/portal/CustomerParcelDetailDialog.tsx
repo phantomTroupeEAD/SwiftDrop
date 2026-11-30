@@ -7,6 +7,7 @@ import { Dialog, DialogContent, DialogDescription, DialogTitle } from '@/shared/
 import { Separator } from '@/shared/components/ui/separator';
 import { Skeleton } from '@/shared/components/ui/skeleton';
 import { errorMessage, portalRequest, statusLabel } from './api';
+import { ProofPhotoPreview } from './ProofPhotoPreview';
 
 type AddressSnapshot = {
   contact_name: string;
@@ -54,6 +55,7 @@ type CustomerParcelDetail = {
   delivery?: {
     received_by_name?: string;
     proof_type?: string;
+    proof_url?: string;
     delivered_at: string;
   };
   created_at: string;
@@ -186,8 +188,11 @@ export function CustomerParcelDetailDialog({
 
   return (
     <Dialog open onOpenChange={open => { if (!open) onClose(); }}>
-      <DialogContent className="max-w-2xl space-y-5 p-6" data-testid="customer-parcel-detail-dialog">
-        <div className="flex flex-wrap items-start justify-between gap-3 pr-6">
+      <DialogContent
+        className="flex max-h-dvh w-full max-w-2xl flex-col overflow-hidden p-0"
+        data-testid="customer-parcel-detail-dialog"
+      >
+        <div className="flex flex-wrap items-start justify-between gap-3 border-b border-border px-6 py-4 pr-12">
           <div className="space-y-1">
             <DialogTitle className="font-mono text-lg tabular-nums">
               {detail?.tracking_number || trackingNumber}
@@ -205,6 +210,7 @@ export function CustomerParcelDetailDialog({
           )}
         </div>
 
+        <div className="min-h-0 flex-1 overflow-y-auto px-6 py-4">
         {loading ? (
           <div className="space-y-4" role="status" aria-label="Loading parcel details">
             <div className="grid gap-3 sm:grid-cols-2">
@@ -333,6 +339,15 @@ export function CustomerParcelDetailDialog({
                           {new Date(detail.delivery.delivered_at).toLocaleString('en-LK')}
                         </dd>
                       </div>
+                      {detail.delivery.proof_url && (
+                        <div className="sm:col-span-3 pt-1">
+                          <ProofPhotoPreview
+                            proofUrl={detail.delivery.proof_url}
+                            trackingNumber={detail.tracking_number}
+                            token={token}
+                          />
+                        </div>
+                      )}
                     </>
                   )}
                 </dl>
@@ -369,8 +384,9 @@ export function CustomerParcelDetailDialog({
             )}
           </div>
         ) : null}
+        </div>
 
-        <div className="flex flex-wrap items-center justify-end gap-2 border-t border-border pt-4">
+        <div className="flex flex-wrap items-center justify-end gap-2 border-t border-border px-6 py-4">
           {detail && (
             <Button
               variant="outline"

@@ -1,5 +1,5 @@
 import { useEffect, useRef, useState, type FormEvent } from 'react';
-import { Link } from 'react-router-dom';
+import { Link, useSearchParams } from 'react-router-dom';
 import { AlertCircle, Building2, RefreshCw } from 'lucide-react';
 import { useAuth } from '@/app/providers/AuthContext';
 import { Badge } from '@/shared/components/ui/badge';
@@ -133,7 +133,17 @@ export function MerchantPage({ section }: { section: Section }) {
   const [pending, setPending] = useState(false);
   const [revision, setRevision] = useState(0);
   const [remove, setRemove] = useState<{ id: string; label: string }>();
+  const [searchParams, setSearchParams] = useSearchParams();
   const [selectedOrder, setSelectedOrder] = useState<{ parcel_id: string; tracking_number: string }>();
+
+  useEffect(() => {
+    if (section !== 'orders') return;
+    const orderParam = searchParams.get('order')?.trim();
+    if (!orderParam) return;
+    setSelectedOrder(current =>
+      current?.parcel_id === orderParam ? current : { parcel_id: orderParam, tracking_number: '' },
+    );
+  }, [section, searchParams]);
   const mutationPending = useRef(false);
   const path = paths[section];
 
@@ -329,7 +339,14 @@ export function MerchantPage({ section }: { section: Section }) {
         parcelId={selectedOrder.parcel_id}
         trackingNumber={selectedOrder.tracking_number}
         token={accessToken}
-        onClose={() => setSelectedOrder(undefined)}
+        onClose={() => {
+          setSelectedOrder(undefined);
+          if (searchParams.has('order')) {
+            const next = new URLSearchParams(searchParams);
+            next.delete('order');
+            setSearchParams(next, { replace: true });
+          }
+        }}
       />
     )}
     {secret && <OneTimeSecret secret={secret} close={() => setSecret('')} />}
