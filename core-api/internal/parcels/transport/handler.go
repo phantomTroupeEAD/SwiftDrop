@@ -32,6 +32,7 @@ type Handler struct {
 	listParcelsUseCase    *application.ListParcelsUseCase
 	merchantReader        application.MerchantReader
 	deliverySummaryReader application.DeliverySummaryReader
+	proofObjectReader     application.ProofObjectReader
 }
 
 // NewHandler constructs a parcels HTTP Handler with required use cases and merchant reader ports.
@@ -70,6 +71,12 @@ func NewHandler(
 // WithDeliverySummaryReader attaches an optional read-only courier & delivery proof summary reader.
 func (h *Handler) WithDeliverySummaryReader(reader application.DeliverySummaryReader) *Handler {
 	h.deliverySummaryReader = reader
+	return h
+}
+
+// WithProofObjectReader attaches an optional storage reader for streaming proof-of-delivery photos.
+func (h *Handler) WithProofObjectReader(reader application.ProofObjectReader) *Handler {
+	h.proofObjectReader = reader
 	return h
 }
 
@@ -214,6 +221,62 @@ func (h *Handler) GetParcel(w http.ResponseWriter, r *http.Request) {
 	}
 
 	_ = httpx.WriteData(w, http.StatusOK, resp)
+}
+
+// GetParcelProof godoc
+// @Summary      Download parcel proof-of-delivery photo
+// @Description  Streams the proof-of-delivery photo from object storage for an authorized customer, merchant, dispatcher, or admin.
+// @Tags         parcels
+// @Produce      image/jpeg
+// @Security     BearerAuth
+// @Param        id path string true "Parcel UUID"
+// @Success      200 {file} binary "Proof-of-delivery image"
+// @Failure      400 {object} httpx.ErrorEnvelope "Invalid parcel UUID"
+// @Failure      401 {object} httpx.ErrorEnvelope "Unauthorized"
+// @Failure      403 {object} httpx.ErrorEnvelope "Forbidden"
+// @Failure      404 {object} httpx.ErrorEnvelope "Parcel or proof photo not found"
+// @Router       /api/v1/parcels/{id}/proof [get]
+func (h *Handler) GetParcelProof(w http.ResponseWriter, r *http.Request) {
+	principal, errSpec := requireAuthenticatedPrincipal(r.Context())
+	if errSpec != nil {
+		writeErrorSpec(w, r, *errSpec)
+		return
+	}
+
+	parcel, err := h.getParcelUseCase.Execute(r.Context(), application.GetParcelQuery{
+		ParcelID: strings.TrimSpace(r.PathValue("id")),
+		Caller:   callerContextFromPrincipal(principal),
+	})
+	if err != nil {
+		writeParcelError(w, r, err)
+		return
+	}
+
+	if h.deliverySummaryReader == nil || h.proofObjectReader == nil {
+		httpx.WriteError(w, r, http.StatusNotFound, "PROOF_NOT_FOUND", "Proof photo is not available.")
+		return
+	}
+
+	key, err := h.deliverySummaryReader.GetProofKey(r.Context(), parcel.ID)
+	if err != nil {
+		httpx.WriteError(w, r, http.StatusNotFound, "PROOF_NOT_FOUND", "Proof photo is not available.")
+		return
+	}
+
+	rc, contentType, err := h.proofObjectReader.OpenProofPhoto(r.Context(), key)
+	if err != nil {
+		httpx.WriteError(w, r, http.StatusNotFound, "PROOF_NOT_FOUND", "Proof photo is not available.")
+		return
+	}
+	defer rc.Close()
+
+	if contentType == "" {
+		contentType = "image/jpeg"
+	}
+	w.Header().Set("Content-Type", contentType)
+	w.Header().Set("Cache-Control", "private, max-age=300")
+	w.WriteHeader(http.StatusOK)
+	_, _ = io.Copy(w, rc)
 }
 
 // GetParcelReceipt returns the accepted booking price to authorized callers.

@@ -427,7 +427,8 @@ Retrieve full pickup, dropoff, parcel, and fee details for a single order owned 
     },
     "delivery": {
       "received_by_name": "Nimal Perera",
-      "proof_type": "SIGNATURE",
+      "proof_type": "PHOTO",
+      "proof_url": "/api/v1/merchant/orders/550e8400-e29b-41d4-a716-446655440000/proof",
       "delivered_at": "2026-11-07T16:40:00Z"
     },
     "fee": {
@@ -445,6 +446,15 @@ Retrieve full pickup, dropoff, parcel, and fee details for a single order owned 
 - `403 Forbidden`: `MERCHANT_SCOPE_DENIED` — API key lacks `parcels:read` scope.
 - `404 Not Found`: `ORDER_NOT_FOUND` — Order does not exist or belongs to another merchant.
 - `422 Unprocessable Entity`: `VALIDATION_FAILED` — `parcel_id` is not a valid UUID.
+
+---
+
+### GET `/api/v1/merchant/orders/{parcel_id}/proof`
+Stream the proof-of-delivery photo from object storage (Cloudflare R2 / S3 / Local) for an order owned by the authenticated merchant. Raw storage URLs are never exposed.
+
+- **Auth Required:** `X-API-Key` (`parcels:read`) or Bearer JWT (`MERCHANT`)
+- **Success Response (`200 OK`):** Binary image stream (`Content-Type: image/jpeg` or `image/png`, `Cache-Control: private, max-age=300`)
+- **Error Responses:** `401`, `403 MERCHANTS_SCOPE_DENIED`, `404 ORDER_NOT_FOUND`, `422 VALIDATION_FAILED`
 
 ---
 

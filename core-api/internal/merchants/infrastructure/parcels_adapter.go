@@ -4,6 +4,7 @@ import (
 	"context"
 	"errors"
 	"fmt"
+	"io"
 	"strings"
 	"time"
 
@@ -22,6 +23,7 @@ type ParcelsBookingAdapter struct {
 	bookUC                *parcelsapp.BookMerchantParcelUseCase
 	parcelRepo            parcelsapp.ParcelRepository
 	deliverySummaryReader parcelsapp.DeliverySummaryReader
+	proofObjectReader     parcelsapp.ProofObjectReader
 }
 
 // NewParcelsBookingAdapter constructs a ParcelsBookingAdapter.
@@ -38,6 +40,12 @@ func NewParcelsBookingAdapter(
 // WithDeliverySummaryReader attaches an optional read-only courier & delivery proof summary reader.
 func (a *ParcelsBookingAdapter) WithDeliverySummaryReader(reader parcelsapp.DeliverySummaryReader) *ParcelsBookingAdapter {
 	a.deliverySummaryReader = reader
+	return a
+}
+
+// WithProofObjectReader attaches an optional storage reader for streaming proof-of-delivery photos.
+func (a *ParcelsBookingAdapter) WithProofObjectReader(reader parcelsapp.ProofObjectReader) *ParcelsBookingAdapter {
+	a.proofObjectReader = reader
 	return a
 }
 
@@ -273,15 +281,39 @@ func (a *ParcelsBookingAdapter) GetForMerchant(ctx context.Context, merchantID, 
 				}
 			}
 			if summary.Delivery != nil {
+				var proofURL string
+				if summary.Delivery.ProofURL != "" {
+					proofURL = "/api/v1/merchant/orders/" + p.ID + "/proof"
+				}
 				detail.Delivery = &application.OrderDeliverySummary{
 					ReceivedByName: summary.Delivery.ReceivedByName,
 					ProofType:      summary.Delivery.ProofType,
+					ProofURL:       proofURL,
 					DeliveredAt:    summary.Delivery.DeliveredAt,
 				}
 			}
 		}
 	}
 	return detail, nil
+}
+
+// GetOrderProof verifies merchant ownership and streams the proof-of-delivery photo from object storage.
+func (a *ParcelsBookingAdapter) GetOrderProof(ctx context.Context, merchantID, parcelID string) (io.ReadCloser, string, error) {
+	if _, err := a.GetForMerchant(ctx, merchantID, parcelID); err != nil {
+		return nil, "", err
+	}
+	if a.deliverySummaryReader == nil || a.proofObjectReader == nil {
+		return nil, "", application.ErrNotFound
+	}
+	key, err := a.deliverySummaryReader.GetProofKey(ctx, parcelID)
+	if err != nil {
+		return nil, "", application.ErrNotFound
+	}
+	rc, contentType, err := a.proofObjectReader.OpenProofPhoto(ctx, key)
+	if err != nil {
+		return nil, "", application.ErrNotFound
+	}
+	return rc, contentType, nil
 }
 
 func addressLines(a parcelsdomain.Address) []string {

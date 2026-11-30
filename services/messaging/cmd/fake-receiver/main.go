@@ -1,6 +1,8 @@
 package main
 
 import (
+	"bytes"
+	"encoding/json"
 	"errors"
 	"flag"
 	"fmt"
@@ -50,17 +52,23 @@ func main() {
 		sigHeader := r.Header.Get("X-SwiftDrop-Signature")
 		deliveryID := r.Header.Get("X-SwiftDrop-Delivery-ID")
 		eventID := r.Header.Get("X-SwiftDrop-Event-ID")
+		eventType := r.Header.Get("X-SwiftDrop-Event")
 
 		valid := webhook.VerifySignature(body, sigHeader, secretBytes, 5*time.Minute)
 
 		if !valid {
-			log.Printf("[fake-receiver] REJECTED invalid signature: delivery_id=%s event_id=%s sig=%s", deliveryID, eventID, sigHeader)
+			log.Printf("[fake-receiver] REJECTED invalid signature: event=%s delivery_id=%s event_id=%s sig=%s", eventType, deliveryID, eventID, sigHeader)
 			w.WriteHeader(http.StatusUnauthorized)
 			_, _ = w.Write([]byte(`{"error":"invalid_signature"}`))
 			return
 		}
 
-		log.Printf("[fake-receiver] ACCEPTED valid webhook: delivery_id=%s event_id=%s body_length=%d", deliveryID, eventID, len(body))
+		var pretty bytes.Buffer
+		payloadOut := string(body)
+		if json.Indent(&pretty, body, "", "  ") == nil {
+			payloadOut = pretty.String()
+		}
+		log.Printf("[fake-receiver] ACCEPTED valid webhook: event=%s delivery_id=%s event_id=%s body_length=%d\n%s", eventType, deliveryID, eventID, len(body), payloadOut)
 		w.Header().Set("Content-Type", "application/json")
 		w.WriteHeader(http.StatusOK)
 		_, _ = w.Write([]byte(`{"status":"received","delivery_id":"` + deliveryID + `"}`))

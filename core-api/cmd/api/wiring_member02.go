@@ -6,6 +6,7 @@ import (
 	"fmt"
 	"net/http"
 
+	deliveryInfra "github.com/swiftdrop/core-api/internal/delivery/infrastructure"
 	"github.com/swiftdrop/core-api/internal/events"
 	identitytransport "github.com/swiftdrop/core-api/internal/identity/transport"
 	merchantsinfra "github.com/swiftdrop/core-api/internal/merchants/infrastructure"
@@ -113,6 +114,13 @@ func registerParcelsModule(mux *http.ServeMux, db *sql.DB, sec *identitytranspor
 		return fmt.Errorf("parcels: initialize handler: %w", err)
 	}
 	parcelHandler.WithDeliverySummaryReader(parcelsinfra.NewPostgresDeliverySummaryReader(db))
+	if storageClient, sErr := deliveryInfra.NewStorageClientFromEnv(); sErr == nil {
+		if proofReader, ok := storageClient.(parcelsapp.ProofObjectReader); ok {
+			parcelHandler.WithProofObjectReader(proofReader)
+		}
+	} else if localClient, lErr := deliveryInfra.NewLocalStorageClient("./data/proofs", "/api/v1/deliveries/proofs"); lErr == nil {
+		parcelHandler.WithProofObjectReader(localClient)
+	}
 
 	parcelstransport.RegisterRoutes(mux, parcelHandler, sec)
 	return nil

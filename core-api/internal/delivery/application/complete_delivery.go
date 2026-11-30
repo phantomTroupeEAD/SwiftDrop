@@ -4,10 +4,13 @@ import (
 	"context"
 	"database/sql"
 	"fmt"
+	"os"
+	"strings"
 	"time"
 
 	"github.com/google/uuid"
 	"github.com/swiftdrop/core-api/internal/delivery/domain"
+	"github.com/swiftdrop/core-api/internal/platform/config"
 )
 
 // CompleteDeliveryUseCase records successful doorstep handover along with verified proof-of-delivery.
@@ -133,18 +136,34 @@ func (uc *CompleteDeliveryUseCase) Execute(ctx context.Context, cmd CompleteDeli
 			return fmt.Errorf("failed to transition parcel status: %w", err)
 		}
 
-		// 7. Commit parcel.delivered.v1 outbox event
+		// 7. Commit parcel.delivered.v1 outbox event with portal-safe proof_url (never expose raw storage/R2 URLs)
 		deliveredAt := attempt.AttemptedAt
+		mID, _ := uc.parcelUpdater.GetMerchantID(ctx, tx, parcelUUID)
+		var portalProofURL string
+		if string(proof.Type) == "PHOTO" && strings.TrimSpace(proof.AttachmentURL) != "" {
+			base := strings.TrimRight(strings.TrimSpace(os.Getenv("APP_PUBLIC_BASE_URL")), "/")
+			if base == "" {
+				base = strings.TrimRight(strings.TrimSpace(os.Getenv("FRONTEND_URL")), "/")
+			}
+			if base == "" && !config.IsProduction() {
+				base = "http://localhost:3000"
+			}
+			if mID != nil {
+				portalProofURL = base + "/portal/merchants/orders?order=" + parcelUUID.String()
+			} else {
+				portalProofURL = base + "/dashboard?parcel=" + parcelUUID.String()
+			}
+		}
 		eventPayload := map[string]any{
 			"delivery_id":      attempt.ID.String(),
 			"parcel_id":        parcelUUID.String(),
 			"courier_id":       courierUUID.String(),
 			"proof_type":       string(proof.Type),
-			"proof_url":        proof.AttachmentURL,
+			"proof_url":        portalProofURL,
 			"received_by_name": proof.ReceivedByName,
 			"delivered_at":     deliveredAt.Format(time.RFC3339),
 		}
-		if mID, _ := uc.parcelUpdater.GetMerchantID(ctx, tx, parcelUUID); mID != nil {
+		if mID != nil {
 			eventPayload["merchant_id"] = *mID
 		}
 		err = uc.outboxWriter.Write(

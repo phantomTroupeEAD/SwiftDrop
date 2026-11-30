@@ -2,6 +2,7 @@ package application
 
 import (
 	"context"
+	"io"
 	"regexp"
 	"strings"
 
@@ -139,7 +140,13 @@ type OrderAssignedCourier struct {
 type OrderDeliverySummary struct {
 	ReceivedByName string `json:"received_by_name,omitempty"`
 	ProofType      string `json:"proof_type,omitempty"`
+	ProofURL       string `json:"proof_url,omitempty"`
 	DeliveredAt    string `json:"delivered_at"`
+}
+
+// OrderProofReader streams proof-of-delivery photos for a merchant's parcel.
+type OrderProofReader interface {
+	GetOrderProof(ctx context.Context, merchantID, parcelID string) (io.ReadCloser, string, error)
 }
 
 type OrderDetailResult struct {
@@ -185,4 +192,19 @@ func (s *Service) GetOrder(ctx context.Context, p MerchantPrincipal, parcelID st
 		return OrderDetailResult{}, ValidationError{Field: "parcel_id", Issue: "parcel_id must be a valid UUID"}
 	}
 	return s.Booking.GetForMerchant(ctx, p.MerchantID, cleanID)
+}
+
+func (s *Service) GetOrderProof(ctx context.Context, p MerchantPrincipal, parcelID string) (io.ReadCloser, string, error) {
+	if !p.Scopes.Has(domain.ScopeParcelsRead) {
+		return nil, "", ErrScopeDenied
+	}
+	cleanID := strings.TrimSpace(parcelID)
+	if !orderUUIDRe.MatchString(cleanID) {
+		return nil, "", ValidationError{Field: "parcel_id", Issue: "parcel_id must be a valid UUID"}
+	}
+	reader, ok := s.Booking.(OrderProofReader)
+	if !ok {
+		return nil, "", ErrNotFound
+	}
+	return reader.GetOrderProof(ctx, p.MerchantID, cleanID)
 }

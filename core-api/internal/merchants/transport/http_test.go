@@ -732,3 +732,35 @@ func TestGetOrder_NotFoundAndValidation(t *testing.T) {
 		}
 	})
 }
+
+func TestGetOrderProof(t *testing.T) {
+	tenantID := "0192e2b3-7c8a-7890-a123-000000000001"
+	parcelID := "0192e2b3-7c8a-7890-a123-000000000102"
+	claims := Claims{Sub: "user_merchant_1", Role: "MERCHANT", TenantID: tenantID}
+
+	mux, _, mRepo := setupTestMuxWithBooking(claims, configurableMockBooking{})
+	_ = mRepo.Insert(context.Background(), nil, application.MerchantView{
+		ID:     tenantID,
+		Status: domain.StatusApproved,
+	})
+
+	t.Run("missing proof returns 404", func(t *testing.T) {
+		req := httptest.NewRequest("GET", "/api/v1/merchant/orders/"+parcelID+"/proof", nil)
+		req.Header.Set("Authorization", "Bearer valid-token")
+		w := httptest.NewRecorder()
+		mux.ServeHTTP(w, req)
+		if w.Code != http.StatusNotFound {
+			t.Fatalf("expected 404 Not Found, got %d: %s", w.Code, w.Body.String())
+		}
+	})
+
+	t.Run("invalid UUID returns 422", func(t *testing.T) {
+		req := httptest.NewRequest("GET", "/api/v1/merchant/orders/not-a-uuid/proof", nil)
+		req.Header.Set("Authorization", "Bearer valid-token")
+		w := httptest.NewRecorder()
+		mux.ServeHTTP(w, req)
+		if w.Code != http.StatusUnprocessableEntity {
+			t.Fatalf("expected 422 Unprocessable Entity, got %d: %s", w.Code, w.Body.String())
+		}
+	})
+}

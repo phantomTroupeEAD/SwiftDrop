@@ -50,6 +50,7 @@ func (h *Handler) Register(mux *http.ServeMux) {
 	mux.HandleFunc("POST /api/v1/merchant/orders", h.createOrder)
 	mux.HandleFunc("GET /api/v1/merchant/orders", h.listOrders)
 	mux.HandleFunc("GET /api/v1/merchant/orders/{parcel_id}", h.getOrder)
+	mux.HandleFunc("GET /api/v1/merchant/orders/{parcel_id}/proof", h.getOrderProof)
 	// Admin routes: hosted by Member 7's admin module in the real repo (U-10); served here as a stand-in.
 	mux.HandleFunc("GET /api/v1/admin/merchants", h.adminList)
 	mux.HandleFunc("GET /api/v1/admin/merchants/{merchant_id}", h.adminGet)
@@ -590,6 +591,40 @@ func (h *Handler) getOrder(w http.ResponseWriter, r *http.Request) {
 		return
 	}
 	_ = httpx.WriteData(w, http.StatusOK, res)
+}
+
+// getOrderProof godoc
+// @Summary      Download merchant order proof-of-delivery photo
+// @Description  Streams the proof-of-delivery photo from object storage for an order owned by the authenticated merchant.
+// @Tags         merchants
+// @Produce      image/jpeg
+// @Security     BearerAuth
+// @Param        parcel_id path string true "Parcel UUID"
+// @Success      200 {file} binary "Proof-of-delivery image"
+// @Failure      401 {object} httpx.ErrorResponse "Unauthorized"
+// @Failure      403 {object} httpx.ErrorResponse "Missing parcels:read scope"
+// @Failure      404 {object} httpx.ErrorResponse "Order or proof photo not found"
+// @Failure      422 {object} httpx.ErrorResponse "Invalid parcel_id UUID"
+// @Router       /api/v1/merchant/orders/{parcel_id}/proof [get]
+func (h *Handler) getOrderProof(w http.ResponseWriter, r *http.Request) {
+	p, ok := h.merchantPrincipal(w, r)
+	if !ok {
+		return
+	}
+	rc, contentType, err := h.Svc.GetOrderProof(r.Context(), p, r.PathValue("parcel_id"))
+	if err != nil {
+		h.fail(w, r, err, "ORDER_NOT_FOUND")
+		return
+	}
+	defer rc.Close()
+
+	if contentType == "" {
+		contentType = "image/jpeg"
+	}
+	w.Header().Set("Content-Type", contentType)
+	w.Header().Set("Cache-Control", "private, max-age=300")
+	w.WriteHeader(http.StatusOK)
+	_, _ = io.Copy(w, rc)
 }
 
 // ---------------- admin (stand-in for Member 7 routes) ----------------

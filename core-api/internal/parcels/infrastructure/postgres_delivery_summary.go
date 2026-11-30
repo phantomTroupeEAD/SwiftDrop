@@ -70,6 +70,7 @@ func (r *PostgresDeliverySummaryReader) GetSummary(ctx context.Context, parcelID
 			SELECT
 				COALESCE(received_by_name, ''),
 				COALESCE(proof_type, ''),
+				COALESCE(proof_attachment_url, ''),
 				attempted_at
 			FROM delivery_attempts
 			WHERE parcel_id = $1
@@ -80,13 +81,20 @@ func (r *PostgresDeliverySummaryReader) GetSummary(ctx context.Context, parcelID
 		var (
 			receivedBy  string
 			proofType   string
+			proofURL    string
 			deliveredAt time.Time
 		)
-		dErr := r.db.QueryRowContext(ctx, deliverySQL, cleanID).Scan(&receivedBy, &proofType, &deliveredAt)
+		dErr := r.db.QueryRowContext(ctx, deliverySQL, cleanID).Scan(&receivedBy, &proofType, &proofURL, &deliveredAt)
 		if dErr == nil {
+			cleanProofType := strings.TrimSpace(proofType)
+			var exposedURL string
+			if cleanProofType == "PHOTO" && strings.TrimSpace(proofURL) != "" {
+				exposedURL = "/api/v1/parcels/" + cleanID + "/proof"
+			}
 			out.Delivery = &application.DeliverySummary{
 				ReceivedByName: strings.TrimSpace(receivedBy),
-				ProofType:      strings.TrimSpace(proofType),
+				ProofType:      cleanProofType,
+				ProofURL:       exposedURL,
 				DeliveredAt:    deliveredAt.UTC().Format(time.RFC3339),
 			}
 		} else if !errors.Is(dErr, sql.ErrNoRows) {
@@ -95,4 +103,40 @@ func (r *PostgresDeliverySummaryReader) GetSummary(ctx context.Context, parcelID
 	}
 
 	return out, nil
+}
+
+// GetProofKey returns the normalized storage key for a parcel's proof-of-delivery photo.
+func (r *PostgresDeliverySummaryReader) GetProofKey(ctx context.Context, parcelID string) (string, error) {
+	if r == nil || r.db == nil {
+		return "", application.ErrProofNotFound
+	}
+	cleanID := strings.TrimSpace(parcelID)
+	if cleanID == "" {
+		return "", application.ErrProofNotFound
+	}
+
+	const q = `
+		SELECT COALESCE(proof_attachment_url, '')
+		FROM delivery_attempts
+		WHERE parcel_id = $1
+		  AND outcome = 'SUCCESS'
+		  AND proof_type = 'PHOTO'
+		  AND COALESCE(proof_attachment_url, '') <> ''
+		ORDER BY attempted_at DESC
+		LIMIT 1;
+	`
+	var raw string
+	err := r.db.QueryRowContext(ctx, q, cleanID).Scan(&raw)
+	if err != nil {
+		if errors.Is(err, sql.ErrNoRows) {
+			return "", application.ErrProofNotFound
+		}
+		return "", fmt.Errorf("query proof attachment key: %w", err)
+	}
+
+	key := application.ExtractProofKey(raw)
+	if key == "" {
+		return "", application.ErrProofNotFound
+	}
+	return key, nil
 }
