@@ -8,10 +8,17 @@ import { errorMessage, PortalError, portalRequest } from '@/features/customer-me
 import { PortalHeader, PortalStatus } from '@/features/customer-merchant/portal/PortalLayout';
 import { MerchantProfileBanner } from '@/features/customer-merchant/portal/MerchantProfileBanner';
 import { AssistantChat } from '@/features/customer-merchant/portal/AssistantChat';
+import { OrderDetailDialog } from '@/features/customer-merchant/portal/OrderDetailDialog';
+import { CustomerParcelDetailDialog } from '@/features/customer-merchant/portal/CustomerParcelDetailDialog';
 
 type Shipment = {
+  id?: string;
+  parcel_id?: string;
   tracking_number: string;
   status: string;
+  recipient_name?: string;
+  dropoff_city?: string;
+  dropoff?: { city?: string };
   created_at: string;
 };
 
@@ -20,6 +27,7 @@ type ShipmentResult = { rows: Shipment[]; error?: string; unavailable?: boolean 
 function ShipmentOverview({ merchant, token }: { merchant: boolean; token: string }) {
   const [result, setResult] = useState<ShipmentResult>();
   const [attempt, setAttempt] = useState(0);
+  const [selected, setSelected] = useState<{ id: string; trackingNumber: string }>();
   const title = merchant ? 'Recent orders' : 'Recent parcels';
 
   useEffect(() => {
@@ -76,19 +84,59 @@ function ShipmentOverview({ merchant, token }: { merchant: boolean; token: strin
           <p className="text-text-muted">{merchant ? 'No orders yet.' : 'No parcels yet.'}</p>
         )}
         {recent.length > 0 && <Table aria-label={title}>
-          <TableHeader><TableRow><TableHead>Tracking number</TableHead><TableHead>Status</TableHead><TableHead>Booked</TableHead></TableRow></TableHeader>
+          <TableHeader><TableRow><TableHead>Tracking number</TableHead><TableHead>Status</TableHead><TableHead>Recipient</TableHead><TableHead>Booked</TableHead><TableHead>Actions</TableHead></TableRow></TableHeader>
           <TableBody>
-            {recent.map(row => <TableRow key={row.tracking_number}>
-              <TableCell>
-                <Button asChild variant="link"><Link to={`/portal/tracking/${encodeURIComponent(row.tracking_number)}`}>{row.tracking_number}</Link></Button>
-              </TableCell>
-              <TableCell><PortalStatus status={row.status} /></TableCell>
-              <TableCell><time dateTime={row.created_at}>{new Date(row.created_at).toLocaleDateString('en-LK')}</time></TableCell>
-            </TableRow>)}
+            {recent.map(row => {
+              const rowId = row.parcel_id || row.id;
+              const city = row.dropoff_city || row.dropoff?.city;
+              return (
+                <TableRow key={row.tracking_number}>
+                  <TableCell>
+                    <Button asChild variant="link"><Link to={`/portal/tracking/${encodeURIComponent(row.tracking_number)}`}>{row.tracking_number}</Link></Button>
+                  </TableCell>
+                  <TableCell><PortalStatus status={row.status} /></TableCell>
+                  <TableCell className="text-sm text-text-muted">
+                    {[row.recipient_name, city].filter(Boolean).join(' · ') || '—'}
+                  </TableCell>
+                  <TableCell><time dateTime={row.created_at}>{new Date(row.created_at).toLocaleDateString('en-LK')}</time></TableCell>
+                  <TableCell>
+                    {rowId && (
+                      <Button
+                        type="button"
+                        variant="outline"
+                        size="sm"
+                        aria-label={`View details for ${row.tracking_number}`}
+                        data-testid={`dashboard-order-details-btn-${rowId}`}
+                        onClick={() => setSelected({ id: rowId, trackingNumber: row.tracking_number })}
+                      >
+                        Details
+                      </Button>
+                    )}
+                  </TableCell>
+                </TableRow>
+              );
+            })}
           </TableBody>
         </Table>}
       </CardContent>
     </Card>
+    {selected && (
+      merchant ? (
+        <OrderDetailDialog
+          parcelId={selected.id}
+          trackingNumber={selected.trackingNumber}
+          token={token}
+          onClose={() => setSelected(undefined)}
+        />
+      ) : (
+        <CustomerParcelDetailDialog
+          parcelId={selected.id}
+          trackingNumber={selected.trackingNumber}
+          token={token}
+          onClose={() => setSelected(undefined)}
+        />
+      )
+    )}
   </>;
 }
 
