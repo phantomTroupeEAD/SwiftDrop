@@ -14,7 +14,49 @@ type Column = typeof columns[number];
 type Row = { line: number; key: string; fields: Record<Column, string>; result?: string; error?: string; validation?: string };
 const template = columns.join(',') + '\r\n';
 
+function createIdempotencyKey(): string {
+  if (typeof crypto !== 'undefined' && typeof crypto.randomUUID === 'function') {
+    return crypto.randomUUID();
+  }
+  const bytes = new Uint8Array(16);
+  crypto.getRandomValues(bytes);
+  bytes[6] = (bytes[6] & 0x0f) | 0x40;
+  bytes[8] = (bytes[8] & 0x3f) | 0x80;
+  const hex = Array.from(bytes, b => b.toString(16).padStart(2, '0')).join('');
+  return `${hex.slice(0, 8)}-${hex.slice(8, 12)}-${hex.slice(12, 16)}-${hex.slice(16, 20)}-${hex.slice(20)}`;
+}
+
+function normalizeSriLankanPhone(raw: string): string {
+  const cleaned = raw.trim().replace(/[\s()-]/g, '');
+  if (!cleaned) return '';
+  if (/^0[1-9]\d{8}$/.test(cleaned)) return `+94${cleaned.slice(1)}`;
+  if (/^94[1-9]\d{8}$/.test(cleaned)) return `+${cleaned}`;
+  if (/^[1-9]\d{8}$/.test(cleaned)) return `+94${cleaned}`;
+  return cleaned;
+}
+
+function normalizeZoneId(raw: string): string {
+  return raw.trim().toUpperCase().replace(/[\s-]+/g, '_');
+}
+
+function stripUnit(raw: string, unit: 'kg' | 'cm'): string {
+  return raw.trim().replace(new RegExp(`\\s*${unit}$`, 'i'), '').trim();
+}
+
+function detectDelimiter(text: string): ',' | ';' | '\t' {
+  const firstLine = text.split(/\r?\n/, 1)[0] ?? '';
+  const counts: Record<',' | ';' | '\t', number> = {
+    ',': (firstLine.match(/,/g) ?? []).length,
+    ';': (firstLine.match(/;/g) ?? []).length,
+    '\t': (firstLine.match(/\t/g) ?? []).length,
+  };
+  if (counts[';'] > counts[','] && counts[';'] >= counts['\t']) return ';';
+  if (counts['\t'] > counts[','] && counts['\t'] > counts[';']) return '\t';
+  return ',';
+}
+
 function parseCsv(text: string) {
+  const delimiter = detectDelimiter(text);
   const rows: string[][] = [];
   let row: string[] = [];
   let value = '';
@@ -28,36 +70,74 @@ function parseCsv(text: string) {
       if (character !== '"') value += character;
       else if (text[index + 1] === '"') { value += '"'; index++; }
       else { quoted = false; closed = true; }
-    } else if (character === ',') endCell();
+    } else if (character === delimiter) endCell();
     else if (character === '\n' || character === '\r') {
       if (character === '\r' && text[index + 1] === '\n') index++;
       endRow();
     } else if (character === '"' && !value && !closed) quoted = true;
-    else if (character === '"' || closed) throw new Error('Use double quotes to enclose fields that contain commas.');
+    else if (character === '"' || closed) throw new Error('Use double quotes to enclose fields that contain commas or delimiters.');
     else value += character;
   }
   if (quoted) throw new Error('A quoted CSV field is missing its closing quote.');
   endRow();
-  const header = rows.shift();
-  if (!header || header.length !== columns.length || !columns.every((column, index) => column === header[index])) {
-    throw new Error('Use the column names from the CSV template.');
+  const rawHeader = rows.shift();
+  if (!rawHeader) throw new Error('The CSV file is empty. Download the CSV template to get started.');
+
+  // Trim trailing empty header cells (common when exported from Excel)
+  while (rawHeader.length > 0 && rawHeader[rawHeader.length - 1] === '') rawHeader.pop();
+
+  const normalizedHeader = rawHeader.map(cell => cell.toLowerCase().replace(/[\s-]+/g, '_'));
+  const columnIndex = new Map<Column, number>();
+  for (const col of columns) {
+    const idx = normalizedHeader.indexOf(col);
+    if (idx !== -1) columnIndex.set(col, idx);
   }
+  const missingHeaders = columns.filter(col => col !== 'merchant_reference' && !columnIndex.has(col));
+  if (missingHeaders.length > 0) {
+    throw new Error(`Missing required CSV column(s): ${missingHeaders.join(', ')}.`);
+  }
+
   if (!rows.length || rows.length > 100) throw new Error('Upload between 1 and 100 orders at a time.');
   return rows.map((cells, index): Row => {
     const line = index + 2;
-    const fields = Object.fromEntries(header.map((column, cell) => [column, cells[cell] ?? ''])) as Row['fields'];
-    const bounded = (value: string, max: number) => Number(value) >= 0.01 && Number(value) <= max;
+    const rawFields = Object.fromEntries(
+      columns.map(col => {
+        const idx = columnIndex.get(col);
+        return [col, idx !== undefined ? (cells[idx] ?? '').trim() : ''];
+      }),
+    ) as Row['fields'];
+
+    const fields: Row['fields'] = {
+      ...rawFields,
+      pickup_phone: normalizeSriLankanPhone(rawFields.pickup_phone),
+      pickup_zone_id: normalizeZoneId(rawFields.pickup_zone_id),
+      dropoff_phone: normalizeSriLankanPhone(rawFields.dropoff_phone),
+      dropoff_zone_id: normalizeZoneId(rawFields.dropoff_zone_id),
+      weight_kg: stripUnit(rawFields.weight_kg, 'kg'),
+      length_cm: stripUnit(rawFields.length_cm, 'cm'),
+      width_cm: stripUnit(rawFields.width_cm, 'cm'),
+      height_cm: stripUnit(rawFields.height_cm, 'cm'),
+    };
+
+    const bounded = (val: string, max: number) => {
+      const n = Number(val);
+      return Number.isFinite(n) && n >= 0.01 && n <= max;
+    };
+    const missingCells = columns.filter(column => column !== 'merchant_reference' && !fields[column]);
+
     let validation: string | undefined;
-    if (cells.length !== header.length || columns.some(column => column !== 'merchant_reference' && !fields[column])) {
-      validation = 'Fill in every required field.';
+    if (missingCells.length > 0) {
+      validation = `Missing: ${missingCells.join(', ')}.`;
     } else if (![fields.pickup_phone, fields.dropoff_phone].every(phone => /^\+[1-9][0-9]{7,14}$/.test(phone))) {
-      validation = 'Use international phone numbers such as +94771234567.';
+      validation = 'Enter valid Sri Lankan phone numbers (e.g. 077 123 4567 or +94771234567).';
+    } else if (![fields.pickup_zone_id, fields.dropoff_zone_id].every(zone => /^ZONE_[A-Z0-9_]{2,27}$/.test(zone))) {
+      validation = 'Zone IDs must look like ZONE_BTM_01 (letters, numbers, underscores).';
     } else if (!bounded(fields.weight_kg, 30)) {
       validation = 'Weight must be 0.01 to 30 kg.';
-    } else if (![fields.length_cm, fields.width_cm, fields.height_cm].every(value => bounded(value, 150))) {
+    } else if (![fields.length_cm, fields.width_cm, fields.height_cm].every(val => bounded(val, 150))) {
       validation = 'Each dimension must be 0.01 to 150 cm.';
     }
-    return { line, key: crypto.randomUUID(), fields, validation };
+    return { line, key: createIdempotencyKey(), fields, validation };
   });
 }
 
@@ -113,10 +193,12 @@ export function MerchantOrderImport({ token, onComplete }: { token: string | nul
             try {
               for (const row of rows.filter(item => !item.result && !item.validation)) {
                 const contact = (prefix: 'pickup' | 'dropoff') => ({
-                  name: row.fields[`${prefix}_name`], phone: row.fields[`${prefix}_phone`],
-                  address_lines: [row.fields[`${prefix}_address`]], city: row.fields[`${prefix}_city`],
+                  name: row.fields[`${prefix}_name`],
+                  phone: normalizeSriLankanPhone(row.fields[`${prefix}_phone`]),
+                  address_lines: [row.fields[`${prefix}_address`]],
+                  city: row.fields[`${prefix}_city`],
                   postal_code: '00100',
-                  zone_id: row.fields[`${prefix}_zone_id`],
+                  zone_id: normalizeZoneId(row.fields[`${prefix}_zone_id`]),
                 });
                 let result: string | undefined;
                 let failure: string | undefined;

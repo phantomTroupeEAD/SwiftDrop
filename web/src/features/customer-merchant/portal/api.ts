@@ -64,8 +64,22 @@ export async function portalRequest<T>(path: string, options: RequestOptions = {
 
   const envelope = await response.json().catch(() => null);
   if (!response.ok) {
-
-    throw new PortalError(friendlyApiError(response, envelope?.error?.code), response.status);
+    let serverMessage: string | undefined;
+    if (response.status >= 400 && response.status < 500 && envelope?.error) {
+      const details = Array.isArray(envelope.error.details)
+        ? envelope.error.details
+            .map((d: { field?: string; issue?: string }) =>
+              d?.issue ? (d.field ? `${d.field}: ${d.issue}` : d.issue) : '',
+            )
+            .filter(Boolean)
+            .join('; ')
+        : '';
+      if (details) serverMessage = details;
+      else if (typeof envelope.error.message === 'string' && envelope.error.message.trim()) {
+        serverMessage = envelope.error.message.trim();
+      }
+    }
+    throw new PortalError(friendlyApiError(response, envelope?.error?.code, serverMessage), response.status);
   }
   if (!envelope || !Object.prototype.hasOwnProperty.call(envelope, 'data')) {
     if (options.allowUnwrapped && envelope && typeof envelope === 'object') return envelope as T;
