@@ -16,10 +16,20 @@ import { errorMessage, PortalError, portalRequest, statusLabel } from './api';
 import { PortalErrorMessage, PortalLayout, PortalStatus } from './PortalLayout';
 import { MerchantOrderImport } from './MerchantOrderImport';
 import { MerchantProfileBanner, type MerchantProfile } from './MerchantProfileBanner';
+import { OrderDetailDialog } from './OrderDetailDialog';
 
 type Section = 'orders' | 'api-keys' | 'webhooks';
 const ordersPerPage = 20;
-type Order = { parcel_id: string; tracking_number: string; merchant_reference?: string; status: string; created_at: string };
+type Order = {
+  parcel_id: string;
+  tracking_number: string;
+  merchant_reference?: string;
+  status: string;
+  service_level?: string;
+  recipient_name?: string;
+  dropoff_city?: string;
+  created_at: string;
+};
 type ApiKey = { key_id: string; label: string; key_prefix: string; status: string; scopes?: string[]; created_at?: string };
 type Webhook = { webhook_id: string; url: string; enabled: boolean; events: string[] };
 type EventType = { event_type: string; description: string };
@@ -123,6 +133,7 @@ export function MerchantPage({ section }: { section: Section }) {
   const [pending, setPending] = useState(false);
   const [revision, setRevision] = useState(0);
   const [remove, setRemove] = useState<{ id: string; label: string }>();
+  const [selectedOrder, setSelectedOrder] = useState<{ parcel_id: string; tracking_number: string }>();
   const mutationPending = useRef(false);
   const path = paths[section];
 
@@ -232,13 +243,30 @@ export function MerchantPage({ section }: { section: Section }) {
         {filtered.length ? <div className="m6-scroll" tabIndex={0} role="region" aria-label="Orders table">
           <Table className="m6-table" role="table" aria-label="Merchant orders" data-testid="merchant-order-table"><thead role="rowgroup"><tr role="row">
             <th role="columnheader" scope="col">Tracking number</th><th role="columnheader" scope="col">Status</th>
-            <th role="columnheader" scope="col">Reference</th><th role="columnheader" scope="col">Created</th>
+            <th role="columnheader" scope="col">Recipient</th><th role="columnheader" scope="col">Reference</th><th role="columnheader" scope="col">Created</th>
+            <th role="columnheader" scope="col">Actions</th>
           </tr></thead><tbody role="rowgroup">
             {visibleOrders.map(order => <tr key={order.parcel_id} role="row">
               <td role="cell"><Link to={`/portal/tracking/${encodeURIComponent(order.tracking_number)}`}>{order.tracking_number}</Link></td>
               <td role="cell"><PortalStatus status={order.status} /></td>
+              <td role="cell" className="m6-order-meta">
+                <span aria-hidden="true">Recipient </span>
+                {[order.recipient_name, order.dropoff_city].filter(Boolean).join(' · ') || '—'}
+              </td>
               <td role="cell" className="m6-order-meta"><span aria-hidden="true">Reference </span>{order.merchant_reference || '—'}</td>
               <td role="cell" className="m6-order-meta"><span aria-hidden="true">Created </span>{new Date(order.created_at).toLocaleDateString('en-LK')}</td>
+              <td role="cell">
+                <Button
+                  type="button"
+                  variant="outline"
+                  size="sm"
+                  aria-label={`View details for ${order.tracking_number}`}
+                  data-testid={`merchant-order-details-btn-${order.parcel_id}`}
+                  onClick={() => setSelectedOrder({ parcel_id: order.parcel_id, tracking_number: order.tracking_number })}
+                >
+                  Details
+                </Button>
+              </td>
             </tr>)}
           </tbody></Table>
         </div> : <div className="m6-empty">
@@ -296,6 +324,14 @@ export function MerchantPage({ section }: { section: Section }) {
         </div>) : <p>No webhooks yet.</p>}
       </section>
     </>}
+    {selectedOrder && (
+      <OrderDetailDialog
+        parcelId={selectedOrder.parcel_id}
+        trackingNumber={selectedOrder.tracking_number}
+        token={accessToken}
+        onClose={() => setSelectedOrder(undefined)}
+      />
+    )}
     {secret && <OneTimeSecret secret={secret} close={() => setSecret('')} />}
     {remove && (
       <ConfirmRemovalDialog
