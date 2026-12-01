@@ -93,8 +93,8 @@ function ConfirmRemovalDialog({
         onInteractOutside={event => event.preventDefault()}
       >
         <DialogTitle>{section === 'api-keys' ? 'Revoke API key' : 'Remove webhook'}</DialogTitle>
-        <DialogDescription className="break-all text-text">
-          <strong className="font-semibold text-text">{remove.label}</strong>{' '}
+        <DialogDescription className="text-text">
+          <strong className="break-all font-semibold text-text">{remove.label}</strong>{' '}
           {section === 'api-keys' ? 'will no longer be able to authenticate requests.' : 'will stop receiving SwiftDrop events.'}
         </DialogDescription>
         <PortalErrorMessage message={actionError} />
@@ -257,15 +257,19 @@ export function MerchantPage({ section }: { section: Section }) {
             <th role="columnheader" scope="col">Actions</th>
           </tr></thead><tbody role="rowgroup">
             {visibleOrders.map(order => <tr key={order.parcel_id} role="row">
-              <td role="cell"><Link to={`/portal/tracking/${encodeURIComponent(order.tracking_number)}`}>{order.tracking_number}</Link></td>
+              <td role="cell" className="whitespace-nowrap">
+                <Button asChild variant="link" className="h-auto p-0 font-mono whitespace-nowrap">
+                  <Link to={`/portal/tracking/${encodeURIComponent(order.tracking_number)}`}>{order.tracking_number}</Link>
+                </Button>
+              </td>
               <td role="cell"><PortalStatus status={order.status} /></td>
               <td role="cell" className="m6-order-meta">
                 <span aria-hidden="true">Recipient </span>
                 {[order.recipient_name, order.dropoff_city].filter(Boolean).join(' · ') || '—'}
               </td>
-              <td role="cell" className="m6-order-meta"><span aria-hidden="true">Reference </span>{order.merchant_reference || '—'}</td>
-              <td role="cell" className="m6-order-meta"><span aria-hidden="true">Created </span>{new Date(order.created_at).toLocaleDateString('en-LK')}</td>
-              <td role="cell">
+              <td role="cell" className="m6-order-meta whitespace-nowrap"><span aria-hidden="true">Reference </span>{order.merchant_reference || '—'}</td>
+              <td role="cell" className="m6-order-meta whitespace-nowrap"><span aria-hidden="true">Created </span>{new Date(order.created_at).toLocaleDateString('en-LK')}</td>
+              <td role="cell" className="whitespace-nowrap">
                 <Button
                   type="button"
                   variant="outline"
