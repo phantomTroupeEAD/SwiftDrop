@@ -12,6 +12,8 @@ import {
   Truck,
   User,
 } from 'lucide-react';
+import { useAuth } from '@/app/providers/AuthContext';
+import { ProofPhotoPreview } from '@/features/customer-merchant/portal/ProofPhotoPreview';
 import { Badge } from '@/shared/components/ui/badge';
 import { Button } from '@/shared/components/ui/button';
 import {
@@ -108,6 +110,7 @@ export const ShipmentJourneyDialog: React.FC<ShipmentJourneyDialogProps> = ({
   onRetry,
   onClose,
 }) => {
+  const { accessToken } = useAuth();
   const [copied, setCopied] = useState(false);
 
   const zoneLabel = (zoneId?: string) => {
@@ -405,40 +408,53 @@ export const ShipmentJourneyDialog: React.FC<ShipmentJourneyDialogProps> = ({
               <div className="grid gap-2">
                 <h4 className="text-sm font-semibold text-text">Delivery Attempts &amp; Proof</h4>
                 <div className="grid gap-2">
-                  {(deliveryHistory?.attempts ?? []).map((att) => (
-                    <div
-                      key={att.attempt_id || att.id || att.attempt_number}
-                      className="flex flex-wrap items-center justify-between gap-2 rounded-md border border-border bg-surface p-3 text-xs"
-                    >
-                      <div className="grid gap-0.5">
-                        <div className="flex flex-wrap items-center gap-2">
-                          <span className="font-semibold">Attempt #{att.attempt_number}</span>
-                          <Badge variant={att.outcome === 'DELIVERED' ? 'success' : 'warning'}>
-                            {humanizeStatus(att.outcome)}
-                          </Badge>
-                          {att.failure_reason_code && (
-                            <Badge variant="outline">{att.failure_reason_code}</Badge>
-                          )}
+                  {(deliveryHistory?.attempts ?? []).map((att) => {
+                    const hasProof =
+                      (att.outcome === 'SUCCESS' || att.outcome === 'DELIVERED') &&
+                      (att.proof_type === 'PHOTO' ||
+                        att.proof_type === 'SIGNATURE' ||
+                        Boolean(att.proof_attachment_url));
+                    return (
+                      <div
+                        key={att.attempt_id || att.id || att.attempt_number}
+                        className="grid gap-3 rounded-md border border-border bg-surface p-3 text-xs"
+                      >
+                        <div className="flex flex-wrap items-center justify-between gap-2">
+                          <div className="grid gap-0.5">
+                            <div className="flex flex-wrap items-center gap-2">
+                              <span className="font-semibold">Attempt #{att.attempt_number}</span>
+                              <Badge variant={att.outcome === 'DELIVERED' || att.outcome === 'SUCCESS' ? 'success' : 'warning'}>
+                                {humanizeStatus(att.outcome)}
+                              </Badge>
+                              {att.proof_type && (
+                                <Badge variant="neutral" className="font-mono">
+                                  {att.proof_type}
+                                </Badge>
+                              )}
+                              {att.failure_reason_code && (
+                                <Badge variant="outline">{att.failure_reason_code}</Badge>
+                              )}
+                            </div>
+                            <div className="text-text-muted">
+                              {att.received_by_name ? `Received by ${att.received_by_name}` : ''}
+                              {att.notes ? `${att.received_by_name ? ' · ' : ''}${att.notes}` : ''}
+                            </div>
+                          </div>
+                          <span className="font-mono text-text-muted tabular-nums">
+                            {formatWhen(att.attempted_at)}
+                          </span>
                         </div>
-                        <div className="text-text-muted">
-                          {att.received_by_name ? `Received by ${att.received_by_name}` : ''}
-                          {att.notes ? `${att.received_by_name ? ' · ' : ''}${att.notes}` : ''}
-                        </div>
-                      </div>
-                      <div className="flex items-center gap-2">
-                        {att.proof_attachment_url && (
-                          <Button asChild variant="outline" size="sm" className="h-7 px-2 text-xs">
-                            <a href={att.proof_attachment_url} target="_blank" rel="noreferrer">
-                              View POD <ExternalLink size={11} aria-hidden="true" />
-                            </a>
-                          </Button>
+                        {hasProof && parcel && accessToken && (
+                          <ProofPhotoPreview
+                            proofUrl={`/api/v1/parcels/${encodeURIComponent(parcel.id)}/proof`}
+                            proofType={att.proof_type || 'PHOTO'}
+                            trackingNumber={parcel.tracking_number}
+                            token={accessToken}
+                          />
                         )}
-                        <span className="font-mono text-text-muted tabular-nums">
-                          {formatWhen(att.attempted_at)}
-                        </span>
                       </div>
-                    </div>
-                  ))}
+                    );
+                  })}
                 </div>
               </div>
             )}
