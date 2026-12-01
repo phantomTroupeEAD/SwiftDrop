@@ -50,4 +50,8 @@ func RegisterRoutes(mux *http.ServeMux, h *Handler, sec *identitytransport.Secur
 	mux.Handle("GET /api/v1/parcels/{id}/proof", sec.Authenticate(
 		viewRoles(http.HandlerFunc(h.GetParcelProof)),
 	))
+
+	mux.Handle("POST /api/v1/locations/resolve-map-link", sec.Authenticate(
+		bookingRoles(http.HandlerFunc(h.ResolveMapLink)),
+	))
 }

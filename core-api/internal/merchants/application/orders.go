@@ -121,6 +121,8 @@ type OrderAddressSnapshot struct {
 	City         string   `json:"city"`
 	PostalCode   string   `json:"postal_code,omitempty"`
 	ZoneID       string   `json:"zone_id"`
+	Latitude     *float64 `json:"latitude,omitempty"`
+	Longitude    *float64 `json:"longitude,omitempty"`
 }
 
 type OrderParcelSnapshot struct {

@@ -33,6 +33,7 @@ type Handler struct {
 	merchantReader        application.MerchantReader
 	deliverySummaryReader application.DeliverySummaryReader
 	proofObjectReader     application.ProofObjectReader
+	mapLinkClient         *http.Client
 }
 
 // NewHandler constructs a parcels HTTP Handler with required use cases and merchant reader ports.
@@ -598,6 +599,8 @@ func toAddressDTO(a AddressRequest) application.AddressDTO {
 		PostalCode:   a.PostalCode,
 		ZoneID:       a.ZoneID,
 		Instructions: a.Instructions,
+		Latitude:     a.Latitude,
+		Longitude:    a.Longitude,
 	}
 }
 

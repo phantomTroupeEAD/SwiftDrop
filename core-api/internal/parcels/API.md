@@ -69,7 +69,7 @@ Creates a new parcel booking for an authorized caller (`CUSTOMER`, approved `MER
 - `recipient_name`, `recipient_phone`: Mandatory non-blank strings.
 - `weight_kg`: Positive finite weight in kg matching the quote's chargeable weight (`max(actual, (L*W*H)/5000) <= 30.00 kg`).
 - `dimensions`: Mandatory object with positive finite `length_cm`, `width_cm`, `height_cm`.
-- `pickup`, `dropoff`: Mandatory objects with non-blank `contact_name`, `contact_phone`, `address_line1`, `city`, `postal_code`, and `zone_id` matching `^ZONE_[A-Z0-9_]{2,27}$` and matching the quote's origin and destination zones.
+- `pickup`, `dropoff`: Mandatory objects with non-blank `contact_name`, `contact_phone`, `address_line1`, `city`, `postal_code`, and `zone_id` matching `^ZONE_[A-Z0-9_]{2,27}$` and matching the quote's origin and destination zones. Optional `latitude` (`-90..90`) and `longitude` (`-180..180`) may be supplied as a paired coordinate.
 - `item_description`: Optional string (maximum 500 characters, trimmed). Describes the contents/category of the parcel.
 - `special_instructions`: Optional string (trimmed). Custom delivery instructions or handling guidance.
 
@@ -364,6 +364,31 @@ The name comes from the booking's pickup contact. The amount and pricing rule co
   }
 }
 ```
+
+## 6b. Resolve Google Maps Link (`POST /api/v1/locations/resolve-map-link`)
+
+Resolves a Google Maps URL (including short links such as `maps.app.goo.gl` and `goo.gl/maps/*`) into `latitude` and `longitude` coordinates with strict SSRF host allow-listing, non-public IP blocking, and a 5-redirect cap.
+
+- **Auth Required:** Bearer JWT (`CUSTOMER`, `MERCHANT`, `ADMIN`)
+- **Request Body:**
+```json
+{
+  "url": "https://maps.app.goo.gl/example"
+}
+```
+- **Success Response (`200 OK`):**
+```json
+{
+  "data": {
+    "latitude": 6.927079,
+    "longitude": 79.861243,
+    "resolved_url": "https://www.google.com/maps/place/Colombo/@6.927079,79.861243,15z"
+  }
+}
+```
+- **Error Responses:** `400 Bad Request` (`INVALID_MAP_URL`), `401 Unauthorized`, `403 Forbidden`, `422 Unprocessable Entity` (`COORDINATES_NOT_FOUND`).
+
+---
 
 ## 7. Deferred Endpoints (Planned — Not Yet Implemented in HTTP Transport)
 
