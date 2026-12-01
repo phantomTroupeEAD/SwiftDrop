@@ -168,7 +168,7 @@ export const PricingPanel: React.FC<PricingPanelProps> = ({ token, onNotice }) =
           </div>
         </CardHeader>
 
-        <CardContent className="grid gap-4">
+        <CardContent className="grid grid-cols-1 gap-4">
           <div role="group" aria-label="Pricing filters" data-testid="pricing-filters" className="grid gap-4 rounded-md border border-border bg-surface-subtle p-4 sm:grid-cols-2 lg:grid-cols-4 lg:items-end">
             <div className="grid content-start gap-1.5">
               <Label htmlFor="pricing-filter-origin">From zone</Label>

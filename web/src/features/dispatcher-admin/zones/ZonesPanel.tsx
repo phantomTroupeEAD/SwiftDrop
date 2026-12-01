@@ -97,7 +97,7 @@ export const ZonesPanel: React.FC<ZonesPanelProps> = ({ token, onNotice, onChang
         </div>
       </CardHeader>
 
-      <CardContent className="grid gap-4">
+      <CardContent className="grid grid-cols-1 gap-4">
         <p className="sr-only" role="status">
           {loading ? 'Loading zones…' : ''}
         </p>
@@ -128,7 +128,7 @@ export const ZonesPanel: React.FC<ZonesPanelProps> = ({ token, onNotice, onChang
             </Button>
           </div>
         ) : (
-          <Table aria-label="Delivery zones" data-testid="admin-zones-table" className="min-w-max">
+          <Table aria-label="Delivery zones" data-testid="admin-zones-table">
             <TableHeader>
               <TableRow>
                 <TableHead>Zone</TableHead>

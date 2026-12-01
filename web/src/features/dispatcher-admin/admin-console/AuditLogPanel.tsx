@@ -172,7 +172,7 @@ export const AuditLogPanel: React.FC<AuditLogPanelProps> = ({ token, refreshKey 
         </Button>
       </CardHeader>
 
-      <CardContent className="grid gap-4">
+      <CardContent className="grid grid-cols-1 gap-4">
         <form
           role="search"
           aria-label="Audit log filters"
@@ -339,7 +339,7 @@ export const AuditLogPanel: React.FC<AuditLogPanelProps> = ({ token, refreshKey 
             )}
           </div>
         ) : (
-          <Table aria-label="Audit log" data-testid="admin-audit-table" className="min-w-max">
+          <Table aria-label="Audit log" data-testid="admin-audit-table">
             <TableHeader>
               <TableRow>
                 <TableHead>When</TableHead>
@@ -380,7 +380,7 @@ export const AuditLogPanel: React.FC<AuditLogPanelProps> = ({ token, refreshKey 
                       <TableCell className="font-medium">{humanizeAction(r.action)}</TableCell>
                       <TableCell>
                         <div>{r.target_type ? titleCase(r.target_type) : <span className="text-text-muted">Not recorded</span>}</div>
-                        {r.target_id && <div className="font-mono text-xs text-text-muted">{r.target_id}</div>}
+                        {r.target_id && <div className="break-all font-mono text-xs text-text-muted">{r.target_id}</div>}
                       </TableCell>
                       <TableCell>
                         <Badge variant="neutral">{r.actor_role}</Badge>
