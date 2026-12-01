@@ -13,13 +13,16 @@ function resolveProofUrl(proofUrl: string): string {
 
 export function ProofPhotoPreview({
   proofUrl,
+  proofType,
   trackingNumber,
   token,
 }: {
   proofUrl: string;
+  proofType?: string;
   trackingNumber: string;
   token: string | null;
 }) {
+  const isSignature = proofType?.toUpperCase() === 'SIGNATURE';
   const [objectUrl, setObjectUrl] = useState('');
   const [loading, setLoading] = useState(true);
   const [error, setError] = useState('');
@@ -81,18 +84,27 @@ export function ProofPhotoPreview({
 
   return (
     <div className="space-y-2">
-      <div className="overflow-hidden rounded-sm border border-border bg-surface">
+      <div
+        className={
+          isSignature
+            ? 'overflow-hidden rounded-sm border border-border bg-white p-2'
+            : 'overflow-hidden rounded-sm border border-border bg-surface'
+        }
+      >
         <img
           src={objectUrl}
-          alt={`Proof of delivery for ${trackingNumber}`}
+          alt={isSignature ? `Signature proof of delivery for ${trackingNumber}` : `Proof of delivery for ${trackingNumber}`}
           className="max-h-52 w-full object-contain"
         />
       </div>
       <div className="flex justify-end">
         <Button asChild variant="outline" size="sm">
-          <a href={objectUrl} download={`swiftdrop-proof-${trackingNumber}.jpg`}>
+          <a
+            href={objectUrl}
+            download={isSignature ? `swiftdrop-signature-${trackingNumber}.svg` : `swiftdrop-proof-${trackingNumber}.jpg`}
+          >
             <Download className="mr-1.5 h-3.5 w-3.5" aria-hidden="true" />
-            Download photo
+            {isSignature ? 'Download signature' : 'Download photo'}
           </a>
         </Button>
       </div>

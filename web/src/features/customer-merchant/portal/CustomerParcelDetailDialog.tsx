@@ -343,6 +343,7 @@ export function CustomerParcelDetailDialog({
                         <div className="sm:col-span-3 pt-1">
                           <ProofPhotoPreview
                             proofUrl={detail.delivery.proof_url}
+                            proofType={detail.delivery.proof_type}
                             trackingNumber={detail.tracking_number}
                             token={token}
                           />

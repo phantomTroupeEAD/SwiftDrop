@@ -71,6 +71,7 @@ func (r *PostgresDeliverySummaryReader) GetSummary(ctx context.Context, parcelID
 				COALESCE(received_by_name, ''),
 				COALESCE(proof_type, ''),
 				COALESCE(proof_attachment_url, ''),
+				COALESCE(proof_signature_data, ''),
 				attempted_at
 			FROM delivery_attempts
 			WHERE parcel_id = $1
@@ -79,16 +80,18 @@ func (r *PostgresDeliverySummaryReader) GetSummary(ctx context.Context, parcelID
 			LIMIT 1;
 		`
 		var (
-			receivedBy  string
-			proofType   string
-			proofURL    string
-			deliveredAt time.Time
+			receivedBy    string
+			proofType     string
+			proofURL      string
+			signatureData string
+			deliveredAt   time.Time
 		)
-		dErr := r.db.QueryRowContext(ctx, deliverySQL, cleanID).Scan(&receivedBy, &proofType, &proofURL, &deliveredAt)
+		dErr := r.db.QueryRowContext(ctx, deliverySQL, cleanID).Scan(&receivedBy, &proofType, &proofURL, &signatureData, &deliveredAt)
 		if dErr == nil {
 			cleanProofType := strings.TrimSpace(proofType)
 			var exposedURL string
-			if cleanProofType == "PHOTO" && strings.TrimSpace(proofURL) != "" {
+			if (cleanProofType == "PHOTO" && strings.TrimSpace(proofURL) != "") ||
+				(cleanProofType == "SIGNATURE" && strings.TrimSpace(signatureData) != "") {
 				exposedURL = "/api/v1/parcels/" + cleanID + "/proof"
 			}
 			out.Delivery = &application.DeliverySummary{
@@ -103,6 +106,58 @@ func (r *PostgresDeliverySummaryReader) GetSummary(ctx context.Context, parcelID
 	}
 
 	return out, nil
+}
+
+// GetProofSource returns either the storage key (for PHOTO) or inline SVG bytes (for SIGNATURE).
+func (r *PostgresDeliverySummaryReader) GetProofSource(ctx context.Context, parcelID string) (application.ProofSource, error) {
+	if r == nil || r.db == nil {
+		return application.ProofSource{}, application.ErrProofNotFound
+	}
+	cleanID := strings.TrimSpace(parcelID)
+	if cleanID == "" {
+		return application.ProofSource{}, application.ErrProofNotFound
+	}
+
+	const q = `
+		SELECT
+			COALESCE(proof_type, ''),
+			COALESCE(proof_attachment_url, ''),
+			COALESCE(proof_signature_data, '')
+		FROM delivery_attempts
+		WHERE parcel_id = $1
+		  AND outcome = 'SUCCESS'
+		  AND (
+			(proof_type = 'PHOTO' AND COALESCE(proof_attachment_url, '') <> '') OR
+			(proof_type = 'SIGNATURE' AND COALESCE(proof_signature_data, '') <> '')
+		  )
+		ORDER BY attempted_at DESC
+		LIMIT 1;
+	`
+	var proofType, rawURL, rawSig string
+	err := r.db.QueryRowContext(ctx, q, cleanID).Scan(&proofType, &rawURL, &rawSig)
+	if err != nil {
+		if errors.Is(err, sql.ErrNoRows) {
+			return application.ProofSource{}, application.ErrProofNotFound
+		}
+		return application.ProofSource{}, fmt.Errorf("query proof source: %w", err)
+	}
+
+	if strings.TrimSpace(proofType) == "SIGNATURE" {
+		svgBytes, decErr := application.DecodeSignatureSVG(rawSig)
+		if decErr != nil {
+			return application.ProofSource{}, decErr
+		}
+		return application.ProofSource{
+			InlineData:  svgBytes,
+			ContentType: "image/svg+xml",
+		}, nil
+	}
+
+	key := application.ExtractProofKey(rawURL)
+	if key == "" {
+		return application.ProofSource{}, application.ErrProofNotFound
+	}
+	return application.ProofSource{Key: key}, nil
 }
 
 // GetProofKey returns the normalized storage key for a parcel's proof-of-delivery photo.

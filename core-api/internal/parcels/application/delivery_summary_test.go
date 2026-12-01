@@ -50,3 +50,24 @@ func TestExtractProofKey(t *testing.T) {
 		}
 	}
 }
+
+func TestDecodeSignatureSVG(t *testing.T) {
+	rawSVG := `<svg xmlns="http://www.w3.org/2000/svg" width="100" height="50"><path d="M 0 0 L 10 10" stroke="currentColor"/></svg>`
+	encoded := "data:image/svg+xml;base64,PHN2ZyB4bWxucz0iaHR0cDovL3d3dy53My5vcmcvMjAwMC9zdmciIHdpZHRoPSIxMDAiIGhlaWdodD0iNTAiPjxwYXRoIGQ9Ik0gMCAwIEwgMTAgMTAiIHN0cm9rZT0iY3VycmVudENvbG9yIi8+PC9zdmc+"
+
+	got, err := DecodeSignatureSVG(encoded)
+	if err != nil {
+		t.Fatalf("unexpected error decoding base64 SVG: %v", err)
+	}
+	if string(got) == "" || string(got) == rawSVG {
+		// Expect currentColor to be normalized to #15171c
+		t.Fatalf("expected stroke=\"currentColor\" to be normalized, got %q", string(got))
+	}
+
+	if _, err := DecodeSignatureSVG("not-an-svg"); err == nil {
+		t.Fatal("expected error for non-SVG input")
+	}
+	if _, err := DecodeSignatureSVG("data:image/svg+xml;base64,!!!invalid!!!"); err == nil {
+		t.Fatal("expected error for invalid base64")
+	}
+}

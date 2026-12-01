@@ -622,6 +622,10 @@ func (h *Handler) getOrderProof(w http.ResponseWriter, r *http.Request) {
 		contentType = "image/jpeg"
 	}
 	w.Header().Set("Content-Type", contentType)
+	w.Header().Set("X-Content-Type-Options", "nosniff")
+	if strings.HasPrefix(contentType, "image/svg+xml") {
+		w.Header().Set("Content-Security-Policy", "sandbox")
+	}
 	w.Header().Set("Cache-Control", "private, max-age=300")
 	w.WriteHeader(http.StatusOK)
 	_, _ = io.Copy(w, rc)

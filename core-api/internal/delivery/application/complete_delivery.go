@@ -140,7 +140,9 @@ func (uc *CompleteDeliveryUseCase) Execute(ctx context.Context, cmd CompleteDeli
 		deliveredAt := attempt.AttemptedAt
 		mID, _ := uc.parcelUpdater.GetMerchantID(ctx, tx, parcelUUID)
 		var portalProofURL string
-		if string(proof.Type) == "PHOTO" && strings.TrimSpace(proof.AttachmentURL) != "" {
+		hasProofAsset := (string(proof.Type) == "PHOTO" && strings.TrimSpace(proof.AttachmentURL) != "") ||
+			(string(proof.Type) == "SIGNATURE" && strings.TrimSpace(proof.SignatureData) != "")
+		if hasProofAsset {
 			base := strings.TrimRight(strings.TrimSpace(os.Getenv("APP_PUBLIC_BASE_URL")), "/")
 			if base == "" {
 				base = strings.TrimRight(strings.TrimSpace(os.Getenv("FRONTEND_URL")), "/")

@@ -252,18 +252,33 @@ func (h *Handler) GetParcelProof(w http.ResponseWriter, r *http.Request) {
 		return
 	}
 
-	if h.deliverySummaryReader == nil || h.proofObjectReader == nil {
-		httpx.WriteError(w, r, http.StatusNotFound, "PROOF_NOT_FOUND", "Proof photo is not available.")
+	if h.deliverySummaryReader == nil {
+		httpx.WriteError(w, r, http.StatusNotFound, "PROOF_NOT_FOUND", "Proof is not available.")
 		return
 	}
 
-	key, err := h.deliverySummaryReader.GetProofKey(r.Context(), parcel.ID)
+	src, err := h.deliverySummaryReader.GetProofSource(r.Context(), parcel.ID)
 	if err != nil {
+		httpx.WriteError(w, r, http.StatusNotFound, "PROOF_NOT_FOUND", "Proof is not available.")
+		return
+	}
+
+	if len(src.InlineData) > 0 {
+		w.Header().Set("Content-Type", src.ContentType)
+		w.Header().Set("X-Content-Type-Options", "nosniff")
+		w.Header().Set("Content-Security-Policy", "sandbox")
+		w.Header().Set("Cache-Control", "private, max-age=300")
+		w.WriteHeader(http.StatusOK)
+		_, _ = w.Write(src.InlineData)
+		return
+	}
+
+	if h.proofObjectReader == nil || src.Key == "" {
 		httpx.WriteError(w, r, http.StatusNotFound, "PROOF_NOT_FOUND", "Proof photo is not available.")
 		return
 	}
 
-	rc, contentType, err := h.proofObjectReader.OpenProofPhoto(r.Context(), key)
+	rc, contentType, err := h.proofObjectReader.OpenProofPhoto(r.Context(), src.Key)
 	if err != nil {
 		httpx.WriteError(w, r, http.StatusNotFound, "PROOF_NOT_FOUND", "Proof photo is not available.")
 		return
@@ -274,6 +289,7 @@ func (h *Handler) GetParcelProof(w http.ResponseWriter, r *http.Request) {
 		contentType = "image/jpeg"
 	}
 	w.Header().Set("Content-Type", contentType)
+	w.Header().Set("X-Content-Type-Options", "nosniff")
 	w.Header().Set("Cache-Control", "private, max-age=300")
 	w.WriteHeader(http.StatusOK)
 	_, _ = io.Copy(w, rc)

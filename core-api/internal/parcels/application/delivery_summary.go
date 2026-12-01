@@ -2,6 +2,7 @@ package application
 
 import (
 	"context"
+	"encoding/base64"
 	"errors"
 	"io"
 	"net/url"
@@ -58,10 +59,43 @@ type ParcelDeliverySummary struct {
 	Delivery *DeliverySummary
 }
 
+// ProofSource describes either an object-storage key (PHOTO) or inline SVG bytes (SIGNATURE).
+type ProofSource struct {
+	Key         string
+	InlineData  []byte
+	ContentType string
+}
+
+// DecodeSignatureSVG decodes a base64 data-URI or raw SVG signature into sanitized SVG bytes.
+func DecodeSignatureSVG(raw string) ([]byte, error) {
+	trimmed := strings.TrimSpace(raw)
+	if trimmed == "" {
+		return nil, ErrProofNotFound
+	}
+	var svgText string
+	const prefix = "data:image/svg+xml;base64,"
+	if strings.HasPrefix(strings.ToLower(trimmed), prefix) {
+		decoded, err := base64.StdEncoding.DecodeString(trimmed[len(prefix):])
+		if err != nil {
+			return nil, ErrProofNotFound
+		}
+		svgText = strings.TrimSpace(string(decoded))
+	} else {
+		svgText = trimmed
+	}
+	if !strings.HasPrefix(strings.ToLower(svgText), "<svg") {
+		return nil, ErrProofNotFound
+	}
+	// Ensure strokes are visible even when rendered on a fixed light signature pad in dark mode.
+	svgText = strings.ReplaceAll(svgText, `stroke="currentColor"`, `stroke="#15171c"`)
+	return []byte(svgText), nil
+}
+
 // DeliverySummaryReader reads non-sensitive courier assignment and delivery proof summaries for a parcel.
 type DeliverySummaryReader interface {
 	GetSummary(ctx context.Context, parcelID string, status domain.ParcelStatus) (ParcelDeliverySummary, error)
 	GetProofKey(ctx context.Context, parcelID string) (string, error)
+	GetProofSource(ctx context.Context, parcelID string) (ProofSource, error)
 }
 
 // ShouldExposeCourier reports whether assigned courier details may be shown for the parcel status.

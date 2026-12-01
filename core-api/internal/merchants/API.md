@@ -450,10 +450,10 @@ Retrieve full pickup, dropoff, parcel, and fee details for a single order owned 
 ---
 
 ### GET `/api/v1/merchant/orders/{parcel_id}/proof`
-Stream the proof-of-delivery photo from object storage (Cloudflare R2 / S3 / Local) for an order owned by the authenticated merchant. Raw storage URLs are never exposed.
+Stream the proof-of-delivery asset (photo from object storage or sandboxed SVG signature) for an order owned by the authenticated merchant. Raw storage URLs are never exposed.
 
 - **Auth Required:** `X-API-Key` (`parcels:read`) or Bearer JWT (`MERCHANT`)
-- **Success Response (`200 OK`):** Binary image stream (`Content-Type: image/jpeg` or `image/png`, `Cache-Control: private, max-age=300`)
+- **Success Response (`200 OK`):** Binary image stream (`Content-Type: image/jpeg`, `image/png`, or `image/svg+xml` with `Content-Security-Policy: sandbox` and `X-Content-Type-Options: nosniff`, `Cache-Control: private, max-age=300`)
 - **Error Responses:** `401`, `403 MERCHANTS_SCOPE_DENIED`, `404 ORDER_NOT_FOUND`, `422 VALIDATION_FAILED`
 
 ---

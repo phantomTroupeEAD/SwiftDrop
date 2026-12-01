@@ -1,6 +1,7 @@
 package infrastructure
 
 import (
+	"bytes"
 	"context"
 	"errors"
 	"fmt"
@@ -297,19 +298,25 @@ func (a *ParcelsBookingAdapter) GetForMerchant(ctx context.Context, merchantID, 
 	return detail, nil
 }
 
-// GetOrderProof verifies merchant ownership and streams the proof-of-delivery photo from object storage.
+// GetOrderProof verifies merchant ownership and streams the proof-of-delivery photo or signature.
 func (a *ParcelsBookingAdapter) GetOrderProof(ctx context.Context, merchantID, parcelID string) (io.ReadCloser, string, error) {
 	if _, err := a.GetForMerchant(ctx, merchantID, parcelID); err != nil {
 		return nil, "", err
 	}
-	if a.deliverySummaryReader == nil || a.proofObjectReader == nil {
+	if a.deliverySummaryReader == nil {
 		return nil, "", application.ErrNotFound
 	}
-	key, err := a.deliverySummaryReader.GetProofKey(ctx, parcelID)
+	src, err := a.deliverySummaryReader.GetProofSource(ctx, parcelID)
 	if err != nil {
 		return nil, "", application.ErrNotFound
 	}
-	rc, contentType, err := a.proofObjectReader.OpenProofPhoto(ctx, key)
+	if len(src.InlineData) > 0 {
+		return io.NopCloser(bytes.NewReader(src.InlineData)), src.ContentType, nil
+	}
+	if a.proofObjectReader == nil || src.Key == "" {
+		return nil, "", application.ErrNotFound
+	}
+	rc, contentType, err := a.proofObjectReader.OpenProofPhoto(ctx, src.Key)
 	if err != nil {
 		return nil, "", application.ErrNotFound
 	}
