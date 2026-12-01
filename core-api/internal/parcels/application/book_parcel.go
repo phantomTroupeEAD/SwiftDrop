@@ -127,7 +127,7 @@ func (uc *BookParcelUseCase) Execute(ctx context.Context, cmd BookParcelCommand)
 		return BookParcelResult{}, err
 	}
 
-	// 3. Addresses validation (including instructions and ZONE_* format).
+	// 3. Addresses validation (including instructions, coordinates, and ZONE_* format).
 	pickupAddr, err := domain.NewAddress(
 		cmd.PickupAddress.ContactName,
 		cmd.PickupAddress.ContactPhone,
@@ -138,6 +138,9 @@ func (uc *BookParcelUseCase) Execute(ctx context.Context, cmd BookParcelCommand)
 		cmd.PickupAddress.ZoneID,
 		cmd.PickupAddress.Instructions,
 	)
+	if err == nil {
+		pickupAddr, err = pickupAddr.WithCoordinates(cmd.PickupAddress.Latitude, cmd.PickupAddress.Longitude)
+	}
 	if err != nil {
 		return BookParcelResult{}, fmt.Errorf("pickup address: %w", err)
 	}
@@ -152,6 +155,9 @@ func (uc *BookParcelUseCase) Execute(ctx context.Context, cmd BookParcelCommand)
 		cmd.DropoffAddress.ZoneID,
 		cmd.DropoffAddress.Instructions,
 	)
+	if err == nil {
+		dropoffAddr, err = dropoffAddr.WithCoordinates(cmd.DropoffAddress.Latitude, cmd.DropoffAddress.Longitude)
+	}
 	if err != nil {
 		return BookParcelResult{}, fmt.Errorf("dropoff address: %w", err)
 	}

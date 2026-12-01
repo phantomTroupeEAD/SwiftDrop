@@ -2,6 +2,7 @@ package domain
 
 import (
 	"fmt"
+	"math"
 	"regexp"
 	"strings"
 )
@@ -18,14 +19,36 @@ func ValidateZoneID(zoneID string) error {
 
 // Address represents an immutable snapshot of a physical location at booking time.
 type Address struct {
-	ContactName  string `json:"contact_name"`
-	ContactPhone string `json:"contact_phone"`
-	StreetLine1  string `json:"address_line1"`
-	StreetLine2  string `json:"address_line2"`
-	City         string `json:"city"`
-	PostalCode   string `json:"postal_code"`
-	ZoneID       string `json:"zone_id"`
-	Instructions string `json:"instructions,omitempty"`
+	ContactName  string   `json:"contact_name"`
+	ContactPhone string   `json:"contact_phone"`
+	StreetLine1  string   `json:"address_line1"`
+	StreetLine2  string   `json:"address_line2"`
+	City         string   `json:"city"`
+	PostalCode   string   `json:"postal_code"`
+	ZoneID       string   `json:"zone_id"`
+	Instructions string   `json:"instructions,omitempty"`
+	Latitude     *float64 `json:"latitude,omitempty"`
+	Longitude    *float64 `json:"longitude,omitempty"`
+}
+
+// WithCoordinates returns a copy of Address with optional GPS coordinates validated and attached.
+func (a Address) WithCoordinates(lat, lng *float64) (Address, error) {
+	if lat != nil {
+		v := *lat
+		a.Latitude = &v
+	} else {
+		a.Latitude = nil
+	}
+	if lng != nil {
+		v := *lng
+		a.Longitude = &v
+	} else {
+		a.Longitude = nil
+	}
+	if err := a.Validate(); err != nil {
+		return Address{}, err
+	}
+	return a, nil
 }
 
 // NewAddress creates and validates an Address value object.
@@ -72,6 +95,18 @@ func (a Address) Validate() error {
 	}
 	if err := ValidateZoneID(a.ZoneID); err != nil {
 		return fmt.Errorf("%w: %w", ErrInvalidAddress, err)
+	}
+	if (a.Latitude == nil) != (a.Longitude == nil) {
+		return fmt.Errorf("%w: latitude and longitude must both be provided", ErrInvalidAddress)
+	}
+	if a.Latitude != nil {
+		lat, lng := *a.Latitude, *a.Longitude
+		if math.IsNaN(lat) || math.IsInf(lat, 0) || lat < -90 || lat > 90 {
+			return fmt.Errorf("%w: latitude must be between -90 and 90", ErrInvalidAddress)
+		}
+		if math.IsNaN(lng) || math.IsInf(lng, 0) || lng < -180 || lng > 180 {
+			return fmt.Errorf("%w: longitude must be between -180 and 180", ErrInvalidAddress)
+		}
 	}
 
 	return nil

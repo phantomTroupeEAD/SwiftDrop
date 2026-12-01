@@ -12,6 +12,8 @@ type AddressDTO struct {
 	PostalCode   string
 	ZoneID       string
 	Instructions string
+	Latitude     *float64
+	Longitude    *float64
 }
 
 // DimensionsDTO encapsulates the physical dimensions of a package in centimeters.

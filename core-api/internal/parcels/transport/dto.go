@@ -16,14 +16,28 @@ type DimensionsRequest struct {
 
 // AddressRequest captures immutable pickup or dropoff address fields submitted at booking time.
 type AddressRequest struct {
-	ContactName  string `json:"contact_name"`
-	ContactPhone string `json:"contact_phone"`
-	StreetLine1  string `json:"address_line1"`
-	StreetLine2  string `json:"address_line2"`
-	City         string `json:"city"`
-	PostalCode   string `json:"postal_code"`
-	ZoneID       string `json:"zone_id"`
-	Instructions string `json:"instructions"`
+	ContactName  string   `json:"contact_name"`
+	ContactPhone string   `json:"contact_phone"`
+	StreetLine1  string   `json:"address_line1"`
+	StreetLine2  string   `json:"address_line2"`
+	City         string   `json:"city"`
+	PostalCode   string   `json:"postal_code"`
+	ZoneID       string   `json:"zone_id"`
+	Instructions string   `json:"instructions"`
+	Latitude     *float64 `json:"latitude,omitempty"`
+	Longitude    *float64 `json:"longitude,omitempty"`
+}
+
+// ResolveMapLinkRequest represents the JSON payload for POST /api/v1/locations/resolve-map-link.
+type ResolveMapLinkRequest struct {
+	URL string `json:"url"`
+}
+
+// ResolveMapLinkResponse exposes extracted coordinates from a validated Google Maps link.
+type ResolveMapLinkResponse struct {
+	Latitude    float64 `json:"latitude"`
+	Longitude   float64 `json:"longitude"`
+	ResolvedURL string  `json:"resolved_url,omitempty"`
 }
 
 // BookParcelRequest represents the JSON payload for POST /api/v1/parcels.
@@ -57,14 +71,16 @@ type ParcelDimensionsResponse struct {
 
 // AddressResponse exposes an immutable pickup or dropoff address snapshot.
 type AddressResponse struct {
-	ContactName  string `json:"contact_name"`
-	ContactPhone string `json:"contact_phone"`
-	StreetLine1  string `json:"address_line1"`
-	StreetLine2  string `json:"address_line2"`
-	City         string `json:"city"`
-	PostalCode   string `json:"postal_code"`
-	ZoneID       string `json:"zone_id"`
-	Instructions string `json:"instructions,omitempty"`
+	ContactName  string   `json:"contact_name"`
+	ContactPhone string   `json:"contact_phone"`
+	StreetLine1  string   `json:"address_line1"`
+	StreetLine2  string   `json:"address_line2"`
+	City         string   `json:"city"`
+	PostalCode   string   `json:"postal_code"`
+	ZoneID       string   `json:"zone_id"`
+	Instructions string   `json:"instructions,omitempty"`
+	Latitude     *float64 `json:"latitude,omitempty"`
+	Longitude    *float64 `json:"longitude,omitempty"`
 }
 
 // ParcelResponse represents the authoritative Parcel aggregate root returned inside the standard data envelope.
@@ -206,5 +222,7 @@ func newAddressResponse(a domain.Address) AddressResponse {
 		PostalCode:   a.PostalCode,
 		ZoneID:       a.ZoneID,
 		Instructions: a.Instructions,
+		Latitude:     a.Latitude,
+		Longitude:    a.Longitude,
 	}
 }

@@ -11,6 +11,8 @@ import { NativeSelect } from '@/shared/components/ui/native-select';
 import { Button } from '@/shared/components/ui/button';
 import { errorMessage, PortalError, portalRequest } from './api';
 import { PortalErrorMessage, PortalLayout } from './PortalLayout';
+import { LocationPicker } from '@/shared/components/LocationPicker';
+import { hasCoordinates } from '@/shared/lib/google-maps';
 
 const steps = ['Addresses', 'Parcel', 'Quote', 'Confirm'];
 const categories = [
@@ -96,6 +98,10 @@ export function BookingPage() {
     setError('');
   }
   function contact(prefix: string, zoneId: string) {
+    const latRaw = value(prefix + '-lat');
+    const lngRaw = value(prefix + '-lng');
+    const lat = latRaw ? Number(latRaw) : undefined;
+    const lng = lngRaw ? Number(lngRaw) : undefined;
     return {
       contact_name: value(prefix + '-name'),
       contact_phone: value(prefix + '-phone'),
@@ -103,6 +109,7 @@ export function BookingPage() {
       city: value(prefix + '-city'),
       postal_code: value(prefix + '-postal'),
       zone_id: zoneId,
+      ...(hasCoordinates(lat, lng) ? { latitude: lat, longitude: lng } : {}),
     };
   }
 
@@ -307,6 +314,35 @@ export function BookingPage() {
               </div>
               <BookingZone postal={value(prefix + '-postal')} selected={value(prefix + '-postal-zone')}
                 onSelect={id => change(prefix + '-postal-zone', id)} />
+              <LocationPicker
+                label={label === 'Sender' ? 'Pickup' : 'Delivery'}
+                token={accessToken}
+                disabled={pending}
+                testIdPrefix={`booking-${prefix}-location`}
+                value={{
+                  address_line1: draft[prefix + '-address'] ?? '',
+                  city: draft[prefix + '-city'] ?? '',
+                  postal_code: draft[prefix + '-postal'] ?? '',
+                  latitude: draft[prefix + '-lat'] ? Number(draft[prefix + '-lat']) : undefined,
+                  longitude: draft[prefix + '-lng'] ? Number(draft[prefix + '-lng']) : undefined,
+                }}
+                onChange={patch => {
+                  setDraft(previous => {
+                    const next = { ...previous };
+                    if (patch.address_line1 !== undefined) next[prefix + '-address'] = patch.address_line1;
+                    if (patch.city !== undefined) next[prefix + '-city'] = patch.city;
+                    if (patch.postal_code !== undefined) {
+                      next[prefix + '-postal'] = patch.postal_code;
+                      next[prefix + '-postal-zone'] = '';
+                    }
+                    if ('latitude' in patch) next[prefix + '-lat'] = patch.latitude !== undefined ? String(patch.latitude) : '';
+                    if ('longitude' in patch) next[prefix + '-lng'] = patch.longitude !== undefined ? String(patch.longitude) : '';
+                    return next;
+                  });
+                  if (patch.postal_code !== undefined) setQuote(undefined);
+                  setError('');
+                }}
+              />
             </fieldset>)}
           </div>}
           {step === 1 && <fieldset className="m6-grid" disabled={pending}>

@@ -403,7 +403,9 @@ Retrieve full pickup, dropoff, parcel, and fee details for a single order owned 
       "address_lines": ["45 Galle Road"],
       "city": "Colombo",
       "postal_code": "00300",
-      "zone_id": "ZONE_COLOMBO_01"
+      "zone_id": "ZONE_COLOMBO_01",
+      "latitude": 6.9114,
+      "longitude": 79.8501
     },
     "dropoff": {
       "name": "Nimal Perera",
@@ -411,7 +413,9 @@ Retrieve full pickup, dropoff, parcel, and fee details for a single order owned 
       "address_lines": ["12 Temple Road"],
       "city": "Kandy",
       "postal_code": "20000",
-      "zone_id": "ZONE_KANDY_01"
+      "zone_id": "ZONE_KANDY_01",
+      "latitude": 7.2906,
+      "longitude": 80.6337
     },
     "parcel": {
       "weight_kg": 1.5,

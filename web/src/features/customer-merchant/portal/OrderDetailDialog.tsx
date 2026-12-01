@@ -8,6 +8,7 @@ import { Separator } from '@/shared/components/ui/separator';
 import { Skeleton } from '@/shared/components/ui/skeleton';
 import { errorMessage, portalRequest, statusLabel } from './api';
 import { ProofPhotoPreview } from './ProofPhotoPreview';
+import { googleMapsPinUrl, hasCoordinates } from '@/shared/lib/google-maps';
 
 type OrderAddressSnapshot = {
   name: string;
@@ -16,6 +17,8 @@ type OrderAddressSnapshot = {
   city: string;
   postal_code?: string;
   zone_id: string;
+  latitude?: number;
+  longitude?: number;
 };
 
 type OrderParcelSnapshot = {
@@ -99,6 +102,17 @@ function AddressBlock({ label, address }: { label: string; address: OrderAddress
         <p className="text-xs text-text-muted">
           {[address.city, address.postal_code].filter(Boolean).join(' · ') || '—'}
         </p>
+        {hasCoordinates(address.latitude, address.longitude) && (
+          <a
+            href={googleMapsPinUrl(address.latitude!, address.longitude!)}
+            target="_blank"
+            rel="noreferrer"
+            className="inline-flex items-center gap-1 pt-0.5 font-mono text-xs tabular-nums text-primary hover:underline"
+          >
+            <span>View pin ({address.latitude!.toFixed(5)}, {address.longitude!.toFixed(5)})</span>
+            <ExternalLink className="h-3 w-3" aria-hidden="true" />
+          </a>
+        )}
       </div>
     </div>
   );

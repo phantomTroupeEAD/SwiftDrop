@@ -15,6 +15,7 @@ import {
   User,
 } from 'lucide-react';
 import { useAuth } from '@/app/providers/AuthContext';
+import { googleMapsPinUrl, hasCoordinates } from '@/shared/lib/google-maps';
 import { Badge } from '@/shared/components/ui/badge';
 import { Button } from '@/shared/components/ui/button';
 import { Card, CardContent, CardDescription, CardHeader, CardTitle } from '@/shared/components/ui/card';
@@ -480,6 +481,17 @@ export const ParcelLookupPanel: React.FC<ParcelLookupPanelProps> = ({ token }) =
                     <div className="text-text-muted">
                       {parcelDetail.pickup?.city || ''} {parcelDetail.pickup?.postal_code || ''}
                     </div>
+                    {hasCoordinates(parcelDetail.pickup?.latitude, parcelDetail.pickup?.longitude) && (
+                      <a
+                        href={googleMapsPinUrl(parcelDetail.pickup!.latitude!, parcelDetail.pickup!.longitude!)}
+                        target="_blank"
+                        rel="noreferrer"
+                        className="mt-1 inline-flex items-center gap-1 font-mono tabular-nums text-primary hover:underline"
+                      >
+                        View pin ({parcelDetail.pickup!.latitude!.toFixed(5)}, {parcelDetail.pickup!.longitude!.toFixed(5)})
+                        <ExternalLink size={11} aria-hidden="true" />
+                      </a>
+                    )}
                   </div>
                   <div className="rounded-md border border-border bg-surface-subtle p-3">
                     <div className="text-text-muted">Dropoff ({zoneLabel(parcelDetail.destination_zone_id)})</div>
@@ -489,6 +501,17 @@ export const ParcelLookupPanel: React.FC<ParcelLookupPanelProps> = ({ token }) =
                     <div className="text-text-muted">
                       {parcelDetail.dropoff?.city || ''} {parcelDetail.dropoff?.postal_code || ''}
                     </div>
+                    {hasCoordinates(parcelDetail.dropoff?.latitude, parcelDetail.dropoff?.longitude) && (
+                      <a
+                        href={googleMapsPinUrl(parcelDetail.dropoff!.latitude!, parcelDetail.dropoff!.longitude!)}
+                        target="_blank"
+                        rel="noreferrer"
+                        className="mt-1 inline-flex items-center gap-1 font-mono tabular-nums text-primary hover:underline"
+                      >
+                        View pin ({parcelDetail.dropoff!.latitude!.toFixed(5)}, {parcelDetail.dropoff!.longitude!.toFixed(5)})
+                        <ExternalLink size={11} aria-hidden="true" />
+                      </a>
+                    )}
                   </div>
                 </div>
 
