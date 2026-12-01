@@ -22,6 +22,14 @@ http:
       service: "tracking-service"
       middlewares: ["strip-identity-headers", "security-headers", "cors-middleware", "tracking-ratelimit", "stream-inflight"]
 
+    # 1c. Authenticated in-app notification SSE stream (served by tracking-api:8081)
+    notifications-stream-router:
+      rule: "Path(`/api/v1/notifications/stream`)"
+      priority: 100
+      entryPoints: ["web"]
+      service: "tracking-service"
+      middlewares: ["strip-identity-headers", "security-headers", "cors-middleware", "tracking-ratelimit", "stream-inflight"]
+
     # 2. AI Assistant REST API (GS-03 exact prefix). 10 per minute per visitor, burst 2 (GS-20).
     ai-router:
       rule: "Path(`/api/v1/ai`) || PathPrefix(`/api/v1/ai/`)"

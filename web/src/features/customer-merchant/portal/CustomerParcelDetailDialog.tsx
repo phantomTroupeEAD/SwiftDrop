@@ -1,13 +1,36 @@
 import { useEffect, useState } from 'react';
 import { Link } from 'react-router-dom';
-import { AlertCircle, CheckCircle2, Download, ExternalLink, MapPin, Package, RefreshCw, Truck } from 'lucide-react';
+import { AlertCircle, CheckCircle2, ExternalLink, MapPin, Package, Printer, Receipt as ReceiptIcon, RefreshCw, Truck } from 'lucide-react';
 import { Badge } from '@/shared/components/ui/badge';
 import { Button } from '@/shared/components/ui/button';
 import { Dialog, DialogContent, DialogDescription, DialogTitle } from '@/shared/components/ui/dialog';
 import { Separator } from '@/shared/components/ui/separator';
 import { Skeleton } from '@/shared/components/ui/skeleton';
-import { errorMessage, portalRequest, statusLabel } from './api';
+import { errorMessage, PortalError, portalRequest, statusLabel } from './api';
 import { ProofPhotoPreview } from './ProofPhotoPreview';
+
+type ParcelReceipt = {
+  receipt_number: string;
+  parcel_id?: string;
+  tracking_number?: string;
+  booking_date?: string;
+  customer_name?: string;
+  service_level?: string;
+  financial_summary: {
+    currency?: string;
+    price_cents?: number;
+    total_fee_formatted: string;
+    pricing_rule_id?: string;
+    pricing_rule_version?: number;
+  };
+  package_summary?: {
+    chargeable_weight_kg?: number;
+    origin_zone?: string;
+    destination_zone?: string;
+  };
+  payment_status: string;
+  barcode?: string;
+};
 
 type AddressSnapshot = {
   contact_name: string;
@@ -135,6 +158,7 @@ export function CustomerParcelDetailDialog({
 }) {
   const [detail, setDetail] = useState<CustomerParcelDetail>();
   const [error, setError] = useState('');
+  const [receipt, setReceipt] = useState<ParcelReceipt>();
   const [receiptError, setReceiptError] = useState('');
   const [downloadingReceipt, setDownloadingReceipt] = useState(false);
   const [loading, setLoading] = useState(true);
@@ -165,20 +189,33 @@ export function CustomerParcelDetailDialog({
     setDownloadingReceipt(true);
     setReceiptError('');
     try {
-      const blob = await portalRequest<Blob>(`/parcels/${encodeURIComponent(parcelId)}/receipt`, {
+      const result = await portalRequest<ParcelReceipt | Blob>(`/parcels/${encodeURIComponent(parcelId)}/receipt`, {
         token,
         acceptPdf: true,
+        allowUnwrapped: true,
       });
-      const url = URL.createObjectURL(blob);
-      const anchor = document.createElement('a');
-      anchor.href = url;
-      anchor.download = `swiftdrop-receipt-${detail?.tracking_number || trackingNumber}.pdf`;
-      document.body.appendChild(anchor);
-      anchor.click();
-      anchor.remove();
-      URL.revokeObjectURL(url);
+      if (result instanceof Blob) {
+        const url = URL.createObjectURL(result);
+        const anchor = document.createElement('a');
+        anchor.href = url;
+        anchor.download = `swiftdrop-receipt-${detail?.tracking_number || trackingNumber}.pdf`;
+        document.body.appendChild(anchor);
+        anchor.click();
+        anchor.remove();
+        window.setTimeout(() => URL.revokeObjectURL(url), 30_000);
+        return;
+      }
+      if (!result?.receipt_number || !result.financial_summary?.total_fee_formatted) {
+        setReceiptError('The server did not return a complete receipt.');
+        return;
+      }
+      setReceipt(result);
     } catch (cause) {
-      setReceiptError(errorMessage(cause));
+      setReceiptError(
+        cause instanceof PortalError && cause.status === 404
+          ? 'An official receipt is currently unavailable for this booking.'
+          : errorMessage(cause),
+      );
     } finally {
       setDownloadingReceipt(false);
     }
@@ -393,10 +430,11 @@ export function CustomerParcelDetailDialog({
               variant="outline"
               type="button"
               disabled={downloadingReceipt}
+              data-testid="booking-receipt-btn"
               onClick={() => void handleDownloadReceipt()}
             >
-              <Download className="mr-2 h-3.5 w-3.5" aria-hidden="true" />
-              {downloadingReceipt ? 'Downloading…' : 'Receipt PDF'}
+              <ReceiptIcon className="mr-2 h-3.5 w-3.5" aria-hidden="true" />
+              {downloadingReceipt ? 'Loading receipt…' : 'View receipt'}
             </Button>
           )}
           <Button asChild>
@@ -410,6 +448,64 @@ export function CustomerParcelDetailDialog({
           </Button>
         </div>
       </DialogContent>
+      {receipt && (
+        <Dialog open onOpenChange={open => { if (!open) setReceipt(undefined); }}>
+          <DialogContent className="space-y-4 p-6" data-testid="booking-receipt">
+            <DialogTitle>Booking receipt</DialogTitle>
+            <DialogDescription className="font-mono tabular-nums">
+              {receipt.tracking_number || detail?.tracking_number || trackingNumber}
+            </DialogDescription>
+            <dl className="grid gap-3 rounded-sm border border-border bg-surface-subtle p-4 text-sm sm:grid-cols-2">
+              <div>
+                <dt className="text-xs text-text-muted">Receipt number</dt>
+                <dd className="mt-0.5 font-mono font-medium tabular-nums text-text">{receipt.receipt_number}</dd>
+              </div>
+              <div>
+                <dt className="text-xs text-text-muted">Total</dt>
+                <dd className="mt-0.5 font-mono font-semibold tabular-nums text-text">
+                  {receipt.financial_summary.total_fee_formatted}
+                </dd>
+              </div>
+              <div>
+                <dt className="text-xs text-text-muted">Payment status</dt>
+                <dd className="mt-0.5 font-mono text-xs text-text">{receipt.payment_status}</dd>
+              </div>
+              {receipt.service_level && (
+                <div>
+                  <dt className="text-xs text-text-muted">Service level</dt>
+                  <dd className="mt-0.5 font-mono text-xs text-text">{receipt.service_level}</dd>
+                </div>
+              )}
+              {receipt.package_summary?.origin_zone && receipt.package_summary?.destination_zone && (
+                <div className="sm:col-span-2">
+                  <dt className="text-xs text-text-muted">Route &amp; chargeable weight</dt>
+                  <dd className="mt-0.5 font-mono text-xs tabular-nums text-text">
+                    {receipt.package_summary.origin_zone} → {receipt.package_summary.destination_zone}
+                    {receipt.package_summary.chargeable_weight_kg !== undefined
+                      ? ` · ${receipt.package_summary.chargeable_weight_kg} kg`
+                      : ''}
+                  </dd>
+                </div>
+              )}
+              {receipt.barcode && (
+                <div className="sm:col-span-2">
+                  <dt className="text-xs text-text-muted">Barcode value</dt>
+                  <dd className="mt-0.5 font-mono text-xs text-text">{receipt.barcode}</dd>
+                </div>
+              )}
+            </dl>
+            <div className="flex flex-wrap justify-end gap-2">
+              <Button type="button" variant="outline" onClick={() => window.print()}>
+                <Printer className="mr-2 h-3.5 w-3.5" aria-hidden="true" />
+                Print receipt
+              </Button>
+              <Button type="button" onClick={() => setReceipt(undefined)}>
+                Done
+              </Button>
+            </div>
+          </DialogContent>
+        </Dialog>
+      )}
     </Dialog>
   );
 }

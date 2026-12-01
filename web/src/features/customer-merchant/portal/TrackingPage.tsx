@@ -124,7 +124,7 @@ export function TrackingPage({ privateView = false }: { privateView?: boolean })
       }}>
         <label className="m6-field">Tracking number
           <Input value={input} onChange={event => setInput(event.target.value)} required maxLength={60}
-            data-testid="tracking-search-input" placeholder="SD-YYYYMMDD-XXXXX" />
+            data-testid="tracking-search-input" placeholder="SD-YYYYMMDD-XXXXXX" />
         </label>
         <div className="m6-actions"><Button type="submit" data-testid="tracking-search-btn"
           disabled={loading && input.trim().toUpperCase() === trackingNumber}>
