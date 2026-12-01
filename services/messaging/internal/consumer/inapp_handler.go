@@ -75,6 +75,11 @@ func NewInAppNotificationHandler(repo delivery.Repository, idemp idempotency.Sto
 		}
 
 		trackingNum := p.TrackingNumber
+		if trackingNum == "" && (strings.HasPrefix(env.EventType, "parcel.") || env.EventType == "courier.unassigned.v1") {
+			if dbTracking, err := repo.GetParcelTrackingNumber(ctx, env.AggregateID); err == nil && dbTracking != "" {
+				trackingNum = dbTracking
+			}
+		}
 		if trackingNum == "" {
 			trackingNum = env.AggregateID
 		}
@@ -226,6 +231,10 @@ func buildInAppNotifications(
 		}
 
 	case "parcel.delivered.v1":
+		// Secondary delivery sub-events omit new_status/tracking_number; the canonical parcels transition event handles sender notification.
+		if p.NewStatus == "" && p.TrackingNumber == "" {
+			break
+		}
 		if senderID != nil && *senderID != "" {
 			notifs = append(notifs, delivery.InAppNotification{
 				UserID:      *senderID,
@@ -240,6 +249,10 @@ func buildInAppNotifications(
 		}
 
 	case "parcel.delivery_failed.v1":
+		// Secondary delivery sub-events omit new_status/tracking_number/reason; the canonical parcels transition event handles notifications.
+		if p.NewStatus == "" && p.TrackingNumber == "" && p.Reason == "" {
+			break
+		}
 		failReason := p.Reason
 		if failReason == "" {
 			failReason = "Delivery attempt unsuccessful"

@@ -184,7 +184,7 @@ export const DispatchBoardPanel: React.FC<DispatchBoardPanelProps> = ({ token, o
       )}
 
       {!blocked && (
-        <div className="grid gap-5 xl:grid-cols-5">
+        <div className="grid grid-cols-1 gap-5 xl:grid-cols-5">
           <Card className="min-w-0 xl:col-span-3" role="region" aria-labelledby="dispatch-parcels-title">
             <CardHeader className="space-y-0">
               <CardTitle id="dispatch-parcels-title">Waiting parcels</CardTitle>
@@ -321,7 +321,7 @@ export const DispatchBoardPanel: React.FC<DispatchBoardPanelProps> = ({ token, o
       )}
 
       {!blocked && (
-        <Card role="region" aria-labelledby="dispatch-active-title">
+        <Card className="min-w-0" role="region" aria-labelledby="dispatch-active-title">
           <CardHeader className="space-y-0">
             <CardTitle id="dispatch-active-title">Active deliveries</CardTitle>
             <CardDescription data-testid="dispatch-active-summary">

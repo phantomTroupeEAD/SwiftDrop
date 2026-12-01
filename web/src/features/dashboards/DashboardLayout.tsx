@@ -76,10 +76,10 @@ export const DashboardLayout: React.FC<DashboardLayoutProps> = ({
   return (
     <div data-role={activeRole} className="min-h-screen bg-canvas text-text flex flex-col antialiased">
       {/* Top Application Header */}
-      <header className="h-16 border-b border-border bg-surface backdrop-blur-md px-4 sm:px-8 flex items-center justify-between sticky top-0 z-30">
-        <div className="flex items-center gap-4 sm:gap-6">
+      <header className="min-h-16 border-b border-border bg-surface backdrop-blur-md px-4 py-2 sm:px-8 flex flex-wrap items-center justify-between gap-3 sticky top-0 z-30">
+        <div className="flex min-w-0 items-center gap-3 sm:gap-5">
           <div
-            className="flex items-center gap-2.5 cursor-pointer"
+            className="flex shrink-0 items-center gap-2.5 cursor-pointer"
             onClick={() => navigate(currentCfg.path)}
           >
             <div className="w-9 h-9 rounded-xl bg-surface-subtle   flex items-center justify-center  ">
@@ -93,9 +93,9 @@ export const DashboardLayout: React.FC<DashboardLayoutProps> = ({
           <div className="h-5 w-px bg-surface-subtle hidden sm:block" />
 
           {/* Active Role Console Tag */}
-          <div className="flex items-center gap-2">
+          <div className="flex shrink-0 items-center gap-2">
             <span
-              className={`inline-flex items-center gap-1.5 text-xs font-semibold px-3 py-1 rounded-full border ${currentCfg.badge}`}
+              className={`inline-flex items-center gap-1.5 whitespace-nowrap text-xs font-semibold px-3 py-1 rounded-full border ${currentCfg.badge}`}
             >
               {currentCfg.icon}
               {currentCfg.label} Console
@@ -104,34 +104,34 @@ export const DashboardLayout: React.FC<DashboardLayoutProps> = ({
         </div>
 
         {/* Global Search & User Profile Controls */}
-        <div className="flex items-center gap-3 sm:gap-5">
-          <div className="hidden md:flex items-center gap-2 px-3 py-1.5 rounded-lg bg-canvas border border-border text-xs text-text-muted w-56">
+        <div className="flex min-w-0 items-center gap-2.5 sm:gap-4">
+          <div className="hidden lg:flex items-center gap-2 px-3 py-1.5 rounded-lg bg-canvas border border-border text-xs text-text-muted w-56">
             <Search className="w-3.5 h-3.5 text-text-muted" />
             <span>Search operations...</span>
           </div>
 
           <NotificationBell />
 
-          <div className="h-5 w-px bg-surface-subtle" />
+          <div className="h-5 w-px bg-surface-subtle hidden sm:block" />
 
           {/* Current User Info */}
-          <div className="text-right hidden sm:block">
-            <div className="text-xs font-semibold text-text">
+          <div className="min-w-0 text-right hidden md:block">
+            <div className="truncate text-xs font-semibold text-text">
               {user?.display_name || user?.email || 'Authenticated User'}
             </div>
-            <div className="text-[11px] text-text-muted font-mono">
+            <div className="truncate text-[11px] text-text-muted font-mono">
               {user?.email || 'user@swiftdrop.local'}
             </div>
           </div>
 
-          <div className="w-9 h-9 rounded-full    flex items-center justify-center font-bold text-xs text-text ">
+          <div className="w-9 h-9 shrink-0 rounded-full flex items-center justify-center font-bold text-xs text-text">
             {(user?.display_name || user?.email || 'U').charAt(0).toUpperCase()}
           </div>
 
           <button
             onClick={handleLogout}
             title="Sign Out"
-            className="flex items-center gap-1.5 px-3 py-1.5 rounded-lg text-xs font-medium text-text-muted hover:text-status-error-ink hover:bg-status-error-bg border border-border hover:border-status-error-border transition"
+            className="flex shrink-0 items-center gap-1.5 whitespace-nowrap px-3 py-1.5 rounded-lg text-xs font-medium text-text-muted hover:text-status-error-ink hover:bg-status-error-bg border border-border hover:border-status-error-border transition"
           >
             <LogOut className="w-3.5 h-3.5" />
             <span className="hidden sm:inline">Sign Out</span>

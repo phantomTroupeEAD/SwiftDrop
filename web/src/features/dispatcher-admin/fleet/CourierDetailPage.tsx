@@ -255,7 +255,7 @@ export const CourierDetailPage: React.FC<CourierDetailPageProps> = ({ token, cou
           </div>
         </CardHeader>
 
-        <CardContent className="grid gap-4">
+        <CardContent className="grid grid-cols-1 gap-4">
           {loading && !data ? (
             <div className="grid gap-2">
               <Skeleton className="h-10 w-full" />

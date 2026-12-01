@@ -116,7 +116,7 @@ export const FleetPanel: React.FC<FleetPanelProps> = ({ token, canListUsers, onN
           </div>
         </CardHeader>
 
-        <CardContent className="grid gap-4">
+        <CardContent className="grid grid-cols-1 gap-4">
           <div role="group" aria-label="Fleet filters" data-testid="fleet-filters" className="grid gap-4 rounded-md border border-border bg-surface-subtle p-4 sm:grid-cols-3 sm:items-end">
             <div className="grid content-start gap-1.5">
               <Label htmlFor="fleet-filter-zone">Zone</Label>

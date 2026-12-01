@@ -127,7 +127,7 @@ export const FailedDeliveriesPanel: React.FC<FailedDeliveriesPanelProps> = ({ to
           </Button>
         </CardHeader>
 
-        <CardContent className="grid gap-4">
+        <CardContent className="grid grid-cols-1 gap-4">
           <div role="group" aria-label="Failed delivery filters" data-testid="failed-filters" className="grid gap-4 rounded-md border border-border bg-surface-subtle p-4 sm:grid-cols-2 sm:items-end">
             <div className="grid content-start gap-1.5">
               <Label htmlFor="failed-reason">Last failure reason</Label>

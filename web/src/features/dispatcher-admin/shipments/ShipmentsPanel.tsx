@@ -249,7 +249,7 @@ export const ShipmentsPanel: React.FC<ShipmentsPanelProps> = ({ token, onNotice 
   const totalPages = data ? Math.max(1, Math.ceil(data.total / pageSize)) : 1;
 
   return (
-    <div className="space-y-6" data-role="DISPATCHER">
+    <div className="min-w-0 space-y-6" data-role="DISPATCHER">
       {error && (
         <Banner
           tone="err"

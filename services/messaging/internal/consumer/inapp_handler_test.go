@@ -136,3 +136,46 @@ func TestInAppNotificationHandler_UnsupportedEvent(t *testing.T) {
 		t.Errorf("expected 0 notifications for unsupported event, got %d", len(repo.inAppNotifications))
 	}
 }
+
+func TestInAppNotificationHandler_ResolvesTrackingNumberAndSkipsDuplicateDelivery(t *testing.T) {
+	repo := newMockDeliveryRepo()
+	idemp := idempotency.NewMemoryStore()
+	handler := NewInAppNotificationHandler(repo, idemp, nil)
+
+	courierID := "user-courier-1"
+	payload, _ := json.Marshal(InAppNotificationPayload{
+		ParcelID:  "0192e2b3-7c8a-7890-a123-000000000010",
+		CourierID: &courierID,
+	})
+	env := &relay.OutboxEnvelope{
+		EventID:       "0192e2b3-7c8a-7890-a123-000000000011",
+		EventType:     "parcel.assigned.v1",
+		AggregateType: "parcel",
+		AggregateID:   "0192e2b3-7c8a-7890-a123-000000000010",
+		Payload:       payload,
+		OccurredAt:    time.Now().Format(time.RFC3339),
+	}
+	if err := handler(context.Background(), amqp.Delivery{}, env); err != nil {
+		t.Fatalf("unexpected error: %v", err)
+	}
+	if len(repo.inAppNotifications) == 0 || repo.inAppNotifications[0].Body != "You have been assigned parcel SD-20261201-MOCK01 for delivery." {
+		t.Fatalf("expected resolved tracking number in courier notification, got %+v", repo.inAppNotifications)
+	}
+
+	// Secondary delivery sub-event without new_status/tracking_number should not create duplicate notification
+	before := len(repo.inAppNotifications)
+	secEnv := &relay.OutboxEnvelope{
+		EventID:       "0192e2b3-7c8a-7890-a123-000000000012",
+		EventType:     "parcel.delivered.v1",
+		AggregateType: "parcel",
+		AggregateID:   "0192e2b3-7c8a-7890-a123-000000000010",
+		Payload:       []byte(`{"parcel_id":"0192e2b3-7c8a-7890-a123-000000000010","proof_type":"SIGNATURE"}`),
+		OccurredAt:    time.Now().Format(time.RFC3339),
+	}
+	if err := handler(context.Background(), amqp.Delivery{}, secEnv); err != nil {
+		t.Fatalf("unexpected error: %v", err)
+	}
+	if len(repo.inAppNotifications) != before {
+		t.Fatalf("expected duplicate delivery sub-event to be skipped, got %d new notifications", len(repo.inAppNotifications)-before)
+	}
+}

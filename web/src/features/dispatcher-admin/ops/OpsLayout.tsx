@@ -158,7 +158,7 @@ export const OpsLayout: React.FC = () => {
         </header>
 
         <main className="min-w-0 flex-1 px-4 py-5 sm:px-8 sm:py-8 lg:px-10">
-          <div className="mx-auto grid w-full max-w-[1600px] gap-5">{blocked ? <ForbiddenPage /> : <Outlet />}</div>
+          <div className="mx-auto grid w-full max-w-[1600px] grid-cols-1 gap-5">{blocked ? <ForbiddenPage /> : <Outlet />}</div>
         </main>
       </div>
     </div>
