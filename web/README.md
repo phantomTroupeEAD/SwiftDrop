@@ -23,6 +23,13 @@ Customers can open SwiftDrop Assistant using the floating chat icon at the botto
 
 The customer and merchant dashboards share the navigation header with their portal pages. On phones, navigation wraps below the brand and session action. Empty shipment lists link to the next action, and merchant profile errors have an independent retry.
 
+## Optional Google Maps Pin & Location Resolution
+
+- **Configuration (`web/.env.example`):** Set `VITE_GOOGLE_MAPS_API_KEY` to enable interactive Google Maps pin pickers and Places Autocomplete (`country: lk`). When unset, `LocationPicker` (`src/shared/components/LocationPicker.tsx`) is gracefully hidden and all address fields remain manual.
+- **Customer Booking (`BookingPage.tsx`):** Optional `LocationPicker` on both Pickup and Drop-off. Places Autocomplete fills `address_line1`, `city`, `postal_code`, `latitude`, and `longitude`; dragging the pin or pasting a Google Maps link sets `latitude`/`longitude` and only fills empty text fields. Full Google Maps URLs are parsed client-side (`src/shared/lib/google-maps.ts`); short links (`maps.app.goo.gl`, `goo.gl/maps/*`) resolve via `POST /api/v1/locations/resolve-map-link`.
+- **Merchant CSV Import & Docs (`MerchantOrderImport.tsx`, `MerchantDocs.tsx`):** Supports optional `pickup_postal_code`, `pickup_latitude`, `pickup_longitude`, `pickup_map_link`, `dropoff_postal_code`, `dropoff_latitude`, `dropoff_longitude`, and `dropoff_map_link` columns, resolving map links during CSV preview with automatic fallback to postal code.
+- **Courier & Detail Views (`CourierDashboard.tsx`, `CustomerParcelDetailDialog.tsx`, `OrderDetailDialog.tsx`, `ShipmentJourneyDialog.tsx`, `ParcelLookupPanel.tsx`):** Courier tasks show `Directions (Exact pin)` when exact coordinates exist, or both `Directions (Address)` and `Town area` (fallback centroid). Customer, merchant, and ops parcel detail views display a `View pin` link when coordinates are present.
+
 ## Member 6 frontend
 
 The customer and merchant workflows follow [`design.md`](design.md). From `web/`, run `npm ci` and `npm run dev`. Open `/track` for public tracking, `/auth/register` for registration, or sign in as a customer or merchant to open the corresponding portal. The static prototypes and `/design-preview` are separate review surfaces.

@@ -122,14 +122,18 @@ print(response.json())`;
     "phone": "+94770000004",
     "address": "42 Galle Road",
     "city": "Colombo",
-    "postal_code": "00300"
+    "postal_code": "00300",
+    "latitude": 6.9068,
+    "longitude": 79.8524
   },
   "dropoff": {
     "name": "Nimal Fernando",
     "phone": "+94770000005",
     "address": "12 Peradeniya Road",
     "city": "Kandy",
-    "postal_code": "20000"
+    "postal_code": "20000",
+    "latitude": 7.2906,
+    "longitude": 80.6337
   },
   "parcel": {
     "weight_kg": 1.75,
@@ -209,7 +213,7 @@ def verify_webhook_signature(payload_bytes, received_signature, secret):
 }`;
 
   const csvTemplateHeader =
-    'merchant_reference,pickup_name,pickup_phone,pickup_address,pickup_city,pickup_zone_id,dropoff_name,dropoff_phone,dropoff_address,dropoff_city,dropoff_zone_id,weight_kg,length_cm,width_cm,height_cm,description\\r\\n';
+    'merchant_reference,pickup_name,pickup_phone,pickup_address,pickup_city,pickup_postal_code,pickup_zone_id,pickup_latitude,pickup_longitude,pickup_map_link,dropoff_name,dropoff_phone,dropoff_address,dropoff_city,dropoff_postal_code,dropoff_zone_id,dropoff_latitude,dropoff_longitude,dropoff_map_link,weight_kg,length_cm,width_cm,height_cm,description\r\n';
 
   const sampleCsvData = `merchant_reference,pickup_name,pickup_phone,pickup_address,pickup_city,pickup_zone_id,dropoff_name,dropoff_phone,dropoff_address,dropoff_city,dropoff_zone_id,weight_kg,length_cm,width_cm,height_cm,description
 "ORD-2026-1001","Colombo Tech Stores","+94770000004","42, Galle Road","Colombo","LK-11","Nimal Fernando","+94770000005","12, Peradeniya Road","Kandy","LK-21","1.50","25.0","15.0","10.0","Electronics - Wireless Keyboard"
@@ -389,6 +393,18 @@ def verify_webhook_signature(payload_bytes, received_signature, secret):
                           <TableCell>Requires <code className="font-mono">name</code>, <code className="font-mono">phone</code>, <code className="font-mono">address</code>, <code className="font-mono">city</code>.</TableCell>
                         </TableRow>
                         <TableRow>
+                          <TableCell className="font-mono text-xs">pickup.latitude / longitude</TableCell>
+                          <TableCell>number</TableCell>
+                          <TableCell>Optional</TableCell>
+                          <TableCell>Paired WGS84 coordinates (<code className="font-mono">-90..90</code>, <code className="font-mono">-180..180</code>).</TableCell>
+                        </TableRow>
+                        <TableRow>
+                          <TableCell className="font-mono text-xs">dropoff.latitude / longitude</TableCell>
+                          <TableCell>number</TableCell>
+                          <TableCell>Optional</TableCell>
+                          <TableCell>Paired WGS84 coordinates (<code className="font-mono">-90..90</code>, <code className="font-mono">-180..180</code>).</TableCell>
+                        </TableRow>
+                        <TableRow>
                           <TableCell className="font-mono text-xs">parcel.weight_kg</TableCell>
                           <TableCell>number</TableCell>
                           <TableCell>Required</TableCell>
@@ -460,8 +476,8 @@ def verify_webhook_signature(payload_bytes, received_signature, secret):
               </a>
             </div>
             <ul className="list-disc list-inside space-y-1 text-xs text-text-muted pl-1">
-              <li>Header row must contain all 16 column names in exact order. Extra or missing columns will cause rejection.</li>
-              <li>Every field except <code className="font-mono">merchant_reference</code> is strictly required.</li>
+              <li>Header row must include the 15 required columns. Optional columns (<code className="font-mono">merchant_reference</code>, <code className="font-mono">*_postal_code</code>, <code className="font-mono">*_latitude</code>, <code className="font-mono">*_longitude</code>, <code className="font-mono">*_map_link</code>) may be included in any order or omitted.</li>
+              <li>Google Maps links in <code className="font-mono">pickup_map_link</code> / <code className="font-mono">dropoff_map_link</code> are resolved during CSV preview with automatic fallback to postal code if omitted or unresolved.</li>
               <li>Enclose values containing commas (e.g. street addresses) in double quotes: <code className="font-mono">&quot;42, Galle Road&quot;</code>.</li>
               <li>Phone numbers must follow E.164 international format: <code className="font-mono">+94771234567</code>.</li>
               <li>Weight must be between <code className="font-mono">0.01</code> and <code className="font-mono">30.00</code> kg; parcel dimensions must be between <code className="font-mono">0.01</code> and <code className="font-mono">150.00</code> cm.</li>
@@ -469,7 +485,7 @@ def verify_webhook_signature(payload_bytes, received_signature, secret):
           </div>
 
           <div className="space-y-2 mt-4">
-            <h3 className="font-semibold text-sm">16-Column Schema Reference</h3>
+            <h3 className="font-semibold text-sm">CSV Column Schema Reference</h3>
             <div className="m6-scroll" tabIndex={0} role="region" aria-label="CSV columns reference table">
               <Table className="m6-table" aria-label="CSV column reference">
                 <TableHeader>
@@ -593,6 +609,27 @@ def verify_webhook_signature(payload_bytes, received_signature, secret):
                     <TableCell>String</TableCell>
                     <TableCell><Badge variant="default">Required</Badge></TableCell>
                     <TableCell>Item contents summary (e.g. <code className="font-mono">Electronics - Wireless Keyboard</code>).</TableCell>
+                  </TableRow>
+                  <TableRow>
+                    <TableCell className="font-mono text-xs">17–18</TableCell>
+                    <TableCell className="font-mono text-xs font-semibold">pickup_postal_code / dropoff_postal_code</TableCell>
+                    <TableCell>String</TableCell>
+                    <TableCell><Badge variant="outline">Optional</Badge></TableCell>
+                    <TableCell>5-digit Sri Lankan postal code (e.g. <code className="font-mono">00300</code>). Defaults to <code className="font-mono">00100</code>.</TableCell>
+                  </TableRow>
+                  <TableRow>
+                    <TableCell className="font-mono text-xs">19–22</TableCell>
+                    <TableCell className="font-mono text-xs font-semibold">pickup_latitude / pickup_longitude / dropoff_latitude / dropoff_longitude</TableCell>
+                    <TableCell>Decimal</TableCell>
+                    <TableCell><Badge variant="outline">Optional</Badge></TableCell>
+                    <TableCell>Paired WGS84 coordinates (e.g. <code className="font-mono">6.9271</code>, <code className="font-mono">79.8612</code>).</TableCell>
+                  </TableRow>
+                  <TableRow>
+                    <TableCell className="font-mono text-xs">23–24</TableCell>
+                    <TableCell className="font-mono text-xs font-semibold">pickup_map_link / dropoff_map_link</TableCell>
+                    <TableCell>URL</TableCell>
+                    <TableCell><Badge variant="outline">Optional</Badge></TableCell>
+                    <TableCell>Google Maps URL or <code className="font-mono">maps.app.goo.gl</code> short link; resolved during CSV preview with fallback to postal code.</TableCell>
                   </TableRow>
                 </TableBody>
               </Table>

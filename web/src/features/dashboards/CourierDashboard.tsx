@@ -2,6 +2,7 @@ import { useEffect, useRef, useState, type FormEvent } from 'react';
 import { useAuth } from '@/app/providers/AuthContext';
 import { PortalHeader } from '@/features/customer-merchant/portal/PortalLayout';
 import { portalRequest, errorMessage, statusLabel } from '@/features/customer-merchant/portal/api';
+import { googleMapsPinUrl, googleMapsQueryUrl, hasCoordinates } from '@/shared/lib/google-maps';
 import { Button } from '@/shared/components/ui/button';
 import { Badge } from '@/shared/components/ui/badge';
 import { Card, CardHeader, CardContent } from '@/shared/components/ui/card';
@@ -20,6 +21,11 @@ import {
 type Task = {
   parcel_id: string; tracking_number: string; current_status: string;
   recipient_name: string; recipient_phone: string; delivery_street: string; delivery_city: string;
+  delivery_postal_code?: string;
+  delivery_latitude?: number;
+  delivery_longitude?: number;
+  fallback_latitude?: number;
+  fallback_longitude?: number;
   handling_instructions?: string;
   attempt_count?: number;
 };
@@ -433,7 +439,9 @@ export function CourierDashboard() {
       {tasks?.map(task => {
         const active = panel?.id === task.parcel_id ? panel.type : undefined;
         const path = encodeURIComponent(task.parcel_id);
-        const address = [task.delivery_street, task.delivery_city].filter(Boolean).join(', ');
+        const address = [task.delivery_street, task.delivery_city, task.delivery_postal_code].filter(Boolean).join(', ');
+        const hasExactPin = hasCoordinates(task.delivery_latitude, task.delivery_longitude);
+        const hasFallbackPin = hasCoordinates(task.fallback_latitude, task.fallback_longitude);
         return <Card key={task.parcel_id} data-testid="courier-task">
           <CardHeader className="flex flex-row flex-wrap items-center justify-between gap-2">
             <h3 className="break-all font-mono font-semibold">{task.tracking_number}</h3>
@@ -441,11 +449,56 @@ export function CourierDashboard() {
           </CardHeader>
           <CardContent className="space-y-3">
             <p className="font-medium">{task.recipient_name}</p>
-            <p className="text-text-muted">{address}</p>
+            <div className="flex flex-wrap items-center gap-2">
+              <p className="text-text-muted">{address}</p>
+              {hasExactPin ? (
+                <Badge variant="success">Exact pin</Badge>
+              ) : hasFallbackPin ? (
+                <Badge variant="neutral">Town area</Badge>
+              ) : null}
+            </div>
             {task.handling_instructions && <p>{task.handling_instructions}</p>}
-            <div className="grid grid-cols-2 gap-2">
-              {task.recipient_phone && <Button asChild variant="outline" className="min-h-11"><a href={'tel:' + task.recipient_phone}>Call recipient</a></Button>}
-              {address && <Button asChild variant="outline" className="min-h-11"><a href={'https://www.google.com/maps/search/?api=1&query=' + encodeURIComponent(address)} target="_blank" rel="noreferrer">Directions</a></Button>}
+            <div className="flex flex-wrap gap-2">
+              {task.recipient_phone && <Button asChild variant="outline" className="min-h-11 flex-1"><a href={'tel:' + task.recipient_phone}>Call recipient</a></Button>}
+              {hasExactPin ? (
+                <Button asChild variant="outline" className="min-h-11 flex-1">
+                  <a
+                    href={googleMapsPinUrl(task.delivery_latitude!, task.delivery_longitude!)}
+                    target="_blank"
+                    rel="noreferrer"
+                    aria-label={`Directions (Exact pin) for ${task.tracking_number}`}
+                  >
+                    Directions (Exact pin)
+                  </a>
+                </Button>
+              ) : (
+                <>
+                  {address && (
+                    <Button asChild variant="outline" className="min-h-11 flex-1">
+                      <a
+                        href={googleMapsQueryUrl(address)}
+                        target="_blank"
+                        rel="noreferrer"
+                        aria-label={`Directions (Address) for ${task.tracking_number}`}
+                      >
+                        Directions (Address)
+                      </a>
+                    </Button>
+                  )}
+                  {hasFallbackPin && (
+                    <Button asChild variant="outline" className="min-h-11 flex-1">
+                      <a
+                        href={googleMapsPinUrl(task.fallback_latitude!, task.fallback_longitude!)}
+                        target="_blank"
+                        rel="noreferrer"
+                        aria-label={`Town area fallback location for ${task.tracking_number}`}
+                      >
+                        Town area
+                      </a>
+                    </Button>
+                  )}
+                </>
+              )}
             </div>
             {((task.attempt_count ?? 0) > 0 || task.current_status === 'ATTEMPT_FAILED') && (
               <Button

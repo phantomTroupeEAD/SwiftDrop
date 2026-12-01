@@ -14,6 +14,7 @@ import {
 } from 'lucide-react';
 import { useAuth } from '@/app/providers/AuthContext';
 import { ProofPhotoPreview } from '@/features/customer-merchant/portal/ProofPhotoPreview';
+import { googleMapsPinUrl, hasCoordinates } from '@/shared/lib/google-maps';
 import { Badge } from '@/shared/components/ui/badge';
 import { Button } from '@/shared/components/ui/button';
 import {
@@ -352,12 +353,38 @@ export const ShipmentJourneyDialog: React.FC<ShipmentJourneyDialogProps> = ({
                     {parcel.pickup?.address_line1
                       ? `${parcel.pickup.address_line1}, ${parcel.pickup.city} ${parcel.pickup.postal_code}`
                       : zoneLabel(parcel.origin_zone_id)}
+                    {hasCoordinates(parcel.pickup?.latitude, parcel.pickup?.longitude) && (
+                      <>
+                        {' '}
+                        <a
+                          href={googleMapsPinUrl(parcel.pickup!.latitude!, parcel.pickup!.longitude!)}
+                          target="_blank"
+                          rel="noreferrer"
+                          className="inline-flex items-center gap-0.5 font-mono tabular-nums text-primary hover:underline"
+                        >
+                          View pin <ExternalLink size={11} aria-hidden="true" />
+                        </a>
+                      </>
+                    )}
                   </div>
                   <div>
                     <span className="font-medium text-text">Dropoff:</span>{' '}
                     {parcel.dropoff?.address_line1
                       ? `${parcel.dropoff.address_line1}, ${parcel.dropoff.city} ${parcel.dropoff.postal_code}`
                       : tracking?.destination.city || zoneLabel(parcel.destination_zone_id)}
+                    {hasCoordinates(parcel.dropoff?.latitude, parcel.dropoff?.longitude) && (
+                      <>
+                        {' '}
+                        <a
+                          href={googleMapsPinUrl(parcel.dropoff!.latitude!, parcel.dropoff!.longitude!)}
+                          target="_blank"
+                          rel="noreferrer"
+                          className="inline-flex items-center gap-0.5 font-mono tabular-nums text-primary hover:underline"
+                        >
+                          View pin <ExternalLink size={11} aria-hidden="true" />
+                        </a>
+                      </>
+                    )}
                   </div>
                 </div>
               </div>

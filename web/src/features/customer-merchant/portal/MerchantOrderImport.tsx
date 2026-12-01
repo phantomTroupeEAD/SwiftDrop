@@ -5,13 +5,44 @@ import { Button } from '@/shared/components/ui/button';
 import { useRef, useState } from 'react';
 import { errorMessage, portalRequest } from './api';
 import { PortalErrorMessage } from './PortalLayout';
+import {
+  hasCoordinates,
+  isShortGoogleMapsUrl,
+  parseGoogleMapsUrl,
+  resolveGoogleMapsLink,
+} from '@/shared/lib/google-maps';
+
+const requiredColumns = [
+  'pickup_name', 'pickup_phone', 'pickup_address', 'pickup_city', 'pickup_zone_id',
+  'dropoff_name', 'dropoff_phone', 'dropoff_address', 'dropoff_city', 'dropoff_zone_id',
+  'weight_kg', 'length_cm', 'width_cm', 'height_cm', 'description',
+] as const;
+
+const optionalColumns = [
+  'merchant_reference',
+  'pickup_postal_code', 'pickup_latitude', 'pickup_longitude', 'pickup_map_link',
+  'dropoff_postal_code', 'dropoff_latitude', 'dropoff_longitude', 'dropoff_map_link',
+] as const;
 
 const columns = [
-  'merchant_reference', 'pickup_name', 'pickup_phone', 'pickup_address', 'pickup_city', 'pickup_zone_id',
-  'dropoff_name', 'dropoff_phone', 'dropoff_address', 'dropoff_city', 'dropoff_zone_id', 'weight_kg', 'length_cm', 'width_cm', 'height_cm', 'description',
+  'merchant_reference',
+  'pickup_name', 'pickup_phone', 'pickup_address', 'pickup_city', 'pickup_postal_code', 'pickup_zone_id',
+  'pickup_latitude', 'pickup_longitude', 'pickup_map_link',
+  'dropoff_name', 'dropoff_phone', 'dropoff_address', 'dropoff_city', 'dropoff_postal_code', 'dropoff_zone_id',
+  'dropoff_latitude', 'dropoff_longitude', 'dropoff_map_link',
+  'weight_kg', 'length_cm', 'width_cm', 'height_cm', 'description',
 ] as const;
+
 type Column = typeof columns[number];
-type Row = { line: number; key: string; fields: Record<Column, string>; result?: string; error?: string; validation?: string };
+type Row = {
+  line: number;
+  key: string;
+  fields: Record<Column, string>;
+  locationNote?: string;
+  result?: string;
+  error?: string;
+  validation?: string;
+};
 const template = columns.join(',') + '\r\n';
 
 function createIdempotencyKey(): string {
@@ -92,7 +123,7 @@ function parseCsv(text: string) {
     const idx = normalizedHeader.indexOf(col);
     if (idx !== -1) columnIndex.set(col, idx);
   }
-  const missingHeaders = columns.filter(col => col !== 'merchant_reference' && !columnIndex.has(col));
+  const missingHeaders = requiredColumns.filter(col => !columnIndex.has(col));
   if (missingHeaders.length > 0) {
     throw new Error(`Missing required CSV column(s): ${missingHeaders.join(', ')}.`);
   }
@@ -119,11 +150,34 @@ function parseCsv(text: string) {
       height_cm: stripUnit(rawFields.height_cm, 'cm'),
     };
 
+    for (const prefix of ['pickup', 'dropoff'] as const) {
+      const latKey = `${prefix}_latitude` as const;
+      const lngKey = `${prefix}_longitude` as const;
+      const linkKey = `${prefix}_map_link` as const;
+      if ((!fields[latKey] || !fields[lngKey]) && fields[linkKey]) {
+        const parsed = parseGoogleMapsUrl(fields[linkKey]);
+        if (parsed) {
+          fields[latKey] = String(parsed.latitude);
+          fields[lngKey] = String(parsed.longitude);
+        }
+      }
+    }
+
     const bounded = (val: string, max: number) => {
       const n = Number(val);
       return Number.isFinite(n) && n >= 0.01 && n <= max;
     };
-    const missingCells = columns.filter(column => column !== 'merchant_reference' && !fields[column]);
+    const optionalSet = new Set<string>(optionalColumns);
+    const missingCells = columns.filter(column => !optionalSet.has(column) && !fields[column]);
+
+    const validateCoordPair = (latRaw: string, lngRaw: string, label: string): string | undefined => {
+      if (!latRaw && !lngRaw) return undefined;
+      if (!latRaw || !lngRaw) return `${label} latitude and longitude must both be provided.`;
+      const lat = Number(latRaw);
+      const lng = Number(lngRaw);
+      if (!hasCoordinates(lat, lng)) return `${label} coordinates must be valid (-90..90, -180..180).`;
+      return undefined;
+    };
 
     let validation: string | undefined;
     if (missingCells.length > 0) {
@@ -132,10 +186,17 @@ function parseCsv(text: string) {
       validation = 'Enter valid Sri Lankan phone numbers (e.g. 077 123 4567 or +94771234567).';
     } else if (![fields.pickup_zone_id, fields.dropoff_zone_id].every(zone => /^ZONE_[A-Z0-9_]{2,27}$/.test(zone))) {
       validation = 'Zone IDs must look like ZONE_BTM_01 (letters, numbers, underscores).';
+    } else if ((fields.pickup_postal_code && !/^\d{5}$/.test(fields.pickup_postal_code)) ||
+      (fields.dropoff_postal_code && !/^\d{5}$/.test(fields.dropoff_postal_code))) {
+      validation = 'Optional postal codes must be 5 digits (e.g. 00100).';
     } else if (!bounded(fields.weight_kg, 30)) {
       validation = 'Weight must be 0.01 to 30 kg.';
     } else if (![fields.length_cm, fields.width_cm, fields.height_cm].every(val => bounded(val, 150))) {
       validation = 'Each dimension must be 0.01 to 150 cm.';
+    } else {
+      validation =
+        validateCoordPair(fields.pickup_latitude, fields.pickup_longitude, 'Pickup') ??
+        validateCoordPair(fields.dropoff_latitude, fields.dropoff_longitude, 'Dropoff');
     }
     return { line, key: createIdempotencyKey(), fields, validation };
   });
@@ -163,12 +224,45 @@ export function MerchantOrderImport({ token, onComplete }: { token: string | nul
           setLoading(true);
           try {
             if (file.size > 256_000) throw new Error('Choose a CSV file smaller than 256 KB.');
-            setRows(parseCsv((await file.text()).replace(/^\uFEFF/, '')));
+            const parsed = parseCsv((await file.text()).replace(/^\uFEFF/, ''));
+            const resolvedRows = await Promise.all(
+              parsed.map(async row => {
+                if (row.validation) return row;
+                const updatedFields = { ...row.fields };
+                let fallbackUsed = false;
+                for (const prefix of ['pickup', 'dropoff'] as const) {
+                  const latKey = `${prefix}_latitude` as const;
+                  const lngKey = `${prefix}_longitude` as const;
+                  const linkKey = `${prefix}_map_link` as const;
+                  const link = updatedFields[linkKey];
+                  if ((!updatedFields[latKey] || !updatedFields[lngKey]) && link) {
+                    if (isShortGoogleMapsUrl(link)) {
+                      try {
+                        const coords = await resolveGoogleMapsLink(link, token);
+                        updatedFields[latKey] = String(coords.latitude);
+                        updatedFields[lngKey] = String(coords.longitude);
+                      } catch {
+                        fallbackUsed = true;
+                      }
+                    } else {
+                      fallbackUsed = true;
+                    }
+                  }
+                }
+                return {
+                  ...row,
+                  fields: updatedFields,
+                  locationNote: fallbackUsed ? 'Map link unresolved; using postal code fallback.' : undefined,
+                };
+              }),
+            );
+            setRows(resolvedRows);
           } catch (cause) { setError(cause instanceof Error ? cause.message : 'Could not read this CSV file.'); }
           finally { setLoading(false); }
         }} />
     </label>
     <PortalErrorMessage message={error} />
+    {loading && <p role="status" className="text-sm text-text-muted">Reading CSV and resolving map links…</p>}
     {rows.length > 0 && <>
       <p role="status">{rows.filter(row => row.result).length} of {rows.filter(row => !row.validation).length} valid orders submitted.</p>
       {busy && <progress className="w-full" aria-label="CSV submission progress" max={rows.filter(row => !row.validation).length}
@@ -179,7 +273,7 @@ export function MerchantOrderImport({ token, onComplete }: { token: string | nul
           <TableCell>{row.line}</TableCell><TableCell>{row.fields.dropoff_city}</TableCell>
           <TableCell><Badge variant={row.validation || row.error ? 'error' : 'success'}>
             {row.validation ? 'Invalid' : row.result ? 'Submitted' : row.error ? 'Failed' : 'Ready'}
-          </Badge> {row.validation || row.error || row.result}</TableCell>
+          </Badge> {row.validation || row.error || row.result || row.locationNote}</TableCell>
         </TableRow>)}</TableBody>
       </Table>
       <div className="m6-actions">
@@ -192,14 +286,21 @@ export function MerchantOrderImport({ token, onComplete }: { token: string | nul
             let submitted = 0;
             try {
               for (const row of rows.filter(item => !item.result && !item.validation)) {
-                const contact = (prefix: 'pickup' | 'dropoff') => ({
-                  name: row.fields[`${prefix}_name`],
-                  phone: normalizeSriLankanPhone(row.fields[`${prefix}_phone`]),
-                  address_lines: [row.fields[`${prefix}_address`]],
-                  city: row.fields[`${prefix}_city`],
-                  postal_code: '00100',
-                  zone_id: normalizeZoneId(row.fields[`${prefix}_zone_id`]),
-                });
+                const contact = (prefix: 'pickup' | 'dropoff') => {
+                  const latRaw = row.fields[`${prefix}_latitude`];
+                  const lngRaw = row.fields[`${prefix}_longitude`];
+                  const lat = latRaw ? Number(latRaw) : undefined;
+                  const lng = lngRaw ? Number(lngRaw) : undefined;
+                  return {
+                    name: row.fields[`${prefix}_name`],
+                    phone: normalizeSriLankanPhone(row.fields[`${prefix}_phone`]),
+                    address_lines: [row.fields[`${prefix}_address`]],
+                    city: row.fields[`${prefix}_city`],
+                    postal_code: row.fields[`${prefix}_postal_code`] || '00100',
+                    zone_id: normalizeZoneId(row.fields[`${prefix}_zone_id`]),
+                    ...(hasCoordinates(lat, lng) ? { latitude: lat, longitude: lng } : {}),
+                  };
+                };
                 let result: string | undefined;
                 let failure: string | undefined;
                 try {
