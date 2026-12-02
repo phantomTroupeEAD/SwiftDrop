@@ -61,25 +61,12 @@ export function SwiftDropLogoMark({ className }: { className?: string }) {
     >
       <svg width="20" height="20" viewBox="0 0 32 32" fill="none">
         <path
-          d="M16 5.5L25 10.75V21.25L16 26.5L7 21.25V10.75L16 5.5Z"
-          stroke="currentColor"
-          strokeWidth="2"
-          strokeLinejoin="round"
+          d="M9.5 9.5H23.5L19.5 14.5H13.5L11 17.5L7 12.5C6.3 11.6 7 9.5 9.5 9.5Z"
+          fill="currentColor"
         />
         <path
-          d="M7.5 11L16 16M16 16L24.5 11M16 16V26"
-          stroke="currentColor"
-          strokeWidth="1.6"
-          strokeLinecap="round"
-          strokeLinejoin="round"
-          opacity="0.6"
-        />
-        <path
-          d="M12.5 12.25L19.5 12.25L16 16L20.5 16L14 22.5"
-          className="stroke-chrome-foreground"
-          strokeWidth="2.2"
-          strokeLinecap="round"
-          strokeLinejoin="round"
+          d="M22.5 22.5H8.5L12.5 17.5H18.5L21 14.5L25 19.5C25.7 20.4 25 22.5 22.5 22.5Z"
+          className="fill-chrome-foreground"
         />
       </svg>
     </span>

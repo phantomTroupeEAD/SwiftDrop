@@ -108,6 +108,8 @@ export const LandingPage: React.FC = () => {
   const [previewStage, setPreviewStage] = useState<RouteProgressStage>('out_for_delivery');
   const [activeStoryIndex, setActiveStoryIndex] = useState(0);
   const [navVisible, setNavVisible] = useState(true);
+  const [isAtTop, setIsAtTop] = useState(true);
+  const [navInteracting, setNavInteracting] = useState(false);
   const [isDark, setIsDark] = useState<boolean>(() => {
     if (typeof document !== 'undefined') {
       return document.documentElement.getAttribute('data-theme') === 'dark';
@@ -125,7 +127,9 @@ export const LandingPage: React.FC = () => {
       ticking = true;
       window.requestAnimationFrame(() => {
         const y = window.scrollY || 0;
-        if (y < 56) {
+        const atTop = y < 56;
+        setIsAtTop(atTop);
+        if (atTop) {
           setNavVisible(true);
         } else if (y > lastScrollY.current + 6) {
           setNavVisible(false);
@@ -139,6 +143,15 @@ export const LandingPage: React.FC = () => {
     window.addEventListener('scroll', onScroll, { passive: true });
     return () => window.removeEventListener('scroll', onScroll);
   }, []);
+
+  // Auto-hide navbar after 3s of no interaction when scrolled away from top
+  useEffect(() => {
+    if (!navVisible || isAtTop || navInteracting) return;
+    const timer = window.setTimeout(() => {
+      setNavVisible(false);
+    }, 3000);
+    return () => window.clearTimeout(timer);
+  }, [navVisible, isAtTop, navInteracting]);
 
   useEffect(() => {
     const root = document.documentElement;
@@ -181,15 +194,39 @@ export const LandingPage: React.FC = () => {
 
   return (
     <div data-role="PUBLIC" className="min-h-screen bg-canvas text-text transition-colors duration-150">
-      {/* Auto-hide on scroll down, auto-reveal on scroll up Floating Navbar */}
+      {/* Feathered top-edge blur synced with floating navbar visibility */}
       <div
+        aria-hidden="true"
+        className={
+          navVisible
+            ? 'tp-top-nav-blur pointer-events-none fixed inset-x-0 top-0 z-30 h-28 opacity-100 transition-opacity duration-300'
+            : 'tp-top-nav-blur pointer-events-none fixed inset-x-0 top-0 z-30 h-28 opacity-0 transition-opacity duration-300'
+        }
+      />
+
+      {/* Auto-hide on scroll down or 3s idle away from top; auto-reveal on scroll up */}
+      <div
+        onMouseEnter={() => setNavInteracting(true)}
+        onMouseLeave={() => setNavInteracting(false)}
+        onFocus={() => setNavInteracting(true)}
+        onBlur={(e) => {
+          if (!e.currentTarget.contains(e.relatedTarget)) {
+            setNavInteracting(false);
+          }
+        }}
         className={
           navVisible
             ? 'sticky top-4 z-40 mx-auto max-w-screen-2xl translate-y-0 px-4 opacity-100 transition-[transform,opacity] duration-200 sm:px-8 lg:px-12'
             : 'pointer-events-none sticky top-4 z-40 mx-auto max-w-screen-2xl -translate-y-24 px-4 opacity-0 transition-[transform,opacity] duration-200 focus-within:pointer-events-auto focus-within:translate-y-0 focus-within:opacity-100 sm:px-8 lg:px-12'
         }
       >
-        <header className="flex items-center justify-between gap-4 rounded-full border border-border bg-surface/95 px-4 py-2 shadow-sm sm:px-6">
+        <header
+          className={
+            isAtTop
+              ? 'flex items-center justify-between gap-4 rounded-full border border-border bg-surface px-4 py-2 shadow-sm sm:px-6'
+              : 'flex items-center justify-between gap-4 rounded-full border border-border-strong bg-surface px-4 py-2 shadow-md sm:px-6'
+          }
+        >
           <Link
             to="/"
             className="flex items-center gap-2.5 font-display text-base font-semibold tracking-tight text-text"
