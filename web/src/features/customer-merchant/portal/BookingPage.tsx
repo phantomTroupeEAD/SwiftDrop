@@ -1,6 +1,6 @@
 import { Textarea } from '@/shared/components/ui/textarea';
 import { useEffect, useRef, useState, type FormEvent } from 'react';
-import { FileText, Package, Shirt } from 'lucide-react';
+import { FileText, MapPin, Package, PenLine, Shirt } from 'lucide-react';
 import { Link, useSearchParams } from 'react-router-dom';
 import { useAuth } from '@/app/providers/AuthContext';
 import { Input } from '@/shared/components/ui/input';
@@ -58,6 +58,10 @@ export function BookingPage() {
     return dimension >= 0.01 && dimension <= 150 ? String(dimension) : '';
   };
   const [category, setCategory] = useState('');
+  const [addressMode, setAddressMode] = useState<{ pickup: 'manual' | 'map'; dropoff: 'manual' | 'map' }>({
+    pickup: 'manual',
+    dropoff: 'manual',
+  });
   const [step, setStep] = useState(0);
   const [draft, setDraft] = useState<Record<string, string>>(() => ({
     service: params.get('service_type') === 'EXPRESS' ? 'EXPRESS' : 'STANDARD',
@@ -295,55 +299,124 @@ export function BookingPage() {
         <Stepper steps={steps} current={step} />
         <form className="rounded-2xl border border-border bg-surface p-4 sm:p-6" onSubmit={event => { void advance(event); }} data-testid="booking-wizard">
           {step === 0 && <div className="grid gap-5 md:grid-cols-2">
-            {contacts.map(([prefix, label]) => <fieldset key={prefix} disabled={pending} className="min-w-0 rounded-xl border border-border bg-surface-subtle px-4 pb-4 pt-2">
-              <legend className="px-2 text-base font-semibold">{label === 'Sender' ? 'Pickup address' : 'Delivery address'}</legend>
-              <div className="grid gap-3 sm:grid-cols-2">
-              {fields.map(([field, name, type]) => {
-                const key = prefix + '-' + field;
-                return <label className={`space-y-1.5 text-sm font-medium ${field === 'address' ? 'sm:col-span-2' : ''}`} key={key}>
-                  <span className="block">{name}</span>
-                  <Input required type={type} name={key} value={draft[key] ?? ''} data-testid={`booking-${key}-input`}
-                    placeholder={field === 'postal' ? 'e.g. 00100' : field === 'phone' ? 'e.g. +94771234567' : undefined}
-                    autoComplete={`section-${prefix} ${addressAutocomplete[field]}`}
-                    inputMode={field === 'postal' ? 'numeric' : undefined}
-                    pattern={field === 'postal' ? '[0-9]{5}' : field === 'phone' ? '[+]?[0-9]{9,15}' : undefined}
-                    maxLength={field === 'postal' ? 5 : undefined}
-                    onChange={event => change(key, event.target.value)} />
-                </label>;
-              })}
-              </div>
-              <BookingZone postal={value(prefix + '-postal')} selected={value(prefix + '-postal-zone')}
-                onSelect={id => change(prefix + '-postal-zone', id)} />
-              <LocationPicker
-                label={label === 'Sender' ? 'Pickup' : 'Delivery'}
-                token={accessToken}
-                disabled={pending}
-                testIdPrefix={`booking-${prefix}-location`}
-                value={{
-                  address_line1: draft[prefix + '-address'] ?? '',
-                  city: draft[prefix + '-city'] ?? '',
-                  postal_code: draft[prefix + '-postal'] ?? '',
-                  latitude: draft[prefix + '-lat'] ? Number(draft[prefix + '-lat']) : undefined,
-                  longitude: draft[prefix + '-lng'] ? Number(draft[prefix + '-lng']) : undefined,
-                }}
-                onChange={patch => {
-                  setDraft(previous => {
-                    const next = { ...previous };
-                    if (patch.address_line1 !== undefined) next[prefix + '-address'] = patch.address_line1;
-                    if (patch.city !== undefined) next[prefix + '-city'] = patch.city;
-                    if (patch.postal_code !== undefined) {
-                      next[prefix + '-postal'] = patch.postal_code;
-                      next[prefix + '-postal-zone'] = '';
-                    }
-                    if ('latitude' in patch) next[prefix + '-lat'] = patch.latitude !== undefined ? String(patch.latitude) : '';
-                    if ('longitude' in patch) next[prefix + '-lng'] = patch.longitude !== undefined ? String(patch.longitude) : '';
-                    return next;
-                  });
-                  if (patch.postal_code !== undefined) setQuote(undefined);
-                  setError('');
-                }}
-              />
-            </fieldset>)}
+            {contacts.map(([prefix, label]) => {
+              const mode = addressMode[prefix];
+              const contactFields = fields.filter(([field]) => field === 'name' || field === 'phone');
+              const locationFields = fields.filter(([field]) => field !== 'name' && field !== 'phone');
+              return <fieldset key={prefix} disabled={pending} className="min-w-0 space-y-3 rounded-xl border border-border bg-surface-subtle px-4 pb-4 pt-2">
+                <legend className="px-2 text-base font-semibold">{label === 'Sender' ? 'Pickup address' : 'Delivery address'}</legend>
+                <div className="grid gap-3 sm:grid-cols-2">
+                  {contactFields.map(([field, name, type]) => {
+                    const key = prefix + '-' + field;
+                    return <label className="space-y-1.5 text-sm font-medium" key={key}>
+                      <span className="block">{name}</span>
+                      <Input required type={type} name={key} value={draft[key] ?? ''} data-testid={`booking-${key}-input`}
+                        placeholder={field === 'phone' ? 'e.g. +94771234567' : undefined}
+                        autoComplete={`section-${prefix} ${addressAutocomplete[field]}`}
+                        pattern={field === 'phone' ? '[+]?[0-9]{9,15}' : undefined}
+                        onChange={event => change(key, event.target.value)} />
+                    </label>;
+                  })}
+                </div>
+
+                <div className="space-y-1.5">
+                  <span className="block text-xs font-medium text-text-muted">Address input method</span>
+                  <div
+                    className="grid grid-cols-2 gap-1 rounded-lg border border-border bg-surface-active p-1"
+                    role="group"
+                    aria-label={`${label === 'Sender' ? 'Pickup' : 'Delivery'} location method`}
+                  >
+                    <Button
+                      type="button"
+                      variant="ghost"
+                      aria-pressed={mode === 'manual'}
+                      data-testid={`booking-${prefix}-mode-manual`}
+                      className={`min-h-10 justify-center gap-2 rounded-md text-xs sm:text-sm ${
+                        mode === 'manual'
+                          ? 'border border-border bg-surface font-semibold text-text hover:bg-surface'
+                          : 'border border-transparent bg-transparent font-medium text-text-muted hover:bg-surface-subtle hover:text-text'
+                      }`}
+                      onClick={() => setAddressMode(prev => ({ ...prev, [prefix]: 'manual' }))}
+                    >
+                      <PenLine className="h-4 w-4 shrink-0" aria-hidden="true" />
+                      Enter address
+                    </Button>
+                    <Button
+                      type="button"
+                      variant="ghost"
+                      aria-pressed={mode === 'map'}
+                      data-testid={`booking-${prefix}-mode-map`}
+                      className={`min-h-10 justify-center gap-2 rounded-md text-xs sm:text-sm ${
+                        mode === 'map'
+                          ? 'border border-border bg-surface font-semibold text-text hover:bg-surface'
+                          : 'border border-transparent bg-transparent font-medium text-text-muted hover:bg-surface-subtle hover:text-text'
+                      }`}
+                      onClick={() => setAddressMode(prev => ({ ...prev, [prefix]: 'map' }))}
+                    >
+                      <MapPin className="h-4 w-4 shrink-0" aria-hidden="true" />
+                      Search on map
+                    </Button>
+                  </div>
+                </div>
+
+                {mode === 'map' && (
+                  <LocationPicker
+                    label={label === 'Sender' ? 'Pickup' : 'Delivery'}
+                    token={accessToken}
+                    disabled={pending}
+                    alwaysExpanded
+                    overwriteOnPin
+                    testIdPrefix={`booking-${prefix}-location`}
+                    value={{
+                      address_line1: draft[prefix + '-address'] ?? '',
+                      city: draft[prefix + '-city'] ?? '',
+                      postal_code: draft[prefix + '-postal'] ?? '',
+                      latitude: draft[prefix + '-lat'] ? Number(draft[prefix + '-lat']) : undefined,
+                      longitude: draft[prefix + '-lng'] ? Number(draft[prefix + '-lng']) : undefined,
+                    }}
+                    onChange={patch => {
+                      setDraft(previous => {
+                        const next = { ...previous };
+                        if (patch.address_line1 !== undefined) next[prefix + '-address'] = patch.address_line1;
+                        if (patch.city !== undefined) next[prefix + '-city'] = patch.city;
+                        if (patch.postal_code !== undefined) {
+                          next[prefix + '-postal'] = patch.postal_code;
+                          next[prefix + '-postal-zone'] = '';
+                        }
+                        if ('latitude' in patch) next[prefix + '-lat'] = patch.latitude !== undefined ? String(patch.latitude) : '';
+                        if ('longitude' in patch) next[prefix + '-lng'] = patch.longitude !== undefined ? String(patch.longitude) : '';
+                        return next;
+                      });
+                      if (patch.postal_code !== undefined) setQuote(undefined);
+                      setError('');
+                    }}
+                  />
+                )}
+
+                {mode === 'map' && (
+                  <p className="pt-1 text-xs font-medium text-text-muted">
+                    Resolved address <span className="font-normal">(verify or edit if needed)</span>
+                  </p>
+                )}
+                <div className="grid gap-3 sm:grid-cols-2">
+                  {locationFields.map(([field, name, type]) => {
+                    const key = prefix + '-' + field;
+                    return <label className={`space-y-1.5 text-sm font-medium ${field === 'address' ? 'sm:col-span-2' : ''}`} key={key}>
+                      <span className="block">{name}</span>
+                      <Input required type={type} name={key} value={draft[key] ?? ''} data-testid={`booking-${key}-input`}
+                        placeholder={field === 'postal' ? 'e.g. 00100' : undefined}
+                        autoComplete={`section-${prefix} ${addressAutocomplete[field]}`}
+                        inputMode={field === 'postal' ? 'numeric' : undefined}
+                        pattern={field === 'postal' ? '[0-9]{5}' : undefined}
+                        maxLength={field === 'postal' ? 5 : undefined}
+                        onChange={event => change(key, event.target.value)} />
+                    </label>;
+                  })}
+                </div>
+                <BookingZone postal={value(prefix + '-postal')} selected={value(prefix + '-postal-zone')}
+                  onSelect={id => change(prefix + '-postal-zone', id)} />
+              </fieldset>;
+            })}
           </div>}
           {step === 1 && <fieldset className="m6-grid" disabled={pending}>
             <div className="col-span-full">

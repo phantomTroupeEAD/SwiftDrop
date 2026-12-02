@@ -116,6 +116,28 @@ export async function resolveGoogleMapsLink(
   throw new Error('Paste a Google Maps link with coordinates or a maps.app.goo.gl short link.');
 }
 
+export async function fetchNearestPostalCode(
+  lat: number,
+  lng: number,
+  token: string | null,
+  signal?: AbortSignal,
+): Promise<{ postal_code: string; town_name: string } | null> {
+  if (!token || !hasCoordinates(lat, lng)) return null;
+  try {
+    const params = new URLSearchParams({ lat: String(lat), lng: String(lng) });
+    const res = await portalRequest<{ postal_code: string; town_name: string }>(
+      `/locations/nearest-postal-code?${params.toString()}`,
+      { token, signal },
+    );
+    if (res?.postal_code && /^\d{5}$/.test(res.postal_code)) {
+      return res;
+    }
+    return null;
+  } catch {
+    return null;
+  }
+}
+
 export function googleMapsPinUrl(lat: number, lng: number): string {
   return `https://www.google.com/maps/search/?api=1&query=${encodeURIComponent(`${lat},${lng}`)}`;
 }
