@@ -33,6 +33,7 @@ type Handler struct {
 	merchantReader        application.MerchantReader
 	deliverySummaryReader application.DeliverySummaryReader
 	proofObjectReader     application.ProofObjectReader
+	postalCentroidReader  application.PostalCentroidReader
 	mapLinkClient         *http.Client
 }
 
@@ -78,6 +79,12 @@ func (h *Handler) WithDeliverySummaryReader(reader application.DeliverySummaryRe
 // WithProofObjectReader attaches an optional storage reader for streaming proof-of-delivery photos.
 func (h *Handler) WithProofObjectReader(reader application.ProofObjectReader) *Handler {
 	h.proofObjectReader = reader
+	return h
+}
+
+// WithPostalCentroidReader attaches an optional reader for nearest Sri Lankan postal-code lookup.
+func (h *Handler) WithPostalCentroidReader(reader application.PostalCentroidReader) *Handler {
+	h.postalCentroidReader = reader
 	return h
 }
 

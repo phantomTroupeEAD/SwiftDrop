@@ -54,4 +54,8 @@ func RegisterRoutes(mux *http.ServeMux, h *Handler, sec *identitytransport.Secur
 	mux.Handle("POST /api/v1/locations/resolve-map-link", sec.Authenticate(
 		bookingRoles(http.HandlerFunc(h.ResolveMapLink)),
 	))
+
+	mux.Handle("GET /api/v1/locations/nearest-postal-code", sec.Authenticate(
+		bookingRoles(http.HandlerFunc(h.NearestPostalCode)),
+	))
 }

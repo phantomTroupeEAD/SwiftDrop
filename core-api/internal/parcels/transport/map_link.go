@@ -250,3 +250,52 @@ func isPublicIP(ip net.IP) bool {
 	}
 	return true
 }
+
+// NearestPostalCode godoc
+// @Summary      Find nearest Sri Lankan postal code for coordinates
+// @Description  Returns the closest Sri Lankan postal code centroid from postal_code_centroids for the given latitude and longitude.
+// @Tags         parcels
+// @Produce      json
+// @Security     BearerAuth
+// @Param        lat query number true "Latitude (-90 to 90)"
+// @Param        lng query number true "Longitude (-180 to 180)"
+// @Success      200 {object} httpx.DataEnvelope "Nearest postal code and town"
+// @Failure      400 {object} httpx.ErrorEnvelope "Invalid lat/lng parameters"
+// @Failure      401 {object} httpx.ErrorEnvelope "Missing or invalid Bearer token"
+// @Failure      403 {object} httpx.ErrorEnvelope "Forbidden role"
+// @Failure      404 {object} httpx.ErrorEnvelope "No postal code centroid found"
+// @Router       /api/v1/locations/nearest-postal-code [get]
+func (h *Handler) NearestPostalCode(w http.ResponseWriter, r *http.Request) {
+	if _, errSpec := requireAuthenticatedPrincipal(r.Context()); errSpec != nil {
+		writeErrorSpec(w, r, *errSpec)
+		return
+	}
+
+	lat, err := strconv.ParseFloat(strings.TrimSpace(r.URL.Query().Get("lat")), 64)
+	if err != nil || lat < -90 || lat > 90 {
+		httpx.WriteError(w, r, http.StatusBadRequest, "VALIDATION_ERROR", "invalid lat query parameter", httpx.ErrorDetail{Field: "lat", Issue: "must be a number between -90 and 90"})
+		return
+	}
+	lng, err := strconv.ParseFloat(strings.TrimSpace(r.URL.Query().Get("lng")), 64)
+	if err != nil || lng < -180 || lng > 180 {
+		httpx.WriteError(w, r, http.StatusBadRequest, "VALIDATION_ERROR", "invalid lng query parameter", httpx.ErrorDetail{Field: "lng", Issue: "must be a number between -180 and 180"})
+		return
+	}
+
+	if h.postalCentroidReader == nil {
+		httpx.WriteError(w, r, http.StatusNotFound, "POSTAL_CODE_NOT_FOUND", "postal centroid lookup is not configured")
+		return
+	}
+
+	nearest, err := h.postalCentroidReader.FindNearest(r.Context(), lat, lng)
+	if err != nil {
+		httpx.WriteError(w, r, http.StatusInternalServerError, "INTERNAL_ERROR", "failed to look up nearest postal code")
+		return
+	}
+	if nearest == nil {
+		httpx.WriteError(w, r, http.StatusNotFound, "POSTAL_CODE_NOT_FOUND", "no postal code centroid found")
+		return
+	}
+
+	_ = httpx.WriteData(w, http.StatusOK, nearest)
+}
