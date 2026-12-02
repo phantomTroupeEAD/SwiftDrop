@@ -1,6 +1,7 @@
 import { Textarea } from '@/shared/components/ui/textarea';
 import { useEffect, useRef, useState, type FormEvent } from 'react';
 import { FileText, MapPin, Package, PenLine, Shirt } from 'lucide-react';
+import { SwiftDropLogoMark } from '@/shared/components/vectors/TransitVectors';
 import { Link, useSearchParams } from 'react-router-dom';
 import { useAuth } from '@/app/providers/AuthContext';
 import { Input } from '@/shared/components/ui/input';
@@ -284,6 +285,10 @@ export function BookingPage() {
         <PortalErrorMessage message={receiptError} />
         {receipt && <Dialog open onOpenChange={open => { if (!open) setReceipt(undefined); }}>
           <DialogContent className="space-y-4 p-6" data-testid="booking-receipt">
+          <div className="flex items-center gap-2.5 border-b border-border pb-3">
+            <SwiftDropLogoMark className="size-7" />
+            <span className="font-display text-base font-semibold tracking-tight text-text">SwiftDrop</span>
+          </div>
           <DialogTitle>Booking receipt</DialogTitle>
           <DialogDescription>{booking.tracking_number}</DialogDescription>
           <dl>

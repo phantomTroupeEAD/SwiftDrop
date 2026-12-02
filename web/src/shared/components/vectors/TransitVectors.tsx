@@ -54,7 +54,7 @@ export function SwiftDropLogoMark({ className }: { className?: string }) {
   return (
     <span
       className={cn(
-        'inline-grid size-8 shrink-0 place-items-center rounded-sm bg-chrome text-primary transition-transform duration-150',
+        'inline-grid size-8 shrink-0 place-items-center rounded-sm bg-chrome text-chrome-accent transition-transform duration-150',
         className
       )}
       aria-hidden="true"

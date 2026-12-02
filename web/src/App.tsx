@@ -18,6 +18,7 @@ import { MerchantDocs } from '@/features/customer-merchant/portal/MerchantDocs';
 import { TrackingPage } from '@/features/customer-merchant/portal/TrackingPage';
 import { DesignSystemPage } from '@/features/design-system/DesignSystemPage';
 import { NotificationsPage } from '@/features/notifications/NotificationsPage';
+import { SwiftDropLoader } from '@/shared/components/vectors/SwiftDropLoader';
 // TEMP-M7-OPS-ROUTES (import): ops workspace for ADMIN and DISPATCHER. Remove with the line below.
 import { opsRoutes } from '@/features/dispatcher-admin/ops/opsRoutes';
 
@@ -55,14 +56,14 @@ function MerchantSessionGate({ children }: { children: React.ReactNode }) {
   }, [user?.id, user?.role, refreshSession]);
 
   if (user?.role === 'MERCHANT') return <>{children}</>;
-  if (user?.role === 'CUSTOMER' && !attempted) return <p role="status">Checking merchant access…</p>;
+  if (user?.role === 'CUSTOMER' && !attempted) return <SwiftDropLoader label="Opening merchant console…" />;
   if (user?.role === 'CUSTOMER') return <p className="p-5">If your application was approved, <Link to="/auth/login" className="underline">sign in again to open your merchant dashboard</Link>.</p>;
   return <Navigate to="/dashboard" replace />;
 }
 
 const ProtectedRoute: React.FC<{ children: React.ReactNode; role?: Role }> = ({ children, role }) => {
   const { isAuthenticated, isRestoringSession, user } = useAuth();
-  if (isRestoringSession) return <p role="status">Restoring your session…</p>;
+  if (isRestoringSession) return <SwiftDropLoader label="Restoring your session…" />;
   if (!isAuthenticated) {
     return <Navigate to="/auth/login" replace />;
   }
@@ -184,11 +185,37 @@ export const AppRoutes: React.FC = () => {
   );
 };
 
+function RouteTransitionSplash() {
+  const { pathname } = useLocation();
+  const [visible, setVisible] = React.useState(() => {
+    if (typeof window !== 'undefined' && window.matchMedia('(prefers-reduced-motion: reduce)').matches) {
+      return false;
+    }
+    return true;
+  });
+  const isFirstMount = React.useRef(true);
+
+  React.useEffect(() => {
+    if (typeof window !== 'undefined' && window.matchMedia('(prefers-reduced-motion: reduce)').matches) {
+      setVisible(false);
+      return;
+    }
+    const duration = isFirstMount.current ? 550 : 280;
+    isFirstMount.current = false;
+    setVisible(true);
+    const timer = window.setTimeout(() => setVisible(false), duration);
+    return () => window.clearTimeout(timer);
+  }, [pathname]);
+
+  return <SwiftDropLoader overlay visible={visible} label="Loading page…" />;
+}
+
 export const App: React.FC = () => {
   return (
     <AuthProvider>
       <NotificationProvider>
         <BrowserRouter>
+          <RouteTransitionSplash />
           <AppRoutes />
           <Toaster />
         </BrowserRouter>

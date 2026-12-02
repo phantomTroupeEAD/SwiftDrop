@@ -198,31 +198,66 @@ Status badges **always pair a semantic dot or 14px Lucide icon + crisp label + s
 
 ---
 
-## 5. Non-Delayed Motion, Micro-Interactions & Vector Visual System
+## 5. Non-Delayed Motion, Micro-Interactions, Brand Identity & Vector Visual System
 
 ### 5.1 Motion Physics & Performance Contract
 Motion in SwiftDrop is **functional, tactile, and instantaneous**—never sluggish or decorative:
-- **Zero-delay feedback (`≤100ms`):** Button press (`scale(0.98)` over `80ms`), checkbox tick draw (`stroke-dashoffset` `120ms`), copy-to-clipboard icon morph (`120ms`).
+- **Zero-delay feedback (`≤100ms`):** Button hover lift (`-1px` via `.tp-press`) and tactile press (`scale(0.98)` over `80ms`), card hover lift (`-2px` + `--border-strong` via `.tp-card-interactive`), CTA arrow glide (`group-hover:translate-x-0.5`), checkbox tick draw (`stroke-dashoffset` `120ms`), copy-to-clipboard icon morph (`120ms`).
 - **Snap-in transitions (`150ms–220ms`):** Dropdowns, popovers, and tooltips scale from `0.97` to `1` + `opacity: 0 → 1` along `cubic-bezier(0.22, 1, 0.36, 1)` originating from the trigger anchor.
 - **Asymmetric exits (`120ms`):** Closing modals/menus is faster than opening (`cubic-bezier(0.4, 0, 1, 1)`), keeping the UI feeling weightless.
+- **Image Stage Crossfades (`300ms`):** Stacked photography layers transition smoothly with `scale-105 opacity-0 → scale-100 opacity-100` (`transition-[opacity,transform] duration-300`), with `alt` text scoped strictly to the active frame.
 - **Live Telemetry Micro-Interactions:**
-  - *Active Transit Radar Ring:* Single subtle `1.5s` expanding ring on the *current* active milestone node only when an SSE stream is live—never on static badges.
-  - *Number Tweening:* KPI counters animate smoothly (`200ms`) on live SSE updates with `tabular-nums` so columns never shift.
-  - *Animated Route Vector:* Public & Private Tracking hero renders a crisp SVG origin-to-destination arc with animated dashed progress (`stroke-dashoffset`) synced to parcel completion percentage.
+  - *Active Transit Radar Ring:* Single subtle `1.8s` expanding ring (`.tp-radar-ring`) on the *current* active milestone node only when an SSE stream is live—never on static badges.
+  - *Animated Route Vector:* Public & Private Tracking hero renders a crisp SVG origin-to-destination arc with animated dashed progress (`.tp-route-dash`) synced to parcel completion percentage.
   - *Drag-and-Drop Magnetic Snap:* Dispatcher assignment targets highlight with a `2px` dashed `--primary` border and `scale(1.01)` lift on drag-over, snapping cleanly on drop with an optimistic sync spinner → checkmark.
 - **Reduced Motion:** `@media (prefers-reduced-motion: reduce)` disables all transforms/keyframes while preserving instant opacity/state swaps.
 
-### 5.2 Vector Art, Imagery & Visual Asset System
-- **No generic stock blobs or AI illustrations.** All custom graphics follow a unified **1.5px stroke geometric vector language** using CSS token colors (`currentColor`, `--primary`, `--border-strong`):
-  1. **Hero Route Vector (`<RouteHeroGraphic />`):** Interactive dark/light cartographic grid with origin pin, hub nodes, animated parcel marker, and live ETA telemetry callout.
-  2. **Empty-State Vectors (`<EmptyStateVector variant="..." />`):**
-     - `no-parcels`: Isometric 1.5px wireframe parcel box + dashed origin path.
-     - `no-webhooks`: Two server nodes linked by a dashed data line.
-     - `no-route-match`: Radar sweep reticle + filter clear prompt.
-     - `no-failed-deliveries`: Clean shield + checkmark (positive zero-exception state).
-  3. **Courier POD Camera Reticle:** Corner-bracket viewfinder overlay (`rgba(255,255,255,0.85)`) guiding package + door framing.
-  4. **Signature Pad Baseline:** Subtle dashed baseline + `×` sign-here marker inside the touch canvas.
-  5. **Cartographic Maps:** Custom-styled Google Maps / Mapbox light & dark-mono tile themes with high-contrast route polylines (`3px` `--primary`), origin/destination vector pins, and clustered terminal markers.
+### 5.2 Brand Logo ("S + Drop" Monogram) & Placement Governance
+- **Geometry (`web/public/swiftdrop-logo.svg` & `<SwiftDropLogoMark />`):** A crisp two-plane geometric monogram inside a `32×32` viewBox on `--chrome` (`#0B1120` / `#05070B`):
+  1. Upper forward-slanted aerodynamic wing in `text-chrome-accent` (`#38BDF8`), representing speed and directional transit.
+  2. Lower precision parcel-drop base in `fill-chrome-foreground` (`#F8FAFC`), completing a negative-space **"S"** and drop point.
+  - *Cross-Role Contrast Invariant:* Because `<SwiftDropLogoMark />` uses `text-chrome-accent` (`#38BDF8`) rather than role-scoped `--primary`, it maintains `>7:1` two-tone legibility across all 6 roles (including `ADMIN`) in both Light and Dark themes.
+- **Required Placements:**
+  - HTML `<head>` `icon` and `apple-touch-icon` (`/swiftdrop-logo.svg`)
+  - All primary brand headers (`LandingPage`, `DesignSystemPage`, `PortalLayout`, `OpsLayout`, `AdminShell`, `DashboardLayout`, `LoginPage`, `RegisterPage`, `ForgotPasswordPage`)
+  - Printable customer/merchant receipts (`BookingPage` `booking-receipt` modal header)
+- **Prohibited Placements:** Never force the brand logo into dense data tables, KPI stat cards, form inputs, or domain content icons (use Lucide `<Package />` for generic parcel metadata).
+
+### 5.3 Animated Brand Loader & Page Transitions (`<SwiftDropLoader />`)
+- **Visual:** Centered `56×56px` `--chrome` emblem container with animated S + Drop planes (`.tp-logo-wing`, `.tp-logo-drop`), `SwiftDrop` wordmark (`font-display`), and an indeterminate `--primary` progress hairline (`.tp-loader-bar`).
+- **Usage Moments:**
+  1. **Initial App Boot (`550ms`):** `<RouteTransitionSplash />` in `App.tsx` displays the animated overlay before revealing the landing page or initial route.
+  2. **Session Restoration & Role Gates:** `ProtectedRoute` (`isRestoringSession`) and `MerchantSessionGate` render full-screen `<SwiftDropLoader />` with accessible `role="status"` announcements.
+  3. **Route Transitions (`280ms`):** Navigating to a new route triggers a brief, non-blocking overlay fade (`pointer-events-none` on exit). Skipped automatically when `prefers-reduced-motion: reduce` is active.
+
+### 5.4 Interactive Background Canvas & Vector Visual System
+- **5-Layer `<TransitNetworkCanvas />` (Hero Background):**
+  1. *Interactive Dot Grid:* `30px` high-DPI dot matrix illuminating and scaling in `--primary` within a `145px` pointer radius.
+  2. *Eased Bezier Dispatch Lanes:* 6 curved corridors linking regional hubs (`CMB`, `NEG`, `GAL`, `KDY`, `TRN`, `MTR`) with `easeInOutQuad` parcel packets and directional trails.
+  3. *Geometric Hub Markers:* `10px` diamond sorting nodes with mono hub tags (`≥768px`).
+  4. *Scroll Parallax:* Passive scroll Y-offset (`scrollY * 0.08`, capped at `48px`).
+  5. *Arrival Radar Ripples:* Expanding concentric rings and fleeting mono route pings (`CMB → NEG`) on packet arrival.
+  - *HCI Calm-Zone Masking:* An elliptical attenuation mask lowers canvas opacity (`0.2`) directly behind the centered hero copy and search bar so text contrast stays crisp, rising to `1.0` in the peripheral field. Theme-reactive via `MutationObserver`, capped at `dpr: 2`, pauses when `document.hidden`, static single frame under `prefers-reduced-motion`.
+- **Directional Image Scrims & White-Text Overlay Invariant:**
+  - `.tp-photo-scrim` (bottom-up dark gradient), `.tp-chrome-scrim` (horizontal `--chrome` mask), and `.tp-surface-scrim` (horizontal `--surface` mask) ensure foreground readability over embedded photography.
+  - **All text placed directly over photography** (hero stage captions, scroll-story overlays) **must use `text-chrome-foreground` (`#F8FAFC`) and `text-chrome-accent` (`#38BDF8`)** so it remains crisp white in both Light and Dark themes.
+- **Vector Components (`web/src/shared/components/vectors/TransitVectors.tsx`):**
+  1. **Hero Route Vector (`<RouteHeroGraphic />`):** Interactive cartographic grid with origin pin, hub nodes, animated parcel marker, and `ROUTE {pct}%` telemetry callout.
+  2. **Empty-State Vectors (`<EmptyStateVector variant="..." />`):** `no-parcels`, `no-webhooks`, `no-route-match`, `no-failed-deliveries`.
+  3. **Courier POD Camera Reticle & Signature Pad Baseline:** Geometric corner-bracket viewfinder and dashed sign-here guide.
+
+### 5.5 Photography Cadence & HCI Placement Policy
+SwiftDrop uses **matching, domain-authentic photography as often as possible** wherever it reinforces trust, spatial context, or stage clarity—**without ever crossing UX or HCI boundaries**:
+
+- **High-Value Placements (Use Matching Photography):**
+  - **Landing Page (`/`):** Stage-synced crossfading hero showcase (`/customer-parcel-hero.jpg`, `/feature-smart-sorting.jpg`, `/feature-courier-fleet.jpg`, `/feature-proof-delivery.jpg`), scroll-driven 3-step sticky frame, and ambient scrim-masked Merchant/Coverage bands (`/merchant-fulfillment-hero.jpg`, `/feature-courier-fleet.jpg`).
+  - **Authentication & Onboarding (`/auth/login`, `/auth/register`, `/auth/forgot-password`):** Split-screen or ambient-masked logistics photography (`/login-bg.jpg`, `/courier-delivery-hero.jpg`) keeping form inputs completely unobstructed.
+  - **Customer & Merchant Portals (`/dashboard`, `/portal/book`, `/portal/merchants/apply`):** Contextual portal banners matching the user's role (`/customer-parcel-hero.jpg`, `/merchant-fulfillment-hero.jpg`) using `.tp-chrome-scrim` or `.tp-surface-scrim` so headers and CTAs stay crisp.
+  - **Proof of Delivery & Parcel Inspection (`/portal/tracking`, `ProofPhotoPreview`, `ShipmentJourneyDialog`):** Authentic captured parcel delivery photos framed cleanly in `4:3` / `16:9` containers.
+- **Strict HCI & UX Borders (Where Photography Is Prohibited):**
+  - **Dense Ops Data Grids & Dispatch Queues (`/ops/dispatch`, `/ops/shipments`, `/ops/failed-deliveries`, `/ops/audit`):** Never inject decorative photos into table rows or queue headers; operators rely on rapid scanning, `tabular-nums`, and status badges (Hick's Law).
+  - **Courier Field Action Surfaces (`/courier/dashboard`):** Under direct sunlight (`≥7:1` contrast) and one-handed thumb-zone operation, keep stop cards purely typographic and high-contrast; photography is reserved strictly for the POD camera capture/preview modal.
+  - **Non-Negotiable Technical Guardrails:** Every image container must declare explicit dimensions or aspect ratio (`object-cover`) for `0.00` CLS; overlaid text must sit on `.tp-photo-scrim` / `.tp-chrome-scrim` with `text-chrome-foreground` (`#F8FAFC`); stacked crossfade images must expose `alt` text only on the active frame.
 
 ---
 
@@ -234,7 +269,7 @@ Every route and window in SwiftDrop is mapped below with its layout, primary mom
 
 | Window / Route | Layout & Primary Moment | Key Elements & Mechanisms |
 | :--- | :--- | :--- |
-| **Landing Page** (`/`) | **Scene / Split Hero (1280×800 above-the-fold):** Left: crisp headline (≤7 words), 1-sentence value prop, inline **Track a Parcel** input + CTA, secondary `Book a parcel` link. Right: live `<RouteHeroGraphic />` showing an interactive parcel route simulation. Below fold: 3-column role workflow cards (Customers, Merchants, Fleet), live Zone & Tariff Quick Estimator widget, minimal footer. | Quiet top nav (Wordmark, `Track`, `Book`, `Sign in` text link, `Get started` primary button). Zero marketing bloat or invented stats. |
+| **Landing Page** (`/`) | **Wide Minimalist Centered Layout (`max-w-screen-2xl`):** Floating `rounded-full` pill navbar (`sticky top-4`, solid `bg-surface`—never `/95` opacity on hex tokens) that auto-hides on scroll down or 3s idle away from top, reveals on scroll up or `focus-within`, and pairs with a feathered top-edge blur (`.tp-top-nav-blur`). **Centered Hero** over `<TransitNetworkCanvas />`: 6-word `h1`, 1-line subtitle, pill tracking search bar (`.tp-input-bare` so only the outer pill shows `:focus-visible`), `Book a pickup` pill CTA, and a wide 12-column living showcase (stage-synced crossfading photography with white `text-chrome-foreground` `.tp-photo-scrim` captions + `<RouteHeroGraphic />`). Below fold: **Scroll-driven 3-step story** (`IntersectionObserver` + sticky crossfading photo frame with white overlay), **Wide dual strip** (Island-wide delivery cities + Merchant scale card with `.tp-surface-scrim`/`.tp-chrome-scrim`), and minimal footer. | 100% shadcn/ui primitives; zero developer JSON/postal-prefix bloat on public view; `Book a pickup`, `Track`, `Sign in`, `Apply as a merchant`, Light/Dark toggle. |
 | **Public Tracking** (`/track`, `/track/:trackingNumber`) | **Single-Column Telemetry Card + Route Vector:** Top search bar (`Cmd+K` / focusable) → Summary header card (Tracking ID in mono + Copy button, Status Badge, Origin/Dest **cities only — PII masked**, ETA) → Interactive SVG/Map route progress → Vertical `MilestoneRail` with live SSE indicator dot. | **Privacy Invariant:** Full street addresses, recipient phone numbers, and private notes are strictly omitted. SSE reconnect banner on drop. |
 | **Sign In** (`/auth/login`) | **Centered Split Auth Card (max-w-md):** Clean surface card on subtle cartographic grid backdrop. Email + Password (with show/hide toggle), `Forgot password?` link, `Sign in` primary button, `Create account` link. | Inline field validation on blur/submit; `401` invalid credentials banner with `role="alert"`; loading state locks inputs. |
 | **Create Account** (`/auth/register`) | **Centered Auth Card:** Full name, Email, Phone, Password (with live strength meter), Confirm Password, Role default (`CUSTOMER`), Submit CTA. | Real-time password rules checklist; duplicate email `409` inline error with direct `Sign in instead` link. |
@@ -313,7 +348,7 @@ Every interactive element in `@/shared/components/ui/` and feature views **must*
 ### 7.2 Form Controls (`Input`, `Textarea`, `Select`, `NativeSelect`, `Checkbox`, `Switch`)
 - **Default:** `--surface` fill, `1px` `--border-strong` (`≥3:1` contrast), `8px` radius, `40px` height (`48px` in Courier PWA).
 - **Hover:** Border darkens one step toward `--text`.
-- **Focus-Visible:** `2px` `--ring` border/ring, zero blur glow.
+- **Focus-Visible:** `2px` `--ring` border/ring, zero blur glow. For compound pill search bars (`<form className="rounded-full focus-within:ring-2 ...">`), apply `.tp-input-bare` to the inner `<Input>` so only the outer pill renders a single unified focus ring.
 - **Filled:** `--text` primary ink; mono font for tracking/postal/currency/API keys.
 - **Invalid / Error:** `--danger` border + inline `FieldError` below (`role="alert"`, `aria-invalid="true"`, `aria-describedby` linked).
 - **Disabled / Read-Only:** `--surface-subtle` fill, `--text-subtle` ink, `cursor-not-allowed` (disabled) or `cursor-default` (read-only).

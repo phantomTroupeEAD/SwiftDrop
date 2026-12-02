@@ -283,6 +283,37 @@
   }
 }
 
+@keyframes tpLogoWing {
+  0%, 100% {
+    transform: translate(0, 0);
+    opacity: 1;
+  }
+  50% {
+    transform: translate(2px, -1.5px);
+    opacity: 0.85;
+  }
+}
+
+@keyframes tpLogoDrop {
+  0%, 100% {
+    transform: translate(0, 0);
+    opacity: 1;
+  }
+  50% {
+    transform: translate(-2px, 1.5px);
+    opacity: 0.92;
+  }
+}
+
+@keyframes tpLoaderSlide {
+  0% {
+    transform: translateX(-100%);
+  }
+  100% {
+    transform: translateX(220%);
+  }
+}
+
 @layer utilities {
   /* Explicit Focus Ring Utility */
   .focus-ring {
@@ -315,6 +346,18 @@
 
   .tp-fade-up {
     animation: tpFadeUp var(--duration-normal) var(--ease-out) both;
+  }
+
+  .tp-logo-wing {
+    animation: tpLogoWing 1.2s var(--ease-out) infinite;
+  }
+
+  .tp-logo-drop {
+    animation: tpLogoDrop 1.2s var(--ease-out) infinite;
+  }
+
+  .tp-loader-bar {
+    animation: tpLoaderSlide 1.1s var(--ease-in-out) infinite;
   }
 
   .tp-press {

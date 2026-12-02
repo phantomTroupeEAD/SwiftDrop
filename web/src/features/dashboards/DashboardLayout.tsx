@@ -2,15 +2,15 @@ import React from 'react';
 import { useAuth } from '@/app/providers/AuthContext';
 import { useNavigate } from 'react-router-dom';
 import {
-  Package,
   LogOut,
   Shield,
   Users,
   Truck,
   Store,
   User,
-    Search,
+  Search,
 } from 'lucide-react';
+import { SwiftDropLogoMark } from '@/shared/components/vectors/TransitVectors';
 import { Role } from '@/shared/types/auth';
 import { NotificationBell } from '@/shared/components/NotificationBell';
 
@@ -82,11 +82,9 @@ export const DashboardLayout: React.FC<DashboardLayoutProps> = ({
             className="flex items-center gap-2.5 cursor-pointer"
             onClick={() => navigate(currentCfg.path)}
           >
-            <div className="w-9 h-9 rounded-xl bg-surface-subtle   flex items-center justify-center  ">
-              <Package className="w-5 h-5 text-primary" />
-            </div>
+            <SwiftDropLogoMark />
             <span className="text-xl font-bold tracking-tight text-text hidden sm:inline">
-              Swift<span className="text-primary">Drop</span>
+              SwiftDrop
             </span>
           </div>
 
