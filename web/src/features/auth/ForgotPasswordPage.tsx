@@ -1,5 +1,6 @@
 import React, { useState, useEffect } from 'react';
 import { useNavigate, Link } from 'react-router-dom';
+import { SwiftDropLogoMark } from '@/shared/components/vectors/TransitVectors';
 import {
   Package,
   Eye,
@@ -186,9 +187,7 @@ export const ForgotPasswordPage: React.FC = () => {
             className="inline-flex items-center gap-2.5 font-display text-xl font-bold tracking-tight text-text"
             aria-label="SwiftDrop Home"
           >
-            <span className="grid size-8 place-items-center rounded-sm bg-chrome text-primary">
-              <Package size={17} strokeWidth={2} aria-hidden="true" />
-            </span>
+            <SwiftDropLogoMark />
             SwiftDrop
           </Link>
 

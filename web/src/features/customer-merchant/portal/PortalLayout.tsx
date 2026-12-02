@@ -1,9 +1,10 @@
 import { useEffect, useState, type ReactNode } from 'react';
 import { Link, NavLink, useNavigate } from 'react-router-dom';
-import { LogIn, LogOut, Package } from 'lucide-react';
+import { LogIn, LogOut } from 'lucide-react';
 import { useAuth } from '@/app/providers/AuthContext';
 import { Button } from '@/shared/components/ui/button';
 import { NotificationBell } from '@/shared/components/NotificationBell';
+import { SwiftDropLogoMark } from '@/shared/components/vectors/TransitVectors';
 import { portalRequest, PortalError, statusLabel } from './api';
 
 type PortalProfile = 'public' | 'customer' | 'merchant' | 'dispatcher' | 'courier';
@@ -37,7 +38,7 @@ export function PortalHeader({ profile, applicationStatus }: { profile: PortalPr
   return (
       <header className="m6-header">
         <Link className="m6-brand" to={profile === 'public' ? '/' : '/dashboard'}>
-          <span className="m6-brand-mark"><Package size={19} aria-hidden="true" /></span>
+          <SwiftDropLogoMark />
           SwiftDrop
         </Link>
         <nav aria-label="Portal navigation">

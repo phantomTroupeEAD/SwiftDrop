@@ -1,7 +1,8 @@
 import React from 'react';
-import { LogOut, Package } from 'lucide-react';
+import { LogOut } from 'lucide-react';
 import { Badge } from '@/shared/components/ui/badge';
 import { Button } from '@/shared/components/ui/button';
+import { SwiftDropLogoMark } from '@/shared/components/vectors/TransitVectors';
 import type { User } from '@/shared/types/auth';
 import { useBodyRole } from './useBodyRole';
 
@@ -25,8 +26,8 @@ export const AdminShell: React.FC<AdminShellProps> = ({ user, onSignOut, title, 
       <header className="border-b border-border bg-surface">
         <div className="mx-auto flex w-full max-w-7xl flex-wrap items-center justify-between gap-3 px-4 py-3 sm:px-8 lg:px-10">
           <div className="flex items-center gap-3">
-            <span className="flex items-center gap-2 font-semibold tracking-tight">
-              <Package size={22} strokeWidth={2} className="text-primary" aria-hidden="true" />
+            <span className="flex items-center gap-2.5 font-semibold tracking-tight">
+              <SwiftDropLogoMark />
               SwiftDrop
             </span>
             <Badge variant="secondary">Admin console</Badge>

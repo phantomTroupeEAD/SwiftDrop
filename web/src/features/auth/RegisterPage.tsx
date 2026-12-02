@@ -1,5 +1,6 @@
 import React, { useEffect, useRef, useState } from 'react';
 import { Link, useNavigate } from 'react-router-dom';
+import { SwiftDropLogoMark } from '@/shared/components/vectors/TransitVectors';
 import { useAuth } from '@/app/providers/AuthContext';
 import type { User } from '@/shared/types/auth';
 import {
@@ -297,9 +298,7 @@ export const RegisterPage: React.FC = () => {
             className="inline-flex items-center gap-2.5 font-display text-xl font-bold tracking-tight text-text"
             aria-label="SwiftDrop Home"
           >
-            <span className="grid size-8 place-items-center rounded-sm bg-chrome text-primary">
-              <Package size={17} strokeWidth={2} aria-hidden="true" />
-            </span>
+            <SwiftDropLogoMark />
             SwiftDrop
           </Link>
 

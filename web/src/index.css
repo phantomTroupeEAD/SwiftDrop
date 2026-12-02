@@ -290,6 +290,12 @@
     box-shadow: 0 0 0 2px var(--surface), 0 0 0 4px var(--ring) !important;
   }
 
+  /* Suppress inner input ring when wrapped inside a focus-within pill/container */
+  .tp-input-bare:focus-visible {
+    outline: none !important;
+    box-shadow: none !important;
+  }
+
   /* Transit Precision GPU-only motion utilities */
   .tp-route-dash {
     animation: tpRouteDash 1.4s linear infinite;
@@ -317,8 +323,49 @@
       border-color var(--duration-fast) var(--ease-out),
       color var(--duration-fast) var(--ease-out);
   }
+  .tp-press:hover:not(:disabled) {
+    transform: translateY(-1px);
+  }
   .tp-press:active:not(:disabled) {
     transform: scale(0.98);
+  }
+
+  .tp-card-interactive {
+    transition: transform var(--duration-fast) var(--ease-out),
+      border-color var(--duration-fast) var(--ease-out),
+      background-color var(--duration-fast) var(--ease-out);
+  }
+  .tp-card-interactive:hover {
+    transform: translateY(-2px);
+    border-color: var(--border-strong);
+  }
+
+  /* Directional token scrims for ambient masked photography */
+  .tp-chrome-scrim {
+    background: linear-gradient(
+      95deg,
+      var(--chrome) 18%,
+      color-mix(in srgb, var(--chrome) 92%, transparent) 55%,
+      color-mix(in srgb, var(--chrome) 78%, transparent) 100%
+    );
+  }
+
+  .tp-surface-scrim {
+    background: linear-gradient(
+      95deg,
+      var(--surface) 22%,
+      color-mix(in srgb, var(--surface) 92%, transparent) 60%,
+      color-mix(in srgb, var(--surface) 78%, transparent) 100%
+    );
+  }
+
+  .tp-photo-scrim {
+    background: linear-gradient(
+      0deg,
+      color-mix(in srgb, var(--chrome) 86%, transparent) 0%,
+      color-mix(in srgb, var(--chrome) 32%, transparent) 45%,
+      transparent 100%
+    );
   }
 
   /* Waybill signature pieces: decorative only, always aria-hidden in markup. */

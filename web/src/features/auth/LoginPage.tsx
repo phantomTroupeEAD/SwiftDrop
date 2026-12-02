@@ -6,10 +6,10 @@ import {
   AlertCircle,
   Eye,
   EyeOff,
-  Package,
   ArrowRight,
   Loader2,
 } from 'lucide-react';
+import { SwiftDropLogoMark } from '@/shared/components/vectors/TransitVectors';
 import { Button } from '@/shared/components/ui/button';
 import { Input } from '@/shared/components/ui/input';
 import { Label } from '@/shared/components/ui/label';
@@ -220,9 +220,7 @@ export const LoginPage: React.FC = () => {
             className="inline-flex items-center gap-2.5 font-display text-xl font-bold tracking-tight text-text"
             aria-label="SwiftDrop Home"
           >
-            <span className="grid size-8 place-items-center rounded-sm bg-chrome text-primary">
-              <Package size={17} strokeWidth={2} aria-hidden="true" />
-            </span>
+            <SwiftDropLogoMark />
             SwiftDrop
           </Link>
           <Button asChild variant="ghost" size="sm" className="text-text-muted hover:text-text">

@@ -59,21 +59,28 @@ export function SwiftDropLogoMark({ className }: { className?: string }) {
       )}
       aria-hidden="true"
     >
-      <svg width="18" height="18" viewBox="0 0 24 24" fill="none">
+      <svg width="20" height="20" viewBox="0 0 32 32" fill="none">
         <path
-          d="M12 2.75L20.25 7.5V16.5L12 21.25L3.75 16.5V7.5L12 2.75Z"
+          d="M16 5.5L25 10.75V21.25L16 26.5L7 21.25V10.75L16 5.5Z"
           stroke="currentColor"
-          strokeWidth="1.75"
+          strokeWidth="2"
           strokeLinejoin="round"
         />
         <path
-          d="M3.75 7.5L12 12.25M12 12.25L20.25 7.5M12 12.25V21.25"
+          d="M7.5 11L16 16M16 16L24.5 11M16 16V26"
           stroke="currentColor"
-          strokeWidth="1.75"
+          strokeWidth="1.6"
+          strokeLinecap="round"
+          strokeLinejoin="round"
+          opacity="0.6"
+        />
+        <path
+          d="M12.5 12.25L19.5 12.25L16 16L20.5 16L14 22.5"
+          className="stroke-chrome-foreground"
+          strokeWidth="2.2"
           strokeLinecap="round"
           strokeLinejoin="round"
         />
-        <circle cx="12" cy="12.25" r="2.25" fill="currentColor" />
       </svg>
     </span>
   );

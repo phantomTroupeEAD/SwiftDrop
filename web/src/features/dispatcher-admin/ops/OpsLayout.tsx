@@ -1,10 +1,11 @@
 import React, { useCallback, useEffect, useRef } from 'react';
 import { Link, Navigate, Outlet, useLocation, useNavigate } from 'react-router-dom';
-import { LogOut, Menu, Package } from 'lucide-react';
+import { LogOut, Menu } from 'lucide-react';
 import { useAuth } from '@/app/providers/AuthContext';
 import { Badge } from '@/shared/components/ui/badge';
 import { Button } from '@/shared/components/ui/button';
 import { NotificationBell } from '@/shared/components/NotificationBell';
+import { SwiftDropLogoMark } from '@/shared/components/vectors/TransitVectors';
 import { DropdownMenu, DropdownMenuContent, DropdownMenuItem, DropdownMenuTrigger } from '@/shared/components/ui/dropdown-menu';
 import { cn } from '@/shared/lib/utils';
 import { UNAUTHORIZED_EVENT } from '../api';
@@ -69,9 +70,7 @@ export const OpsLayout: React.FC = () => {
     <div data-role={role} className="flex min-h-screen bg-canvas text-sm text-text">
       <aside className="hidden w-60 shrink-0 flex-col gap-6 bg-chrome px-3 py-5 text-chrome-foreground lg:flex">
         <Link to={homePathFor(role)} className="flex items-center gap-2.5 px-2 font-display text-lg font-bold tracking-tight text-chrome-foreground">
-          <span className="grid size-8 place-items-center rounded-sm bg-chrome-foreground text-primary">
-            <Package size={17} strokeWidth={2} aria-hidden="true" />
-          </span>
+          <SwiftDropLogoMark className="border border-chrome-line" />
           SwiftDrop
         </Link>
         <span className="mx-2 self-start rounded-sm border border-chrome-line px-2 py-1 font-mono text-xs font-medium uppercase tracking-[0.08em] text-chrome-accent">
@@ -137,7 +136,7 @@ export const OpsLayout: React.FC = () => {
                 </DropdownMenu>
               </div>
               <Link to={homePathFor(role)} className="flex items-center gap-2 font-display text-base font-bold tracking-tight lg:hidden">
-                <Package size={20} strokeWidth={2} className="text-primary" aria-hidden="true" />
+                <SwiftDropLogoMark className="size-7" />
                 SwiftDrop
               </Link>
               <Badge variant="secondary" data-testid="ops-role-badge">
