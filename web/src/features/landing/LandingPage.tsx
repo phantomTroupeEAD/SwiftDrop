@@ -1,52 +1,83 @@
-import React, { useState } from 'react';
+import React, { useEffect, useState } from 'react';
 import { Link, useNavigate } from 'react-router-dom';
-import { Check, Package } from 'lucide-react';
+import {
+  ArrowRight,
+  CheckCircle2,
+  Code2,
+  MapPin,
+  Moon,
+  Search,
+  ShieldCheck,
+  Sun,
+  Webhook,
+} from 'lucide-react';
 import { Button } from '@/shared/components/ui/button';
 import { Input } from '@/shared/components/ui/input';
 import { Badge } from '@/shared/components/ui/badge';
+import { Card, CardContent } from '@/shared/components/ui/card';
+import {
+  RouteHeroGraphic,
+  SwiftDropLogoMark,
+  type RouteProgressStage,
+} from '@/shared/components/vectors/TransitVectors';
+import { TransitNetworkCanvas } from '@/shared/components/vectors/TransitNetworkCanvas';
 
-// Public landing page ("Waybill" design, web/design.md). The tracking card in the hero is a
-// labelled example; real tracking happens on /track after the visitor submits a number.
-
-const STEPS = [
+const WORKFLOW_STEPS = [
   {
-    title: 'Get a price',
-    body: 'Enter the weight, size and both addresses. The price comes back before you commit, and it is held for 15 minutes.',
+    step: '01',
+    title: 'Upfront tariff quote',
+    body: 'Calculate exact LKR delivery fees before booking, locked for 15 minutes.',
   },
   {
-    title: 'A courier collects it',
-    body: 'A dispatcher assigns a courier with space on their run. You get a message when the parcel is picked up.',
+    step: '02',
+    title: 'Zone-matched dispatch',
+    body: 'Couriers with live route capacity are assigned and streamed in real time.',
   },
   {
-    title: 'Delivered, with proof',
-    body: 'The courier records who received it and takes a photo. If nobody is home, we try again, up to three attempts.',
+    step: '03',
+    title: 'Verified doorstep proof',
+    body: 'Photo or touch-signature proof recorded on every successful delivery.',
   },
 ];
 
 const HUBS = [
-  { code: 'W', name: 'Western Hub', detail: '3 dispatches daily' },
-  { code: 'C', name: 'Central Hub', detail: '2 dispatches daily' },
-  { code: 'S', name: 'Southern Hub', detail: '2 dispatches daily' },
-  { code: 'EX', name: 'Express lines between hubs', detail: 'Next-day transit' },
+  { code: 'WST', name: 'Western Hub (Colombo)', cadence: '3 dispatches daily' },
+  { code: 'CTR', name: 'Central Hub (Kandy)', cadence: '2 dispatches daily' },
+  { code: 'STH', name: 'Southern Hub (Galle)', cadence: '2 dispatches daily' },
+  { code: 'EXP', name: 'Express Inter-Hub', cadence: 'Next-day transit' },
 ];
 
-const MERCHANT_POINTS = [
-  'Upload a CSV of orders. Rows with problems are listed so you can fix them and retry.',
-  'Create parcels straight from your shop with an API key.',
-  'Get a webhook call each time a parcel changes status.',
+const STAGE_OPTIONS: {
+  id: RouteProgressStage;
+  label: string;
+  eta: string;
+  badgeVariant: 'neutral' | 'active' | 'success';
+}[] = [
+  { id: 'booked', label: 'Booked', eta: 'Pickup at 14:00', badgeVariant: 'neutral' },
+  { id: 'in_transit', label: 'In transit', eta: 'Central Sort at 18:45', badgeVariant: 'active' },
+  { id: 'out_for_delivery', label: 'Out for delivery', eta: 'ETA today at 15:30', badgeVariant: 'active' },
+  { id: 'delivered', label: 'Delivered', eta: 'Signed by K. Silva', badgeVariant: 'success' },
 ];
-
-function BrandMark() {
-  return (
-    <span className="grid size-8 place-items-center rounded-sm bg-chrome text-primary">
-      <Package size={17} strokeWidth={2} aria-hidden="true" />
-    </span>
-  );
-}
 
 export const LandingPage: React.FC = () => {
   const navigate = useNavigate();
   const [trackingNumber, setTrackingNumber] = useState('');
+  const [previewStage, setPreviewStage] = useState<RouteProgressStage>('out_for_delivery');
+  const [isDark, setIsDark] = useState<boolean>(() => {
+    if (typeof document !== 'undefined') {
+      return document.documentElement.getAttribute('data-theme') === 'dark';
+    }
+    return false;
+  });
+
+  useEffect(() => {
+    const root = document.documentElement;
+    if (isDark) {
+      root.setAttribute('data-theme', 'dark');
+    } else {
+      root.removeAttribute('data-theme');
+    }
+  }, [isDark]);
 
   const handleTrackSubmit = (e: React.FormEvent) => {
     e.preventDefault();
@@ -54,25 +85,55 @@ export const LandingPage: React.FC = () => {
     navigate(trimmed ? `/track/${encodeURIComponent(trimmed)}` : '/track');
   };
 
+  const activeStageMeta = STAGE_OPTIONS.find((s) => s.id === previewStage) ?? STAGE_OPTIONS[2];
+
   return (
-    <div data-role="PUBLIC" className="min-h-screen bg-canvas text-text">
-      <header className="border-b border-border px-4 py-4 sm:px-8 lg:px-14">
-        <div className="mx-auto flex max-w-[1600px] flex-wrap items-center justify-between gap-4">
-          <Link to="/" className="flex items-center gap-2.5 font-display text-xl font-bold tracking-tight text-text" aria-label="SwiftDrop home">
-            <BrandMark />
-            SwiftDrop
+    <div data-role="PUBLIC" className="min-h-screen bg-canvas text-text transition-colors duration-150">
+      {/* Minimalist Top Navigation */}
+      <header className="sticky top-0 z-30 border-b border-border bg-surface">
+        <div className="mx-auto flex max-w-6xl items-center justify-between gap-4 px-4 py-3 sm:px-8">
+          <Link
+            to="/"
+            className="flex items-center gap-2.5 font-display text-lg font-semibold tracking-tight text-text"
+            aria-label="SwiftDrop home"
+          >
+            <SwiftDropLogoMark />
+            <span>SwiftDrop</span>
           </Link>
-          <nav aria-label="Main" className="hidden items-center gap-8 text-sm font-medium text-text-muted md:flex">
-            <Link to="/track" className="hover:text-text">Track a parcel</Link>
-            <Link to="/portal/book" className="hover:text-text">Send a parcel</Link>
-            <a href="#merchants" className="hover:text-text">For merchants</a>
-            <a href="#coverage" className="hover:text-text">Where we deliver</a>
+
+          <nav aria-label="Main navigation" className="hidden items-center gap-7 text-sm font-medium text-text-muted md:flex">
+            <Link to="/track" className="transition-colors hover:text-text">
+              Track
+            </Link>
+            <Link to="/portal/book" className="transition-colors hover:text-text">
+              Book
+            </Link>
+            <a href="#merchants" className="transition-colors hover:text-text">
+              Merchants
+            </a>
+            <a href="#coverage" className="transition-colors hover:text-text">
+              Coverage
+            </a>
           </nav>
+
           <div className="flex items-center gap-3">
-            <Button asChild variant="outline">
-              <Link to="/auth/login">Sign in</Link>
+            <Button
+              type="button"
+              variant="ghost"
+              size="icon"
+              onClick={() => setIsDark((prev) => !prev)}
+              aria-label={isDark ? 'Switch to light mode' : 'Switch to dark mode'}
+              className="tp-press"
+            >
+              {isDark ? <Sun size={17} /> : <Moon size={17} />}
             </Button>
-            <Button asChild>
+            <Link
+              to="/auth/login"
+              className="hidden text-sm font-medium text-text-muted transition-colors hover:text-text sm:inline-block"
+            >
+              Sign in
+            </Link>
+            <Button asChild size="sm" className="h-9 px-4 tp-press">
               <Link to="/portal/book">Book a pickup</Link>
             </Button>
           </div>
@@ -80,178 +141,256 @@ export const LandingPage: React.FC = () => {
       </header>
 
       <main>
-        <section className="px-4 py-16 sm:px-8 lg:px-14 lg:py-24">
-          <div className="mx-auto grid max-w-[1600px] items-center gap-12 lg:grid-cols-[1.1fr_0.9fr] lg:gap-16">
-            <div className="flex flex-col gap-7">
-              <p className="font-mono text-sm font-medium tracking-[0.04em] text-primary-hover">
-                ISLAND-WIDE PARCEL DELIVERY · SRI LANKA
-              </p>
-              <h1 className="font-display text-5xl font-bold leading-none tracking-tighter md:text-6xl lg:text-7xl">
-                Book a pickup in minutes. Follow it to the door.
-              </h1>
-              <p className="max-w-xl text-lg leading-relaxed text-text-muted">
-                See the price before you book, hand the parcel to a courier at your door, and watch every step until it is delivered.
-              </p>
-              <div className="flex flex-wrap gap-3">
-                <Button asChild size="lg">
-                  <Link to="/portal/book">Book a pickup</Link>
-                </Button>
-                <Button asChild size="lg" variant="outline">
-                  <Link to="/portal/merchants/apply">Apply as a merchant</Link>
-                </Button>
-              </div>
-            </div>
+        {/* Centered Minimalist Hero with 5-Layer HCI-Validated Transit Canvas */}
+        <section className="relative overflow-hidden border-b border-border">
+          <div className="absolute inset-0 overflow-hidden">
+            <TransitNetworkCanvas className="h-full w-full" />
+          </div>
 
-            <section aria-labelledby="track-title" className="overflow-hidden rounded-md border border-text bg-surface">
-              <div className="flex items-center justify-between bg-chrome px-5 py-3.5 text-chrome-foreground">
-                <h2 id="track-title" className="font-mono text-sm font-semibold tracking-[0.06em]">TRACK A PARCEL</h2>
-                <span className="font-mono text-xs text-chrome-muted">NO SIGN-IN NEEDED</span>
-              </div>
-              <form onSubmit={handleTrackSubmit} className="grid gap-2 border-b border-dashed border-border-strong px-5 py-6" role="search" aria-label="Track a parcel">
-                <label htmlFor="landing-tracking" className="text-sm font-semibold">Tracking number</label>
-                <div className="flex gap-2.5">
-                  <Input
-                    id="landing-tracking"
-                    value={trackingNumber}
-                    onChange={(e) => setTrackingNumber(e.target.value)}
-                    placeholder="SD-20261111-000001"
-                    autoComplete="off"
-                    className="h-12 font-mono text-base"
-                  />
-                  <Button type="submit" size="lg" className="h-12">Track</Button>
+          <div className="relative mx-auto max-w-5xl px-4 pb-16 pt-14 sm:px-8 sm:pt-20 lg:pb-20">
+            {/* Centered Copy & Tracking Action */}
+            <div className="mx-auto max-w-2xl space-y-6 text-center tp-fade-up">
+              <h1 className="font-display text-4xl font-semibold leading-tight tracking-tight text-text sm:text-5xl lg:text-6xl">
+                Precision parcel delivery, tracked to the door
+              </h1>
+
+              <p className="mx-auto max-w-xl text-base leading-relaxed text-text-muted sm:text-lg">
+                Quote transparent rates upfront, schedule doorstep pickup, and follow every milestone live.
+              </p>
+
+              <form
+                onSubmit={handleTrackSubmit}
+                role="search"
+                aria-label="Track a parcel"
+                className="mx-auto max-w-xl rounded-md border border-border-strong bg-surface p-1.5 focus-within:ring-2 focus-within:ring-ring focus-within:ring-offset-2"
+              >
+                <div className="flex flex-col gap-2 sm:flex-row">
+                  <div className="relative flex-1">
+                    <Search
+                      size={16}
+                      className="pointer-events-none absolute left-3 top-1/2 -translate-y-1/2 text-text-subtle"
+                      aria-hidden="true"
+                    />
+                    <Input
+                      id="landing-tracking"
+                      value={trackingNumber}
+                      onChange={(e) => setTrackingNumber(e.target.value)}
+                      placeholder="Enter tracking ID (SD-20261203-00412)"
+                      aria-label="Tracking number"
+                      autoComplete="off"
+                      className="h-11 border-0 bg-transparent pl-9 font-mono text-sm shadow-none"
+                    />
+                  </div>
+                  <Button type="submit" size="lg" className="h-11 gap-2 px-5 tp-press">
+                    <span>Track parcel</span>
+                    <ArrowRight size={15} />
+                  </Button>
                 </div>
               </form>
-              <div className="grid gap-4 px-5 py-5" aria-label="Example tracking result">
-                <div className="flex flex-wrap items-center justify-between gap-3">
-                  <span className="flex items-center gap-2">
-                    <Badge variant="neutral" showDot={false}>Example</Badge>
-                    <span className="font-mono text-sm font-medium">SD-20261111-000001</span>
-                  </span>
-                  <Badge variant="active">Out for delivery</Badge>
-                </div>
-                <div className="grid grid-cols-[auto_minmax(0,1fr)_auto] items-center gap-3">
-                  <div>
-                    <div className="text-xs text-text-muted">From</div>
-                    <div className="font-display text-lg font-semibold">Colombo</div>
-                  </div>
-                  <div className="waybill-route" aria-hidden="true">
-                    <span className="waybill-stop" />
-                    <span className="waybill-leg" />
-                    <span className="waybill-stop" />
-                    <span className="waybill-leg waybill-leg--ahead" />
-                    <span className="waybill-stop waybill-stop--next" />
-                  </div>
-                  <div className="text-right">
-                    <div className="text-xs text-text-muted">To</div>
-                    <div className="font-display text-lg font-semibold">Kandy</div>
-                  </div>
-                </div>
-                <div className="waybill-barcode" aria-hidden="true" />
-                <p className="text-sm text-text-muted">
-                  Public tracking shows the status, time and city only. Names, phone numbers and addresses stay private.
-                </p>
-              </div>
-            </section>
-          </div>
-        </section>
 
-        <section className="border-y border-border bg-surface px-4 py-20 sm:px-8 lg:px-14">
-          <div className="mx-auto flex max-w-[1600px] flex-col gap-14">
-            <div className="flex flex-wrap items-end justify-between gap-6">
-              <h2 className="max-w-2xl font-display text-4xl font-bold leading-tight tracking-tight lg:text-5xl">
-                From your door to theirs in three steps
-              </h2>
-              <p className="max-w-md text-lg leading-relaxed text-text-muted">
-                Every parcel follows the same route. You always know which step it is on.
-              </p>
-            </div>
-            <ol className="grid gap-10 md:grid-cols-3 md:gap-0">
-              {STEPS.map((step, index) => (
-                <li key={step.title} className="flex flex-col gap-3.5 md:pr-10">
-                  <div className="flex items-center gap-3">
-                    <span className="font-mono text-sm font-medium text-primary-hover">{String(index + 1).padStart(2, '0')}</span>
-                    <span className={index === STEPS.length - 1 ? 'flex-1 border-t-2 border-dashed border-border-strong' : 'flex-1 border-t-2 border-text'} />
-                  </div>
-                  <h3 className="font-display text-2xl font-semibold">{step.title}</h3>
-                  <p className="leading-relaxed text-text-muted">{step.body}</p>
-                </li>
-              ))}
-            </ol>
-          </div>
-        </section>
-
-        <section id="coverage" className="bg-chrome px-4 py-20 text-chrome-foreground sm:px-8 lg:px-14">
-          <div className="mx-auto grid max-w-[1600px] gap-12 lg:grid-cols-[0.8fr_1.2fr] lg:gap-16">
-            <div className="flex flex-col gap-5">
-              <p className="font-mono text-sm font-medium tracking-[0.06em] text-chrome-accent">WHERE WE DELIVER</p>
-              <h2 className="font-display text-4xl font-bold leading-tight tracking-tight lg:text-5xl">Three hubs, linked by daily runs</h2>
-              <p className="text-lg leading-relaxed text-chrome-muted">
-                Parcels are sorted at the hub nearest the sender, then moved to the hub nearest the recipient. Enter a postal code when you book and we match it to a delivery zone.
-              </p>
-            </div>
-            <ul className="flex flex-col border-b border-chrome-line">
-              {HUBS.map((hub) => (
-                <li key={hub.code} className="grid grid-cols-[3rem_minmax(0,1fr)_auto] items-center gap-4 border-t border-chrome-line py-5">
-                  <span className={hub.code === 'EX' ? 'font-mono text-sm text-chrome-accent' : 'font-mono text-sm text-chrome-muted'}>{hub.code}</span>
-                  <span className="font-display text-xl font-semibold">{hub.name}</span>
-                  <span className="font-mono text-sm text-chrome-muted">{hub.detail}</span>
-                </li>
-              ))}
-            </ul>
-          </div>
-        </section>
-
-        <section id="merchants" className="px-4 py-20 sm:px-8 lg:px-14">
-          <div className="mx-auto grid max-w-[1600px] items-center gap-12 lg:grid-cols-2 lg:gap-16">
-            <div className="flex flex-col gap-6">
-              <p className="font-mono text-sm font-medium tracking-[0.06em] text-primary-hover">FOR ONLINE SELLERS</p>
-              <h2 className="font-display text-4xl font-bold leading-tight tracking-tight lg:text-5xl">Ship your orders without retyping them</h2>
-              <ul className="flex flex-col gap-4 text-lg leading-snug">
-                {MERCHANT_POINTS.map((point) => (
-                  <li key={point} className="flex gap-3">
-                    <Check size={22} strokeWidth={2} className="mt-0.5 shrink-0 text-primary" aria-hidden="true" />
-                    {point}
-                  </li>
-                ))}
-              </ul>
-              <div>
-                <Button asChild size="lg">
-                  <Link to="/portal/merchants/apply">Apply for a merchant account</Link>
+              <div className="flex justify-center pt-1">
+                <Button asChild variant="outline" className="tp-press">
+                  <Link to="/portal/book">Book a pickup</Link>
                 </Button>
               </div>
             </div>
-            <img
-              src="/merchant-fulfillment-hero.jpg"
-              alt="Loading docks at a parcel fulfillment center"
-              className="aspect-video w-full rounded-md object-cover"
-              loading="lazy"
-            />
+
+            {/* Centered Embedded Product & Photography Showcase */}
+            <Card className="mx-auto mt-12 max-w-5xl overflow-hidden border-border bg-surface tp-fade-up">
+              <div className="grid lg:grid-cols-[1.05fr_0.95fr]">
+                {/* Embedded Real Delivery Photography */}
+                <div className="relative min-h-64 bg-surface-subtle lg:min-h-80">
+                  <img
+                    src="/customer-parcel-hero.jpg"
+                    alt="SwiftDrop parcel prepared for doorstep delivery"
+                    className="h-full w-full object-cover"
+                  />
+                </div>
+
+                {/* Live Interactive Telemetry Panel */}
+                <div className="flex flex-col justify-between gap-4 border-t border-border p-5 lg:border-l lg:border-t-0">
+                  <div className="flex flex-wrap items-center justify-between gap-2">
+                    <div className="flex items-center gap-2">
+                      <span className="font-mono text-xs font-medium text-text">
+                        SD-20261203-00412
+                      </span>
+                      <Badge variant={activeStageMeta.badgeVariant}>{activeStageMeta.label}</Badge>
+                    </div>
+                    <span className="font-mono text-xs text-text-muted tabular-nums">
+                      {activeStageMeta.eta}
+                    </span>
+                  </div>
+
+                  <div className="rounded-sm border border-border bg-canvas p-2.5">
+                    <RouteHeroGraphic stage={previewStage} />
+                  </div>
+
+                  <div className="flex flex-wrap items-center justify-between gap-2 pt-1">
+                    <span className="text-xs font-medium text-text-muted">Live milestone</span>
+                    <div className="flex flex-wrap gap-1">
+                      {STAGE_OPTIONS.map((opt) => (
+                        <Button
+                          key={opt.id}
+                          type="button"
+                          size="sm"
+                          variant={previewStage === opt.id ? 'default' : 'ghost'}
+                          className="h-7 px-2.5 text-xs tp-press"
+                          onClick={() => setPreviewStage(opt.id)}
+                        >
+                          {opt.label}
+                        </Button>
+                      ))}
+                    </div>
+                  </div>
+                </div>
+              </div>
+            </Card>
+          </div>
+        </section>
+
+        {/* Minimalist Centered Workflow Rail */}
+        <section className="mx-auto max-w-5xl px-4 py-16 sm:px-8">
+          <div className="mx-auto max-w-xl text-center">
+            <h2 className="font-display text-2xl font-semibold tracking-tight text-text sm:text-3xl">
+              Three steps from pickup to verified proof
+            </h2>
+          </div>
+
+          <div className="mt-10 grid gap-8 md:grid-cols-3">
+            {WORKFLOW_STEPS.map((item, idx) => (
+              <div
+                key={item.step}
+                className={
+                  idx === 0
+                    ? 'space-y-2.5 border-t-2 border-primary pt-5'
+                    : 'space-y-2.5 border-t border-border pt-5'
+                }
+              >
+                <span className="inline-block font-mono text-xs font-medium text-primary">
+                  {item.step}
+                </span>
+                <h3 className="font-display text-lg font-semibold text-text">{item.title}</h3>
+                <p className="text-sm leading-relaxed text-text-muted">{item.body}</p>
+              </div>
+            ))}
+          </div>
+        </section>
+
+        {/* Centered Dual Showcase with Embedded Fulfillment Photography */}
+        <section className="mx-auto max-w-5xl px-4 pb-20 sm:px-8">
+          <div className="grid gap-6 lg:grid-cols-[1.15fr_0.85fr]">
+            <Card
+              id="merchants"
+              className="overflow-hidden border-chrome-line bg-chrome text-chrome-foreground"
+            >
+              <div className="h-44 w-full overflow-hidden border-b border-chrome-line">
+                <img
+                  src="/merchant-fulfillment-hero.jpg"
+                  alt="Merchant parcel fulfillment and batch dispatch workflow"
+                  className="h-full w-full object-cover"
+                />
+              </div>
+              <CardContent className="space-y-4 p-6">
+                <div className="inline-flex items-center gap-2 text-xs font-medium text-chrome-accent">
+                  <Code2 size={15} />
+                  <span>Merchant platform</span>
+                </div>
+                <h2 className="font-display text-2xl font-semibold tracking-tight">
+                  Built for shops and developer teams
+                </h2>
+                <ul className="space-y-2 text-sm text-chrome-muted">
+                  <li className="flex items-start gap-2.5">
+                    <CheckCircle2 size={16} className="mt-0.5 shrink-0 text-chrome-accent" />
+                    <span>CSV and JSON batch import with pre-commit row validation.</span>
+                  </li>
+                  <li className="flex items-start gap-2.5">
+                    <ShieldCheck size={16} className="mt-0.5 shrink-0 text-chrome-accent" />
+                    <span>Scoped API keys with reveal-once creation and rotation.</span>
+                  </li>
+                  <li className="flex items-start gap-2.5">
+                    <Webhook size={16} className="mt-0.5 shrink-0 text-chrome-accent" />
+                    <span>Signed HMAC-SHA256 webhooks with live delivery logs.</span>
+                  </li>
+                </ul>
+
+                <div className="flex flex-wrap items-center justify-between gap-3 border-t border-chrome-line pt-4">
+                  <span className="font-mono text-xs text-chrome-muted">
+                    POST /api/v1/merchants/orders
+                  </span>
+                  <Button asChild size="sm" variant="secondary" className="tp-press">
+                    <Link to="/portal/merchants/apply">Apply as a merchant</Link>
+                  </Button>
+                </div>
+              </CardContent>
+            </Card>
+
+            <Card id="coverage" className="overflow-hidden border-border bg-surface">
+              <div className="h-44 w-full overflow-hidden border-b border-border">
+                <img
+                  src="/feature-courier-fleet.jpg"
+                  alt="SwiftDrop courier fleet operating across regional delivery hubs"
+                  className="h-full w-full object-cover"
+                />
+              </div>
+              <CardContent className="flex flex-col justify-between gap-5 p-6">
+                <div className="space-y-3">
+                  <div className="inline-flex items-center gap-2 text-xs font-medium text-primary">
+                    <MapPin size={15} />
+                    <span>Dispatch hubs</span>
+                  </div>
+                  <h2 className="font-display text-2xl font-semibold tracking-tight text-text">
+                    Island-wide routing
+                  </h2>
+                  <div className="divide-y divide-border-subtle border-y border-border-subtle">
+                    {HUBS.map((hub) => (
+                      <div
+                        key={hub.code}
+                        className="flex items-center justify-between gap-3 py-2.5 text-sm"
+                      >
+                        <div className="flex items-center gap-2.5">
+                          <span className="inline-flex w-10 justify-center rounded-xs bg-surface-subtle py-0.5 font-mono text-xs font-medium text-text">
+                            {hub.code}
+                          </span>
+                          <span className="font-medium text-text">{hub.name}</span>
+                        </div>
+                        <span className="font-mono text-xs text-text-muted tabular-nums">
+                          {hub.cadence}
+                        </span>
+                      </div>
+                    ))}
+                  </div>
+                </div>
+
+                <Button asChild variant="outline" className="w-full tp-press">
+                  <Link to="/portal/book">Check zone and calculate fee</Link>
+                </Button>
+              </CardContent>
+            </Card>
           </div>
         </section>
       </main>
 
-      <footer className="bg-chrome px-4 pb-10 pt-14 text-chrome-muted sm:px-8 lg:px-14">
-        <div className="mx-auto flex max-w-[1600px] flex-col gap-10">
-          <div className="flex flex-wrap justify-between gap-10">
-            <span className="font-display text-xl font-bold text-chrome-foreground">SwiftDrop</span>
-            <div className="flex flex-wrap gap-16 text-sm">
-              <nav aria-label="Send" className="flex flex-col gap-3">
-                <span className="font-mono text-xs font-semibold tracking-[0.06em]">SEND</span>
-                <Link to="/portal/book" className="hover:text-chrome-foreground">Book a pickup</Link>
-                <Link to="/track" className="hover:text-chrome-foreground">Track a parcel</Link>
-              </nav>
-              <nav aria-label="Merchants" className="flex flex-col gap-3">
-                <span className="font-mono text-xs font-semibold tracking-[0.06em]">MERCHANTS</span>
-                <Link to="/portal/merchants/apply" className="hover:text-chrome-foreground">Apply</Link>
-                <Link to="/auth/login" className="hover:text-chrome-foreground">Merchant sign-in</Link>
-              </nav>
-              <nav aria-label="Staff" className="flex flex-col gap-3">
-                <span className="font-mono text-xs font-semibold tracking-[0.06em]">STAFF</span>
-                <Link to="/auth/login" className="hover:text-chrome-foreground">Operations sign-in</Link>
-              </nav>
-            </div>
+      {/* Minimalist Centered Footer */}
+      <footer className="border-t border-border bg-surface py-8">
+        <div className="mx-auto flex max-w-5xl flex-wrap items-center justify-between gap-4 px-4 text-sm text-text-muted sm:px-8">
+          <div className="flex items-center gap-2.5">
+            <SwiftDropLogoMark className="size-7" />
+            <span className="font-display font-semibold text-text">SwiftDrop</span>
           </div>
-          <p className="border-t border-chrome-line pt-6 text-sm">© 2026 SwiftDrop</p>
+          <div className="flex flex-wrap items-center gap-5">
+            <Link to="/track" className="hover:text-text">
+              Track
+            </Link>
+            <Link to="/portal/book" className="hover:text-text">
+              Book
+            </Link>
+            <Link to="/auth/login" className="hover:text-text">
+              Sign in
+            </Link>
+            <Link to="/auth/register" className="hover:text-text">
+              Create account
+            </Link>
+          </div>
         </div>
       </footer>
     </div>

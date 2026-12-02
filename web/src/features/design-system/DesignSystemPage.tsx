@@ -1,118 +1,108 @@
-import React, { useState, useEffect } from 'react';
+import React, { useEffect, useState } from 'react';
+import { Link } from 'react-router-dom';
 import {
-  Button,
-} from '@/shared/components/ui/button';
-import {
-  Badge,
-} from '@/shared/components/ui/badge';
-import {
-  Input,
-} from '@/shared/components/ui/input';
-import {
-  Label,
-} from '@/shared/components/ui/label';
-import {
-  Textarea,
-} from '@/shared/components/ui/textarea';
-import {
-  Switch,
-} from '@/shared/components/ui/switch';
-import {
-  Checkbox,
-} from '@/shared/components/ui/checkbox';
+  AlertTriangle,
+  ArrowUpRight,
+  Check,
+  CheckCircle2,
+  Copy,
+  Loader2,
+  Moon,
+  Package,
+  RefreshCw,
+  Send,
+  Sun,
+  Truck,
+  UserCheck,
+  XCircle,
+} from 'lucide-react';
+import { toast, Toaster } from 'sonner';
+import { Button } from '@/shared/components/ui/button';
+import { Badge } from '@/shared/components/ui/badge';
+import { Input } from '@/shared/components/ui/input';
+import { Label } from '@/shared/components/ui/label';
+import { Textarea } from '@/shared/components/ui/textarea';
+import { Switch } from '@/shared/components/ui/switch';
+import { Checkbox } from '@/shared/components/ui/checkbox';
 import {
   Select,
+  SelectContent,
+  SelectGroup,
+  SelectItem,
+  SelectLabel,
   SelectTrigger,
   SelectValue,
-  SelectContent,
-  SelectItem,
-  SelectGroup,
-  SelectLabel,
 } from '@/shared/components/ui/select';
 import {
   Card,
+  CardContent,
+  CardDescription,
+  CardFooter,
   CardHeader,
   CardTitle,
-  CardDescription,
-  CardContent,
-  CardFooter,
 } from '@/shared/components/ui/card';
 import {
   Table,
-  TableHeader,
   TableBody,
-  TableHead,
-  TableRow,
   TableCell,
-  TableCaption,
+  TableHead,
+  TableHeader,
+  TableRow,
 } from '@/shared/components/ui/table';
-import {
-  Tabs,
-  TabsList,
-  TabsTrigger,
-  TabsContent,
-} from '@/shared/components/ui/tabs';
+import { Tabs, TabsContent, TabsList, TabsTrigger } from '@/shared/components/ui/tabs';
 import {
   Dialog,
-  DialogTrigger,
+  DialogClose,
   DialogContent,
-  DialogHeader,
-  DialogTitle,
   DialogDescription,
   DialogFooter,
-  DialogClose,
+  DialogHeader,
+  DialogTitle,
+  DialogTrigger,
 } from '@/shared/components/ui/dialog';
-import {
-  Popover,
-  PopoverTrigger,
-  PopoverContent,
-} from '@/shared/components/ui/popover';
+import { Popover, PopoverContent, PopoverTrigger } from '@/shared/components/ui/popover';
 import {
   DropdownMenu,
-  DropdownMenuTrigger,
   DropdownMenuContent,
   DropdownMenuItem,
   DropdownMenuLabel,
   DropdownMenuSeparator,
+  DropdownMenuTrigger,
 } from '@/shared/components/ui/dropdown-menu';
-import {
-  Tooltip,
-  TooltipTrigger,
-  TooltipContent,
-  TooltipProvider,
-} from '@/shared/components/ui/tooltip';
+import { Tooltip, TooltipContent, TooltipProvider, TooltipTrigger } from '@/shared/components/ui/tooltip';
 import {
   Accordion,
+  AccordionContent,
   AccordionItem,
   AccordionTrigger,
-  AccordionContent,
 } from '@/shared/components/ui/accordion';
+import { Skeleton } from '@/shared/components/ui/skeleton';
+import { Avatar, AvatarFallback } from '@/shared/components/ui/avatar';
+import { Separator } from '@/shared/components/ui/separator';
 import {
-  Skeleton,
-} from '@/shared/components/ui/skeleton';
-import {
-  Avatar,
-  AvatarImage,
-  AvatarFallback,
-} from '@/shared/components/ui/avatar';
-import {
-  ScrollArea,
-} from '@/shared/components/ui/scroll-area';
-import {
-  Separator,
-} from '@/shared/components/ui/separator';
-import { toast, Toaster } from 'sonner';
-import {
-  Sun,
-  Moon,
-  Sparkles,
-  AlertTriangle,
-  Package,
-  Send,
-  Loader2,
-} from 'lucide-react';
+  EmptyStateVector,
+  RouteHeroGraphic,
+  SwiftDropLogoMark,
+  type RouteProgressStage,
+} from '@/shared/components/vectors/TransitVectors';
 
 type RoleScope = 'PUBLIC' | 'CUSTOMER' | 'MERCHANT' | 'DISPATCHER' | 'COURIER' | 'ADMIN';
+
+const ROLES: { id: RoleScope; label: string; accentName: string }[] = [
+  { id: 'PUBLIC', label: 'Public', accentName: 'Electric Cobalt' },
+  { id: 'CUSTOMER', label: 'Customer', accentName: 'Electric Cobalt' },
+  { id: 'MERCHANT', label: 'Merchant', accentName: 'Deep Indigo' },
+  { id: 'DISPATCHER', label: 'Dispatcher', accentName: 'Telemetry Cyan' },
+  { id: 'COURIER', label: 'Courier', accentName: 'Safety Amber-Orange' },
+  { id: 'ADMIN', label: 'Admin', accentName: 'Graphite Ink' },
+];
+
+const ROUTE_STAGES: { id: RouteProgressStage; label: string }[] = [
+  { id: 'booked', label: 'Booked' },
+  { id: 'in_transit', label: 'In transit' },
+  { id: 'out_for_delivery', label: 'Out for delivery' },
+  { id: 'delivered', label: 'Delivered' },
+];
 
 export const DesignSystemPage: React.FC = () => {
   const [currentRole, setCurrentRole] = useState<RoleScope>('PUBLIC');
@@ -122,9 +112,13 @@ export const DesignSystemPage: React.FC = () => {
     }
     return false;
   });
-  const [switchChecked, setSwitchChecked] = useState<boolean>(true);
-  const [checkboxChecked, setCheckboxChecked] = useState<boolean>(true);
-  const [dialogOpen, setDialogOpen] = useState<boolean>(false);
+  const [routeStage, setRouteStage] = useState<RouteProgressStage>('out_for_delivery');
+  const [switchChecked, setSwitchChecked] = useState(true);
+  const [checkboxChecked, setCheckboxChecked] = useState(true);
+  const [copiedId, setCopiedId] = useState(false);
+  const [isSaving, setIsSaving] = useState(false);
+  const [selectedRow, setSelectedRow] = useState<string>('SD-20261203-00412');
+  const [tableState, setTableState] = useState<'populated' | 'loading' | 'empty'>('populated');
 
   useEffect(() => {
     const root = document.documentElement;
@@ -136,638 +130,685 @@ export const DesignSystemPage: React.FC = () => {
   }, [isDark]);
 
   useEffect(() => {
-    const root = document.documentElement;
-    root.setAttribute('data-role', currentRole);
+    document.documentElement.setAttribute('data-role', currentRole);
   }, [currentRole]);
 
-  const toggleTheme = () => {
-    setIsDark((prev) => !prev);
+  const handleCopyDemo = () => {
+    setCopiedId(true);
+    toast.success('Copied SD-20261203-00412 to clipboard');
+    window.setTimeout(() => setCopiedId(false), 1200);
   };
+
+  const handleOptimisticSave = () => {
+    setIsSaving(true);
+    window.setTimeout(() => {
+      setIsSaving(false);
+      toast.success('Dispatch rule updated');
+    }, 600);
+  };
+
+  const activeRoleMeta = ROLES.find((r) => r.id === currentRole) ?? ROLES[0];
 
   return (
     <TooltipProvider>
       <Toaster position="bottom-right" />
-      <div data-role={currentRole} className="min-h-screen bg-canvas text-text transition-colors duration-200">
-        {/* Top Control Bar */}
-        <header className="sticky top-0 z-40 border-b border-border bg-surface px-4 sm:px-8 lg:px-12 py-3.5 backdrop-blur-md">
-          <div className="mx-auto flex max-w-[1600px] flex-wrap items-center justify-between gap-4">
+      <div
+        data-role={currentRole}
+        className="min-h-screen bg-canvas text-text transition-colors duration-200"
+      >
+        {/* Sticky Studio Header */}
+        <header className="sticky top-0 z-30 border-b border-border bg-surface">
+          <div className="mx-auto flex max-w-7xl flex-wrap items-center justify-between gap-4 px-4 py-3 sm:px-8">
             <div className="flex items-center gap-3">
-              <div className="flex h-8 w-8 items-center justify-center rounded-[8px] bg-primary text-primary-foreground font-semibold text-sm">
-                SD
-              </div>
+              <SwiftDropLogoMark />
               <div>
-                <h1 className="text-base font-semibold leading-tight text-text">SwiftDrop Design System Studio</h1>
-                <p className="text-xs text-text-muted">Parity Studio & Component Verification (Apple HIG + shadcn)</p>
+                <div className="flex items-center gap-2">
+                  <span className="font-display text-base font-semibold tracking-tight text-text">
+                    SwiftDrop Design System
+                  </span>
+                  <Badge variant="active" showDot={false}>
+                    Transit Precision v2.0
+                  </Badge>
+                </div>
+                <p className="text-xs text-text-muted">
+                  Active scope: <span className="font-mono text-text">{currentRole}</span> · Accent:{' '}
+                  {activeRoleMeta.accentName}
+                </p>
               </div>
             </div>
 
-            {/* Studio Controls: Theme & Role Switcher */}
-            <div className="flex flex-wrap items-center gap-3">
-              {/* Role Switcher */}
-              <div className="flex flex-wrap items-center gap-1.5 rounded-[8px] border border-border bg-surface-subtle p-1">
-                {(['PUBLIC', 'CUSTOMER', 'MERCHANT', 'DISPATCHER', 'COURIER', 'ADMIN'] as RoleScope[]).map((role) => (
+            <div className="flex flex-wrap items-center gap-2">
+              <div className="flex flex-wrap items-center gap-1 rounded-sm border border-border bg-surface-subtle p-1">
+                {ROLES.map((role) => (
                   <Button
-                    key={role}
-                    variant={currentRole === role ? 'default' : 'ghost'}
+                    key={role.id}
+                    type="button"
                     size="sm"
-                    className="h-7 px-2.5 text-xs"
-                    onClick={() => setCurrentRole(role)}
+                    variant={currentRole === role.id ? 'default' : 'ghost'}
+                    className="h-8 px-2.5 text-xs tp-press"
+                    onClick={() => setCurrentRole(role.id)}
                   >
-                    {role}
+                    {role.label}
                   </Button>
                 ))}
               </div>
 
-              {/* Theme Toggle */}
               <Button
+                type="button"
                 variant="outline"
                 size="sm"
-                className="h-9 gap-2 px-3"
-                onClick={toggleTheme}
+                className="h-9 gap-1.5 tp-press"
+                onClick={() => setIsDark((prev) => !prev)}
+                aria-label={isDark ? 'Switch to light mode' : 'Switch to dark mode'}
               >
-                {isDark ? <Sun className="h-4 w-4 text-primary" /> : <Moon className="h-4 w-4 text-primary" />}
-                <span className="text-xs font-medium">{isDark ? 'Dark Mode' : 'Light Mode'}</span>
+                {isDark ? <Sun size={15} /> : <Moon size={15} />}
+                <span>{isDark ? 'Light' : 'Dark'}</span>
+              </Button>
+
+              <Button asChild size="sm" variant="outline" className="h-9 gap-1.5 tp-press">
+                <Link to="/">
+                  <span>View landing page</span>
+                  <ArrowUpRight size={14} />
+                </Link>
               </Button>
             </div>
           </div>
         </header>
 
-        {/* Main Content Showcase */}
-        <main className="mx-auto max-w-[1600px] space-y-12 px-4 sm:px-8 lg:px-12 py-8">
-          {/* Banner: Active Role Context */}
-          <Card className="border-border bg-surface">
-            <CardHeader className="pb-2">
-              <div className="flex flex-wrap items-center justify-between gap-2">
-                <div className="flex items-center gap-2 text-xs font-medium uppercase tracking-wider text-primary">
-                  <Sparkles className="h-4 w-4" />
-                  <span>Interactive Context Scoping</span>
-                </div>
-                <Badge variant="active">Active Role: {currentRole}</Badge>
-              </div>
-              <CardTitle className="text-lg">Design System Architectural Parity</CardTitle>
-              <CardDescription>
-                Every element below is rendered strictly via primitives in <code className="text-xs text-text">@/shared/components/ui/</code>.
-                All colors cascade through semantic CSS variables and role-scoped accents. Zero blur shadows.
-              </CardDescription>
-            </CardHeader>
-            <CardContent className="pt-2 text-xs text-text-muted">
-              Touch Target Rule: On mobile devices with coarse pointers, all primary controls automatically expand to at least <strong className="text-text">44px</strong> minimum height via <code className="text-xs text-text">touch:min-h-[44px]</code>.
-            </CardContent>
-          </Card>
-
-          {/* Section 1: Buttons (§5.2, §6.1, §7.0) */}
-          <section className="space-y-4">
-            <div className="flex items-center justify-between border-b border-border pb-2">
-              <div>
-                <h2 className="text-base font-semibold text-text">1. Buttons & Action Primitives</h2>
-                <p className="text-xs text-text-muted">Citing design.md §5.2, §6.1, §7.0 (Apple 8px radius, micro-compression scale-98, zero blur shadows)</p>
-              </div>
-              <Badge variant="neutral">§6.1</Badge>
+        <main className="mx-auto max-w-7xl space-y-10 px-4 py-10 sm:px-8">
+          {/* Studio Intro */}
+          <section className="grid gap-6 lg:grid-cols-[1.2fr_0.8fr] lg:items-center">
+            <div className="space-y-3">
+              <h1 className="font-display text-3xl font-semibold tracking-tight text-text sm:text-4xl">
+                Transit Precision system parity studio
+              </h1>
+              <p className="max-w-2xl text-base text-text-muted">
+                Live token, vector, motion, and component-state verification built directly from{' '}
+                <span className="font-mono text-sm text-text">design.md</span>. Switch roles or
+                toggle dark mode above to inspect every surface, contrast ratio, and micro-interaction.
+              </p>
             </div>
-
-            <div className="grid gap-6 md:grid-cols-2 lg:grid-cols-3">
-              <Card>
-                <CardHeader>
-                  <CardTitle className="text-sm">Variants at Rest</CardTitle>
-                  <CardDescription>Default, Secondary, Outline, Destructive, Ghost, Link</CardDescription>
-                </CardHeader>
-                <CardContent className="flex flex-wrap gap-2.5">
-                  <Button variant="default">Primary Action</Button>
-                  <Button variant="secondary">Secondary</Button>
-                  <Button variant="outline">Outline</Button>
-                  <Button variant="destructive">Destructive</Button>
-                  <Button variant="ghost">Ghost</Button>
-                  <Button variant="link">Link Style</Button>
-                </CardContent>
-              </Card>
-
-              <Card>
-                <CardHeader>
-                  <CardTitle className="text-sm">States (Mandatory)</CardTitle>
-                  <CardDescription>Active, Loading, Disabled, Focus Outline</CardDescription>
-                </CardHeader>
-                <CardContent className="flex flex-wrap gap-2.5">
-                  <Button variant="default" disabled>
-                    Disabled Action
-                  </Button>
-                  <Button variant="secondary" disabled>
-                    <Loader2 className="mr-2 h-4 w-4 animate-spin" />
-                    Processing...
-                  </Button>
-                  <Button variant="outline" className="focus-ring">
-                    Dual Focus Ring
-                  </Button>
-                </CardContent>
-              </Card>
-
-              <Card>
-                <CardHeader>
-                  <CardTitle className="text-sm">Sizes & Tap Targets</CardTitle>
-                  <CardDescription>Default (38px / 44px touch), Small (30px), Large, Icon</CardDescription>
-                </CardHeader>
-                <CardContent className="flex flex-wrap items-center gap-2.5">
-                  <Button size="sm">Small (30px)</Button>
-                  <Button size="default">Default (38px)</Button>
-                  <Button size="lg">Large (44px)</Button>
-                  <Button size="icon" aria-label="Icon Action">
-                    <Send className="h-4 w-4" />
-                  </Button>
-                </CardContent>
-              </Card>
-            </div>
-          </section>
-
-          {/* Section 2: Badges & Status Lifecycle (§4.0, §6.4) */}
-          <section className="space-y-4">
-            <div className="flex items-center justify-between border-b border-border pb-2">
-              <div>
-                <h2 className="text-base font-semibold text-text">2. Status Badges & Aggregate Lifecycle</h2>
-                <p className="text-xs text-text-muted">Citing design.md §4.0, §6.4 (5 semantic variants × 9 aggregate states with 6px circular indicator dot)</p>
-              </div>
-              <Badge variant="neutral">§4.0 / §6.4</Badge>
-            </div>
-
-            <Card>
-              <CardHeader>
-                <CardTitle className="text-sm">9-State Aggregate Lifecycle Mapping</CardTitle>
-                <CardDescription>Domain states mapped to authoritative ink and fill tokens</CardDescription>
-              </CardHeader>
-              <CardContent className="grid gap-3 sm:grid-cols-2 md:grid-cols-3 lg:grid-cols-5">
+            <Card className="bg-chrome text-chrome-foreground border-chrome-line">
+              <CardContent className="flex items-center justify-between gap-4 p-5">
                 <div className="space-y-1">
-                  <span className="block text-xs font-medium text-text-muted">Draft / Created:</span>
-                  <Badge variant="neutral">CREATED</Badge>
-                  <Badge variant="neutral">PENDING_QUOTE</Badge>
-                  <Badge variant="neutral">DRAFT</Badge>
+                  <p className="text-xs text-chrome-muted">Sample parcel telemetry</p>
+                  <p className="font-mono text-lg font-medium tabular-nums">SD-20261203-00412</p>
+                  <p className="text-xs text-chrome-muted">Colombo Hub → Kandy Dropoff · 1.4 kg</p>
                 </div>
-                <div className="space-y-1">
-                  <span className="block text-xs font-medium text-text-muted">In Progress / Transit:</span>
-                  <Badge variant="active">ASSIGNED</Badge>
-                  <Badge variant="active">PICKED_UP</Badge>
-                  <Badge variant="active">IN_TRANSIT</Badge>
-                  <Badge variant="active">OUT_FOR_DELIVERY</Badge>
-                </div>
-                <div className="space-y-1">
-                  <span className="block text-xs font-medium text-text-muted">Terminal Success:</span>
-                  <Badge variant="success">DELIVERED</Badge>
-                  <Badge variant="success">PAYMENT_CLEARED</Badge>
-                </div>
-                <div className="space-y-1">
-                  <span className="block text-xs font-medium text-text-muted">Exceptions / Warning:</span>
-                  <Badge variant="warning">ATTEMPT_FAILED</Badge>
-                  <Badge variant="warning">DELAYED</Badge>
-                </div>
-                <div className="space-y-1">
-                  <span className="block text-xs font-medium text-text-muted">Terminal Error / Cancel:</span>
-                  <Badge variant="error">RETURNED</Badge>
-                  <Badge variant="error" className="line-through">CANCELLED</Badge>
-                </div>
+                <Button
+                  type="button"
+                  size="sm"
+                  variant="secondary"
+                  className="gap-1.5 tp-press"
+                  onClick={handleCopyDemo}
+                >
+                  {copiedId ? <Check size={14} /> : <Copy size={14} />}
+                  <span>{copiedId ? 'Copied' : 'Copy ID'}</span>
+                </Button>
               </CardContent>
             </Card>
           </section>
 
-          {/* Section 3: Form Controls & Inputs (§5.2, §6.2) */}
-          <section className="space-y-4">
-            <div className="flex items-center justify-between border-b border-border pb-2">
-              <div>
-                <h2 className="text-base font-semibold text-text">3. Form Controls & Inputs</h2>
-                <p className="text-xs text-text-muted">Citing design.md §5.2, §6.2 (Input, Select, Textarea, Switch, Checkbox across Default, Focus, Error, Disabled)</p>
-              </div>
-              <Badge variant="neutral">§6.2</Badge>
-            </div>
+          <Tabs defaultValue="foundations" className="space-y-6">
+            <TabsList className="grid w-full max-w-2xl grid-cols-4">
+              <TabsTrigger value="foundations">Foundations</TabsTrigger>
+              <TabsTrigger value="vectors">Vectors & motion</TabsTrigger>
+              <TabsTrigger value="components">Components & states</TabsTrigger>
+              <TabsTrigger value="hci">HCI & accessibility</TabsTrigger>
+            </TabsList>
 
-            <div className="grid gap-6 md:grid-cols-2 lg:grid-cols-3">
-              {/* Text Input States */}
+            {/* TAB 1: FOUNDATIONS */}
+            <TabsContent value="foundations" className="space-y-8 tp-fade-up">
+              <div className="grid gap-6 md:grid-cols-2">
+                <Card>
+                  <CardHeader>
+                    <CardTitle>Surface & neutral hierarchy</CardTitle>
+                    <CardDescription>
+                      Depth via 1px hairline borders and tonal steps—never blurred drop-shadow clutter.
+                    </CardDescription>
+                  </CardHeader>
+                  <CardContent className="grid gap-3 sm:grid-cols-2">
+                    <div className="rounded-sm border border-border bg-canvas p-3">
+                      <p className="text-xs font-medium text-text">Canvas</p>
+                      <p className="font-mono text-xs text-text-muted">bg-canvas</p>
+                    </div>
+                    <div className="rounded-sm border border-border bg-surface p-3">
+                      <p className="text-xs font-medium text-text">Surface</p>
+                      <p className="font-mono text-xs text-text-muted">bg-surface</p>
+                    </div>
+                    <div className="rounded-sm border border-border bg-surface-subtle p-3">
+                      <p className="text-xs font-medium text-text">Surface subtle</p>
+                      <p className="font-mono text-xs text-text-muted">bg-surface-subtle</p>
+                    </div>
+                    <div className="rounded-sm border border-border bg-surface-active p-3">
+                      <p className="text-xs font-medium text-text">Surface active</p>
+                      <p className="font-mono text-xs text-text-muted">bg-surface-active</p>
+                    </div>
+                    <div className="rounded-sm border border-chrome-line bg-chrome p-3 text-chrome-foreground sm:col-span-2">
+                      <p className="text-xs font-medium">Chrome (ops sidebar & telemetry blocks)</p>
+                      <p className="font-mono text-xs text-chrome-muted">bg-chrome</p>
+                    </div>
+                  </CardContent>
+                </Card>
+
+                <Card>
+                  <CardHeader>
+                    <CardTitle>Role accent & semantic status tokens</CardTitle>
+                    <CardDescription>
+                      Active role accent cascades via <span className="font-mono">[data-role]</span>.
+                    </CardDescription>
+                  </CardHeader>
+                  <CardContent className="space-y-4">
+                    <div className="flex items-center justify-between rounded-sm border border-border bg-primary-tint p-3">
+                      <div>
+                        <p className="text-sm font-medium text-text">
+                          {activeRoleMeta.label} primary signal
+                        </p>
+                        <p className="text-xs text-text-muted">{activeRoleMeta.accentName}</p>
+                      </div>
+                      <span className="inline-flex h-8 w-16 items-center justify-center rounded-sm bg-primary font-mono text-xs font-medium text-primary-foreground">
+                        Action
+                      </span>
+                    </div>
+
+                    <div className="grid grid-cols-2 gap-2.5">
+                      <div className="flex items-center gap-2 rounded-sm border border-status-info-border bg-status-info-bg px-3 py-2 text-xs font-medium text-status-info-ink">
+                        <UserCheck size={14} />
+                        <span>Assigned / Info</span>
+                      </div>
+                      <div className="flex items-center gap-2 rounded-sm border border-status-success-border bg-status-success-bg px-3 py-2 text-xs font-medium text-status-success-ink">
+                        <CheckCircle2 size={14} />
+                        <span>Delivered / Success</span>
+                      </div>
+                      <div className="flex items-center gap-2 rounded-sm border border-status-warning-border bg-status-warning-bg px-3 py-2 text-xs font-medium text-status-warning-ink">
+                        <AlertTriangle size={14} />
+                        <span>Attempt failed / Warn</span>
+                      </div>
+                      <div className="flex items-center gap-2 rounded-sm border border-status-error-border bg-status-error-bg px-3 py-2 text-xs font-medium text-status-error-ink">
+                        <XCircle size={14} />
+                        <span>Cancelled / Error</span>
+                      </div>
+                    </div>
+                  </CardContent>
+                </Card>
+              </div>
+
               <Card>
                 <CardHeader>
-                  <CardTitle className="text-sm">Input Field States</CardTitle>
-                  <CardDescription>Default, Error, and Disabled states</CardDescription>
+                  <CardTitle>Typography scale & tabular figures</CardTitle>
+                  <CardDescription>
+                    Space Grotesk for display, Inter for UI/body, JetBrains Mono for tracking codes & currency.
+                  </CardDescription>
                 </CardHeader>
                 <CardContent className="space-y-4">
-                  <div className="space-y-1.5">
-                    <Label htmlFor="demo-input-default">Standard Input</Label>
-                    <Input id="demo-input-default" placeholder="e.g. TRK-2026-9082" />
-                  </div>
-                  <div className="space-y-1.5">
-                    <Label htmlFor="demo-input-error">Error State</Label>
-                    <Input
-                      id="demo-input-error"
-                      defaultValue="invalid-tracking-id"
-                      className="border-status-error-border bg-status-error-bg text-status-error-ink"
-                    />
-                    <p className="flex items-center gap-1 text-xs text-status-error-ink">
-                      <AlertTriangle className="h-3.5 w-3.5" />
-                      Tracking number must follow TRK-YYYY-NNNN format.
+                  <div className="space-y-1 border-b border-border-subtle pb-4">
+                    <p className="text-xs text-text-muted">Display XL · Space Grotesk SemiBold</p>
+                    <p className="font-display text-4xl font-semibold tracking-tight text-text">
+                      Precision parcel logistics
                     </p>
                   </div>
-                  <div className="space-y-1.5">
-                    <Label htmlFor="demo-input-disabled">Disabled Input</Label>
-                    <Input id="demo-input-disabled" disabled value="Locked System Value" />
+                  <div className="space-y-1 border-b border-border-subtle pb-4">
+                    <p className="text-xs text-text-muted">Body MD · Inter Regular (16px / 1.5)</p>
+                    <p className="text-base text-text">
+                      Every shipment update commits atomically to PostgreSQL and streams live via SSE.
+                    </p>
                   </div>
-                </CardContent>
-              </Card>
-
-              {/* Select & Textarea */}
-              <Card>
-                <CardHeader>
-                  <CardTitle className="text-sm">Select & Textarea</CardTitle>
-                  <CardDescription>Dropdown trigger and multiline controls</CardDescription>
-                </CardHeader>
-                <CardContent className="space-y-4">
-                  <div className="space-y-1.5">
-                    <Label>Delivery Service Level</Label>
-                    <Select defaultValue="express">
-                      <SelectTrigger>
-                        <SelectValue placeholder="Select tier" />
-                      </SelectTrigger>
-                      <SelectContent>
-                        <SelectGroup>
-                          <SelectLabel>Options</SelectLabel>
-                          <SelectItem value="standard">Standard Courier (2-3 Days)</SelectItem>
-                          <SelectItem value="express">Express Priority (Same Day)</SelectItem>
-                          <SelectItem value="sameday">Immediate Direct Dispatch</SelectItem>
-                        </SelectGroup>
-                      </SelectContent>
-                    </Select>
-                  </div>
-
-                  <div className="space-y-1.5">
-                    <Label htmlFor="demo-textarea">Delivery Instructions</Label>
-                    <Textarea id="demo-textarea" placeholder="Gate code, reception contact, or handling notes..." />
-                  </div>
-                </CardContent>
-              </Card>
-
-              {/* Toggles & Checkboxes */}
-              <Card>
-                <CardHeader>
-                  <CardTitle className="text-sm">Toggles & Selection Controls</CardTitle>
-                  <CardDescription>Switch and Checkbox primitives</CardDescription>
-                </CardHeader>
-                <CardContent className="space-y-6">
-                  <div className="flex items-center justify-between">
-                    <div className="space-y-0.5">
-                      <Label htmlFor="demo-switch" className="text-text">Proof of Delivery Required</Label>
-                      <p className="text-xs text-text-muted">Require signature upon handover</p>
-                    </div>
-                    <Switch
-                      id="demo-switch"
-                      checked={switchChecked}
-                      onCheckedChange={setSwitchChecked}
-                    />
-                  </div>
-
-                  <Separator />
-
-                  <div className="flex items-start gap-3">
-                    <Checkbox
-                      id="demo-checkbox"
-                      checked={checkboxChecked}
-                      onCheckedChange={(checked) => setCheckboxChecked(!!checked)}
-                    />
-                    <div className="grid gap-1 leading-none">
-                      <Label htmlFor="demo-checkbox" className="text-text">
-                        Fragile cargo handling protocol
-                      </Label>
-                      <p className="text-xs text-text-muted">
-                        Inspected and sealed in secure transit tote
+                  <div className="flex flex-wrap items-center justify-between gap-4">
+                    <div>
+                      <p className="text-xs text-text-muted">Mono Data · JetBrains Mono tabular-nums</p>
+                      <p className="font-mono text-sm font-medium tabular-nums text-text">
+                        SD-20261203-00412 · LKR 1,450.00 · 6.9271° N, 79.8612° E
                       </p>
                     </div>
-                  </div>
-
-                  <div className="flex items-center gap-3 opacity-50">
-                    <Checkbox id="demo-checkbox-disabled" disabled />
-                    <Label htmlFor="demo-checkbox-disabled" className="text-xs">
-                      Disabled checkbox option
-                    </Label>
+                    <Badge variant="neutral" showDot={false}>
+                      Sentence case labels
+                    </Badge>
                   </div>
                 </CardContent>
               </Card>
-            </div>
-          </section>
+            </TabsContent>
 
-          {/* Section 4: Data Table & Empty State (§6.5, §7.0) */}
-          <section className="space-y-4">
-            <div className="flex items-center justify-between border-b border-border pb-2">
-              <div>
-                <h2 className="text-base font-semibold text-text">4. Data Table & Empty State</h2>
-                <p className="text-xs text-text-muted">Citing design.md §6.5, §7.0 (Row hover, tabular nums font-mono, empty state pattern)</p>
-              </div>
-              <Badge variant="neutral">§6.5</Badge>
-            </div>
-
-            <Tabs defaultValue="populated">
-              <TabsList className="mb-4">
-                <TabsTrigger value="populated">Populated Shipments</TabsTrigger>
-                <TabsTrigger value="empty">Empty State Pattern</TabsTrigger>
-              </TabsList>
-
-              <TabsContent value="populated">
-                <Table>
-                  <TableHeader>
-                    <TableRow>
-                      <TableHead>Tracking ID</TableHead>
-                      <TableHead>Destination</TableHead>
-                      <TableHead>Service</TableHead>
-                      <TableHead>Status</TableHead>
-                      <TableHead className="text-right">Weight (kg)</TableHead>
-                      <TableHead className="text-right">Tariff Fee</TableHead>
-                    </TableRow>
-                  </TableHeader>
-                  <TableBody>
-                    <TableRow>
-                      <TableCell className="font-mono font-medium text-primary">TRK-2026-0041</TableCell>
-                      <TableCell>Colombo 03, Western Province</TableCell>
-                      <TableCell>Express Priority</TableCell>
-                      <TableCell><Badge variant="active">IN_TRANSIT</Badge></TableCell>
-                      <TableCell className="text-right font-mono tabular-nums">2.450</TableCell>
-                      <TableCell className="text-right font-mono tabular-nums">LKR 850.00</TableCell>
-                    </TableRow>
-                    <TableRow>
-                      <TableCell className="font-mono font-medium text-primary">TRK-2026-0042</TableCell>
-                      <TableCell>Kandy City Central Hub</TableCell>
-                      <TableCell>Standard</TableCell>
-                      <TableCell><Badge variant="success">DELIVERED</Badge></TableCell>
-                      <TableCell className="text-right font-mono tabular-nums">0.820</TableCell>
-                      <TableCell className="text-right font-mono tabular-nums">LKR 420.00</TableCell>
-                    </TableRow>
-                    <TableRow>
-                      <TableCell className="font-mono font-medium text-primary">TRK-2026-0043</TableCell>
-                      <TableCell>Galle Fort Post Office</TableCell>
-                      <TableCell>Same Day</TableCell>
-                      <TableCell><Badge variant="warning">DELAYED</Badge></TableCell>
-                      <TableCell className="text-right font-mono tabular-nums">5.100</TableCell>
-                      <TableCell className="text-right font-mono tabular-nums">LKR 1,650.00</TableCell>
-                    </TableRow>
-                  </TableBody>
-                  <TableCaption>Active live shipments across automated routing zones.</TableCaption>
-                </Table>
-              </TabsContent>
-
-              <TabsContent value="empty">
-                <Card className="flex flex-col items-center justify-center py-12 text-center">
-                  <div className="flex h-12 w-12 items-center justify-center rounded-full bg-surface-subtle text-text-muted mb-3">
-                    <Package className="h-6 w-6 stroke-[1.5]" />
-                  </div>
-                  <CardTitle className="text-base font-semibold">No Shipments Found</CardTitle>
-                  <CardDescription className="max-w-sm mt-1">
-                    There are no parcels matching the current query or filter criteria. Create a new booking or reset filters.
-                  </CardDescription>
-                  <div className="mt-4 flex gap-2">
-                    <Button variant="default" size="sm">Create Booking</Button>
-                    <Button variant="outline" size="sm">Reset Filters</Button>
-                  </div>
-                </Card>
-              </TabsContent>
-            </Tabs>
-          </section>
-
-          {/* Section 5: Overlays, Modals & Toast (§6.0, §6.6, §6.7) */}
-          <section className="space-y-4">
-            <div className="flex items-center justify-between border-b border-border pb-2">
-              <div>
-                <h2 className="text-base font-semibold text-text">5. Overlays, Dialogs & Toast Notifications</h2>
-                <p className="text-xs text-text-muted">Citing design.md §6.0, §6.6, §6.7 (Zero blur shadows, hairline borders, focus trap, dynamic Sonner sync)</p>
-              </div>
-              <Badge variant="neutral">§6.6 / §6.7</Badge>
-            </div>
-
-            <div className="grid gap-6 md:grid-cols-2 lg:grid-cols-4">
-              {/* Dialog Modal */}
+            {/* TAB 2: VECTORS & MOTION */}
+            <TabsContent value="vectors" className="space-y-8 tp-fade-up">
               <Card>
-                <CardHeader>
-                  <CardTitle className="text-sm">Dialog (Modal)</CardTitle>
-                  <CardDescription>16px radius, backdrop 45%, focus trap</CardDescription>
+                <CardHeader className="flex flex-col gap-4 sm:flex-row sm:items-center sm:justify-between">
+                  <div>
+                    <CardTitle>Interactive route vector & live radar</CardTitle>
+                    <CardDescription>
+                      GPU-only SVG dash & radar ring animations. Switch stages to preview state transitions.
+                    </CardDescription>
+                  </div>
+                  <div className="flex flex-wrap gap-1.5">
+                    {ROUTE_STAGES.map((st) => (
+                      <Button
+                        key={st.id}
+                        type="button"
+                        size="sm"
+                        variant={routeStage === st.id ? 'default' : 'outline'}
+                        className="tp-press"
+                        onClick={() => setRouteStage(st.id)}
+                      >
+                        {st.label}
+                      </Button>
+                    ))}
+                  </div>
                 </CardHeader>
                 <CardContent>
-                  <Dialog open={dialogOpen} onOpenChange={setDialogOpen}>
-                    <DialogTrigger asChild>
-                      <Button variant="outline" className="w-full">
-                        Open Modal Dialog
+                  <div className="rounded-md border border-border bg-surface-subtle p-4">
+                    <RouteHeroGraphic stage={routeStage} />
+                  </div>
+                </CardContent>
+              </Card>
+
+              <Card>
+                <CardHeader>
+                  <CardTitle>Empty-state geometric vectors</CardTitle>
+                  <CardDescription>
+                    Unified 1.5px stroke SVG illustrations for zero-data, filtered-empty, and zero-exception views.
+                  </CardDescription>
+                </CardHeader>
+                <CardContent className="grid gap-4 sm:grid-cols-2 lg:grid-cols-4">
+                  <div className="flex flex-col items-center gap-2 rounded-md border border-border bg-surface p-4 text-center">
+                    <EmptyStateVector variant="no-parcels" />
+                    <p className="text-sm font-medium text-text">No active parcels</p>
+                    <p className="text-xs text-text-muted">Customer & Merchant zero-data</p>
+                  </div>
+                  <div className="flex flex-col items-center gap-2 rounded-md border border-border bg-surface p-4 text-center">
+                    <EmptyStateVector variant="no-webhooks" />
+                    <p className="text-sm font-medium text-text">No webhooks configured</p>
+                    <p className="text-xs text-text-muted">Merchant integration prompt</p>
+                  </div>
+                  <div className="flex flex-col items-center gap-2 rounded-md border border-border bg-surface p-4 text-center">
+                    <EmptyStateVector variant="no-route-match" />
+                    <p className="text-sm font-medium text-text">No matching waybills</p>
+                    <p className="text-xs text-text-muted">Filtered search empty state</p>
+                  </div>
+                  <div className="flex flex-col items-center gap-2 rounded-md border border-border bg-surface p-4 text-center">
+                    <EmptyStateVector variant="no-failed-deliveries" />
+                    <p className="text-sm font-medium text-text">Zero failed deliveries</p>
+                    <p className="text-xs text-text-muted">Positive Ops queue state</p>
+                  </div>
+                </CardContent>
+              </Card>
+            </TabsContent>
+
+            {/* TAB 3: COMPONENTS & STATES */}
+            <TabsContent value="components" className="space-y-8 tp-fade-up">
+              <div className="grid gap-6 lg:grid-cols-2">
+                <Card>
+                  <CardHeader>
+                    <CardTitle>Buttons & micro-feedback states</CardTitle>
+                    <CardDescription>
+                      ≤100ms tactile press (<span className="font-mono">scale(0.98)</span>), pending lock, and disabled clarity.
+                    </CardDescription>
+                  </CardHeader>
+                  <CardContent className="flex flex-wrap items-center gap-3">
+                    <Button className="tp-press">Primary action</Button>
+                    <Button variant="secondary" className="tp-press">Secondary</Button>
+                    <Button variant="outline" className="tp-press">Outline</Button>
+                    <Button variant="ghost" className="tp-press">Ghost</Button>
+                    <Button variant="destructive" className="tp-press">Revoke key</Button>
+                    <Button disabled>Disabled</Button>
+                    <Button
+                      type="button"
+                      variant="outline"
+                      disabled={isSaving}
+                      onClick={handleOptimisticSave}
+                      className="gap-2 tp-press"
+                    >
+                      {isSaving ? <Loader2 size={15} className="animate-spin" /> : <Send size={15} />}
+                      <span>{isSaving ? 'Saving…' : 'Optimistic save'}</span>
+                    </Button>
+                  </CardContent>
+                </Card>
+
+                <Card>
+                  <CardHeader>
+                    <CardTitle>Form controls & validation states</CardTitle>
+                    <CardDescription>
+                      3:1 border contrast, clear error linkage, and mono formatting for codes.
+                    </CardDescription>
+                  </CardHeader>
+                  <CardContent className="space-y-4">
+                    <div className="grid gap-4 sm:grid-cols-2">
+                      <div className="space-y-1.5">
+                        <Label htmlFor="ds-tracking">Tracking ID (mono)</Label>
+                        <Input
+                          id="ds-tracking"
+                          defaultValue="SD-20261203-00412"
+                          className="font-mono"
+                        />
+                      </div>
+                      <div className="space-y-1.5">
+                        <Label htmlFor="ds-zone">Delivery zone</Label>
+                        <Select defaultValue="colombo">
+                          <SelectTrigger id="ds-zone">
+                            <SelectValue placeholder="Select zone" />
+                          </SelectTrigger>
+                          <SelectContent>
+                            <SelectGroup>
+                              <SelectLabel>Active zones</SelectLabel>
+                              <SelectItem value="colombo">Western — Colombo</SelectItem>
+                              <SelectItem value="kandy">Central — Kandy</SelectItem>
+                              <SelectItem value="galle">Southern — Galle</SelectItem>
+                            </SelectGroup>
+                          </SelectContent>
+                        </Select>
+                      </div>
+                    </div>
+
+                    <div className="space-y-1.5">
+                      <Label htmlFor="ds-error">Validation error state</Label>
+                      <Input
+                        id="ds-error"
+                        defaultValue="INVALID-POSTAL"
+                        aria-invalid="true"
+                        className="border-status-error-ink font-mono"
+                      />
+                      <p role="alert" className="text-xs text-status-error-ink">
+                        Postal code does not match any active delivery zone.
+                      </p>
+                    </div>
+
+                    <div className="flex flex-wrap items-center gap-6 pt-1">
+                      <div className="flex items-center gap-2">
+                        <Switch
+                          id="ds-sse"
+                          checked={switchChecked}
+                          onCheckedChange={setSwitchChecked}
+                        />
+                        <Label htmlFor="ds-sse">Live SSE updates</Label>
+                      </div>
+                      <div className="flex items-center gap-2">
+                        <Checkbox
+                          id="ds-pod"
+                          checked={checkboxChecked}
+                          onCheckedChange={(v) => setCheckboxChecked(Boolean(v))}
+                        />
+                        <Label htmlFor="ds-pod">Require POD photo</Label>
+                      </div>
+                    </div>
+                  </CardContent>
+                </Card>
+              </div>
+
+              {/* Data Table with State Switcher */}
+              <Card>
+                <CardHeader className="flex flex-col gap-3 sm:flex-row sm:items-center sm:justify-between">
+                  <div>
+                    <CardTitle>Operational data table states</CardTitle>
+                    <CardDescription>
+                      Click any row to inspect selection state, or toggle loading / empty states.
+                    </CardDescription>
+                  </div>
+                  <div className="flex gap-1.5">
+                    {(['populated', 'loading', 'empty'] as const).map((st) => (
+                      <Button
+                        key={st}
+                        type="button"
+                        size="sm"
+                        variant={tableState === st ? 'default' : 'outline'}
+                        onClick={() => setTableState(st)}
+                      >
+                        {st === 'populated' ? 'Populated' : st === 'loading' ? 'Loading' : 'Empty'}
                       </Button>
+                    ))}
+                  </div>
+                </CardHeader>
+                <CardContent>
+                  {tableState === 'loading' && (
+                    <div className="space-y-2.5" aria-label="Loading parcels">
+                      <Skeleton className="h-10 w-full" />
+                      <Skeleton className="h-10 w-full" />
+                      <Skeleton className="h-10 w-full" />
+                    </div>
+                  )}
+
+                  {tableState === 'empty' && (
+                    <div className="flex flex-col items-center gap-3 py-8 text-center">
+                      <EmptyStateVector variant="no-parcels" />
+                      <div className="space-y-1">
+                        <p className="text-base font-medium text-text">No shipments in queue</p>
+                        <p className="text-sm text-text-muted">
+                          Book a parcel or import merchant orders to begin tracking.
+                        </p>
+                      </div>
+                      <Button size="sm" onClick={() => setTableState('populated')}>
+                        Load sample rows
+                      </Button>
+                    </div>
+                  )}
+
+                  {tableState === 'populated' && (
+                    <Table>
+                      <TableHeader>
+                        <TableRow>
+                          <TableHead>Tracking ID</TableHead>
+                          <TableHead>Route</TableHead>
+                          <TableHead>Status</TableHead>
+                          <TableHead className="text-right">Fee (LKR)</TableHead>
+                        </TableRow>
+                      </TableHeader>
+                      <TableBody>
+                        {[
+                          {
+                            id: 'SD-20261203-00412',
+                            route: 'Colombo → Kandy',
+                            status: 'Out for delivery',
+                            variant: 'active' as const,
+                            fee: '1,450.00',
+                          },
+                          {
+                            id: 'SD-20261203-00409',
+                            route: 'Galle → Matara',
+                            status: 'Delivered',
+                            variant: 'success' as const,
+                            fee: '950.00',
+                          },
+                          {
+                            id: 'SD-20261203-00398',
+                            route: 'Negombo → Colombo',
+                            status: 'Attempt failed',
+                            variant: 'warning' as const,
+                            fee: '1,100.00',
+                          },
+                        ].map((row) => {
+                          const isSelected = selectedRow === row.id;
+                          return (
+                            <TableRow
+                              key={row.id}
+                              onClick={() => setSelectedRow(row.id)}
+                              className={
+                                isSelected
+                                  ? 'cursor-pointer bg-primary-tint'
+                                  : 'cursor-pointer hover:bg-surface-subtle'
+                              }
+                            >
+                              <TableCell className="font-mono text-xs font-medium">
+                                {row.id}
+                              </TableCell>
+                              <TableCell className="text-sm text-text-muted">{row.route}</TableCell>
+                              <TableCell>
+                                <Badge variant={row.variant}>{row.status}</Badge>
+                              </TableCell>
+                              <TableCell className="text-right font-mono text-sm tabular-nums">
+                                {row.fee}
+                              </TableCell>
+                            </TableRow>
+                          );
+                        })}
+                      </TableBody>
+                    </Table>
+                  )}
+                </CardContent>
+              </Card>
+
+              {/* Overlays & Interactive Menus */}
+              <Card>
+                <CardHeader>
+                  <CardTitle>Overlays, dialogs & feedback</CardTitle>
+                  <CardDescription>
+                    Focus-trapped dialogs, anchored popovers, dropdowns, and sonner toast notifications.
+                  </CardDescription>
+                </CardHeader>
+                <CardContent className="flex flex-wrap items-center gap-3">
+                  <Dialog>
+                    <DialogTrigger asChild>
+                      <Button variant="outline" className="tp-press">Open confirmation dialog</Button>
                     </DialogTrigger>
                     <DialogContent>
                       <DialogHeader>
-                        <DialogTitle>Confirm Parcel Dispatch</DialogTitle>
+                        <DialogTitle>Cancel parcel SD-20261203-00412?</DialogTitle>
                         <DialogDescription>
-                          Assigning parcel TRK-2026-0041 to Courier Fleet Unit 09. Once assigned, milestone notifications will be sent to the recipient.
+                          This action transitions the parcel aggregate to CANCELLED and emits an outbox event.
                         </DialogDescription>
                       </DialogHeader>
-                      <div className="p-[20px_22px] space-y-3">
-                        <div className="space-y-1">
-                          <Label>Courier Assigned</Label>
-                          <Input readOnly value="Kamal Silva (Unit 09)" />
-                        </div>
-                      </div>
                       <DialogFooter>
                         <DialogClose asChild>
-                          <Button variant="outline">Cancel</Button>
+                          <Button variant="outline">Keep parcel</Button>
                         </DialogClose>
-                        <Button
-                          variant="default"
-                          onClick={() => {
-                            setDialogOpen(false);
-                            toast.success('Parcel assigned to Courier Unit 09 successfully');
-                          }}
-                        >
-                          Confirm Dispatch
-                        </Button>
+                        <DialogClose asChild>
+                          <Button
+                            variant="destructive"
+                            onClick={() => toast.error('Parcel cancelled (demo)')}
+                          >
+                            Confirm cancel
+                          </Button>
+                        </DialogClose>
                       </DialogFooter>
                     </DialogContent>
                   </Dialog>
-                </CardContent>
-              </Card>
 
-              {/* Popover & Tooltip */}
-              <Card>
-                <CardHeader>
-                  <CardTitle className="text-sm">Popover & Tooltip</CardTitle>
-                  <CardDescription>Popover (12px), Tooltip (4px)</CardDescription>
-                </CardHeader>
-                <CardContent className="space-y-3">
                   <Popover>
                     <PopoverTrigger asChild>
-                      <Button variant="outline" className="w-full">Open Popover</Button>
+                      <Button variant="outline" className="tp-press">Inspect SSE status</Button>
                     </PopoverTrigger>
-                    <PopoverContent>
-                      <div className="space-y-2">
-                        <h4 className="font-medium text-sm text-text">Routing Zone</h4>
-                        <p className="text-xs text-text-muted">Zone 4B - Western Metro Colombo. Expected SLA 4 hours.</p>
+                    <PopoverContent className="w-72 space-y-2">
+                      <div className="flex items-center gap-2">
+                        <span className="size-2 rounded-full bg-status-success-ink" />
+                        <p className="text-sm font-medium text-text">Telemetry stream connected</p>
                       </div>
+                      <p className="text-xs text-text-muted">
+                        15s heartbeat active. Last milestone received 4s ago.
+                      </p>
                     </PopoverContent>
                   </Popover>
 
-                  <Tooltip>
-                    <TooltipTrigger asChild>
-                      <Button variant="secondary" className="w-full">Hover for 4px Tooltip</Button>
-                    </TooltipTrigger>
-                    <TooltipContent>
-                      <span>Carrier Hub Transit Point (4px radius)</span>
-                    </TooltipContent>
-                  </Tooltip>
-                </CardContent>
-              </Card>
-
-              {/* Dropdown Menu */}
-              <Card>
-                <CardHeader>
-                  <CardTitle className="text-sm">Dropdown Menu</CardTitle>
-                  <CardDescription>12px radius, zero shadow</CardDescription>
-                </CardHeader>
-                <CardContent>
                   <DropdownMenu>
                     <DropdownMenuTrigger asChild>
-                      <Button variant="outline" className="w-full">
-                        Action Menu
-                      </Button>
+                      <Button variant="outline" className="tp-press">Quick actions</Button>
                     </DropdownMenuTrigger>
-                    <DropdownMenuContent>
-                      <DropdownMenuLabel>Shipment Actions</DropdownMenuLabel>
+                    <DropdownMenuContent align="start">
+                      <DropdownMenuLabel>Parcel actions</DropdownMenuLabel>
                       <DropdownMenuSeparator />
-                      <DropdownMenuItem onClick={() => toast.info('Printing shipping label...')}>
-                        Print Barcode Label
+                      <DropdownMenuItem onClick={handleCopyDemo}>
+                        <Copy className="mr-2 size-4" />
+                        Copy tracking ID
                       </DropdownMenuItem>
-                      <DropdownMenuItem onClick={() => toast.info('Recalculating tariff...')}>
-                        Re-estimate Tariff Fee
+                      <DropdownMenuItem onClick={() => toast.info('Opening route map')}>
+                        <Truck className="mr-2 size-4" />
+                        View route telemetry
                       </DropdownMenuItem>
-                      <DropdownMenuSeparator />
-                      <DropdownMenuItem
-                        className="text-status-error-ink focus:bg-status-error-bg"
-                        onClick={() => toast.error('Shipment booking cancelled')}
-                      >
-                        Cancel Booking
+                      <DropdownMenuItem onClick={() => toast.success('Refreshing status')}>
+                        <RefreshCw className="mr-2 size-4" />
+                        Sync latest
                       </DropdownMenuItem>
                     </DropdownMenuContent>
                   </DropdownMenu>
+
+                  <Tooltip>
+                    <TooltipTrigger asChild>
+                      <Button
+                        variant="ghost"
+                        size="sm"
+                        onClick={() =>
+                          toast('Courier assigned', {
+                            description: 'Kasun Perera · Western Hub',
+                            action: { label: 'Undo', onClick: () => toast.info('Reverted') },
+                          })
+                        }
+                      >
+                        Trigger undo toast
+                      </Button>
+                    </TooltipTrigger>
+                    <TooltipContent>Demonstrates Shneiderman reversible action toast</TooltipContent>
+                  </Tooltip>
                 </CardContent>
               </Card>
+            </TabsContent>
 
-              {/* Toast Triggers */}
-              <Card>
-                <CardHeader>
-                  <CardTitle className="text-sm">Sonner Toast Triggers</CardTitle>
-                  <CardDescription>Dynamic light/dark theme sync</CardDescription>
-                </CardHeader>
-                <CardContent className="flex flex-col gap-2">
-                  <Button
-                    variant="outline"
-                    size="sm"
-                    onClick={() => toast.success('Shipment TRK-2026-0041 marked Delivered')}
-                  >
-                    Trigger Success Toast
-                  </Button>
-                  <Button
-                    variant="outline"
-                    size="sm"
-                    onClick={() => toast.warning('Delivery attempt failed: Recipient unavailable')}
-                  >
-                    Trigger Warning Toast
-                  </Button>
-                  <Button
-                    variant="outline"
-                    size="sm"
-                    onClick={() => toast.error('Connection dropped: RabbitMQ broker unreachable')}
-                  >
-                    Trigger Error Toast
-                  </Button>
-                </CardContent>
-              </Card>
-            </div>
-          </section>
+            {/* TAB 4: HCI & ACCESSIBILITY */}
+            <TabsContent value="hci" className="space-y-6 tp-fade-up">
+              <div className="grid gap-6 md:grid-cols-2">
+                <Card>
+                  <CardHeader>
+                    <CardTitle>Keyboard & focus-visible verification</CardTitle>
+                    <CardDescription>
+                      Press <span className="font-mono text-text">Tab</span> to verify 0ms dual-ring focus indicators.
+                    </CardDescription>
+                  </CardHeader>
+                  <CardContent className="space-y-4">
+                    <div className="flex items-center gap-3">
+                      <Avatar>
+                        <AvatarFallback>KP</AvatarFallback>
+                      </Avatar>
+                      <div>
+                        <p className="text-sm font-medium text-text">Kasun Perera (Courier)</p>
+                        <p className="text-xs text-text-muted">Active load: 4 / 10 parcels</p>
+                      </div>
+                    </div>
+                    <Separator />
+                    <Accordion type="single" collapsible>
+                      <AccordionItem value="fitts">
+                        <AccordionTrigger>Fitts’s Law & Courier thumb zone</AccordionTrigger>
+                        <AccordionContent className="text-sm text-text-muted">
+                          Primary field actions are 48–56px tall and anchored to the bottom 30% of mobile viewports for one-handed operation.
+                        </AccordionContent>
+                      </AccordionItem>
+                      <AccordionItem value="hick">
+                        <AccordionTrigger>Hick’s Law & Management by Exception</AccordionTrigger>
+                        <AccordionContent className="text-sm text-text-muted">
+                          Ops queues prioritize failed deliveries and unassigned SLA-risk parcels above healthy in-transit rows.
+                        </AccordionContent>
+                      </AccordionItem>
+                    </Accordion>
+                  </CardContent>
+                  <CardFooter className="border-t border-border pt-4">
+                    <div className="flex w-full items-center justify-between text-xs text-text-muted">
+                      <span>WCAG 2.2 AA/AAA target</span>
+                      <span className="font-mono text-text">4.5:1 / 7:1</span>
+                    </div>
+                  </CardFooter>
+                </Card>
 
-          {/* Section 6: Layout, Accordion, Skeleton, Avatar (§6.0) */}
-          <section className="space-y-4">
-            <div className="flex items-center justify-between border-b border-border pb-2">
-              <div>
-                <h2 className="text-base font-semibold text-text">6. Layout, Skeleton & Accordion</h2>
-                <p className="text-xs text-text-muted">Citing design.md §6.0, §7.0 (Shimmer animation sweep, circular avatar, collapsible accordion)</p>
+                <Card>
+                  <CardHeader>
+                    <CardTitle>Textarea & notes input</CardTitle>
+                    <CardDescription>
+                      Used for handling instructions and failure reason notes.
+                    </CardDescription>
+                  </CardHeader>
+                  <CardContent className="space-y-3">
+                    <Label htmlFor="ds-notes">Delivery instructions</Label>
+                    <Textarea
+                      id="ds-notes"
+                      placeholder="Gate code, reception desk, or safe-drop instructions"
+                      rows={4}
+                    />
+                    <div className="flex items-center justify-between text-xs text-text-muted">
+                      <span className="flex items-center gap-1.5">
+                        <Package size={14} />
+                        Sanitized on public tracking
+                      </span>
+                      <span className="font-mono">Max 500 chars</span>
+                    </div>
+                  </CardContent>
+                </Card>
               </div>
-              <Badge variant="neutral">§6.0</Badge>
-            </div>
-
-            <div className="grid gap-6 md:grid-cols-3">
-              <Card>
-                <CardHeader>
-                  <CardTitle className="text-sm">Accordion Collapsible</CardTitle>
-                  <CardDescription>Expandable logistics policy FAQ</CardDescription>
-                </CardHeader>
-                <CardContent>
-                  <Accordion type="single" collapsible defaultValue="item-1">
-                    <AccordionItem value="item-1">
-                      <AccordionTrigger>What is the weight limit?</AccordionTrigger>
-                      <AccordionContent>
-                        Standard courier parcels accept up to 30kg. Shipments exceeding 30kg require freight dispatch clearance.
-                      </AccordionContent>
-                    </AccordionItem>
-                    <AccordionItem value="item-2">
-                      <AccordionTrigger>How does cash-on-delivery work?</AccordionTrigger>
-                      <AccordionContent>
-                        Couriers collect exact cash amounts and remit to merchant tenant balance within 24 hours of delivery.
-                      </AccordionContent>
-                    </AccordionItem>
-                  </Accordion>
-                </CardContent>
-              </Card>
-
-              <Card>
-                <CardHeader>
-                  <CardTitle className="text-sm">Shimmer Skeleton</CardTitle>
-                  <CardDescription>Loading placeholder with 1.6s sweep</CardDescription>
-                </CardHeader>
-                <CardContent className="space-y-3">
-                  <div className="flex items-center gap-3">
-                    <Skeleton className="h-10 w-10 rounded-full" />
-                    <div className="space-y-1.5 flex-1">
-                      <Skeleton className="h-4 w-3/4" />
-                      <Skeleton className="h-3 w-1/2" />
-                    </div>
-                  </div>
-                  <Skeleton className="h-20 w-full" />
-                </CardContent>
-              </Card>
-
-              <Card>
-                <CardHeader>
-                  <CardTitle className="text-sm">Avatar & Profile Primitives</CardTitle>
-                  <CardDescription>9999px circular radius</CardDescription>
-                </CardHeader>
-                <CardContent className="flex items-center gap-4">
-                  <Avatar>
-                    <AvatarImage src="/avatar-demo.png" alt="Courier Driver" />
-                    <AvatarFallback>KS</AvatarFallback>
-                  </Avatar>
-                  <div>
-                    <p className="text-sm font-semibold text-text">Kamal Silva</p>
-                    <p className="text-xs text-text-muted">Fleet Unit 09 • Zone 4B Courier</p>
-                  </div>
-                </CardContent>
-                <CardFooter className="pt-0">
-                  <p className="text-xs text-text-muted">CardFooter structural boundary</p>
-                </CardFooter>
-              </Card>
-
-              <Card className="md:col-span-3">
-                <CardHeader>
-                  <CardTitle className="text-sm">Scroll Area Primitive</CardTitle>
-                  <CardDescription>Custom hairline scrollbar</CardDescription>
-                </CardHeader>
-                <CardContent>
-                  <ScrollArea className="h-28 w-full rounded-[8px] border border-border p-3">
-                    <div className="space-y-2 text-xs text-text-muted">
-                      <p>• Zone 1: Colombo Central Hub — Capacity 85% — Status: Operational</p>
-                      <p>• Zone 2: Gampaha Dispatch Node — Capacity 62% — Status: Operational</p>
-                      <p>• Zone 3: Kalutara Coastal Transit — Capacity 45% — Status: Operational</p>
-                      <p>• Zone 4: Kandy Central Sorting — Capacity 91% — Status: Operational</p>
-                      <p>• Zone 5: Galle Southern Terminal — Capacity 38% — Status: Operational</p>
-                    </div>
-                  </ScrollArea>
-                </CardContent>
-              </Card>
-            </div>
-          </section>
+            </TabsContent>
+          </Tabs>
         </main>
       </div>
     </TooltipProvider>
   );
 };
-
-export default DesignSystemPage;
