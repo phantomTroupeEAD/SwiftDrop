@@ -2,6 +2,7 @@ import React, { useEffect, useState } from 'react';
 import { Moon, Sun } from 'lucide-react';
 import { Button } from '@/shared/components/ui/button';
 import { cn } from '@/shared/lib/utils';
+import { usePortalStore } from '@/shared/stores/portalStore';
 
 type ViewTransitionDoc = Document & {
   startViewTransition?: (callback: () => void) => { ready: Promise<void> };
@@ -24,16 +25,14 @@ export function useDarkTheme(): [boolean, (e?: React.MouseEvent<HTMLElement>) =>
     return () => observer.disconnect();
   }, []);
 
+  const setPersistedTheme = usePortalStore((s) => s.setTheme);
+
   const toggleTheme = (e?: React.MouseEvent<HTMLElement>) => {
     const root = document.documentElement;
     const nextDark = root.getAttribute('data-theme') !== 'dark';
 
     const applyTheme = () => {
-      if (nextDark) {
-        root.setAttribute('data-theme', 'dark');
-      } else {
-        root.removeAttribute('data-theme');
-      }
+      setPersistedTheme(nextDark ? 'dark' : 'light');
       setIsDark(nextDark);
     };
 

@@ -368,7 +368,7 @@ export function AssistantChat({
         ref={launcher}
         type="button"
         variant="default"
-        className="fixed bottom-5 right-4 z-40 min-h-11 rounded-full border border-border px-4 tp-press sm:right-6"
+        className="fixed bottom-5 right-4 z-30 min-h-11 rounded-full border border-border px-4 tp-press sm:right-6"
         aria-expanded={open}
         aria-controls={open ? 'assistant-chat' : undefined}
         data-testid="assistant-open-btn"

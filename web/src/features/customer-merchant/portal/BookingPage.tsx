@@ -4,6 +4,8 @@ import { ArrowRight, CheckCircle2, Clock, FileText, MapPin, Package, PenLine, Pr
 import { SwiftDropLogoMark } from '@/shared/components/vectors/TransitVectors';
 import { Link, useSearchParams } from 'react-router-dom';
 import { useAuth } from '@/app/providers/AuthContext';
+import { queryClient } from '@/app/providers/QueryProvider';
+import { usePortalStore } from '@/shared/stores/portalStore';
 import { Badge } from '@/shared/components/ui/badge';
 import { Card, CardContent, CardHeader } from '@/shared/components/ui/card';
 import { Input } from '@/shared/components/ui/input';
@@ -23,6 +25,11 @@ const categories = [
   { label: 'Documents', Icon: FileText },
   { label: 'Clothing', Icon: Shirt },
   { label: 'Other goods', Icon: Package },
+];
+const sizePresets = [
+  { label: 'Envelope · 0.5 kg', weight: '0.5', length: '32', width: '24', height: '2' },
+  { label: 'Small box · 2 kg', weight: '2', length: '30', width: '22', height: '15' },
+  { label: 'Medium box · 5 kg', weight: '5', length: '42', width: '32', height: '24' },
 ];
 const contacts = [
   ['pickup', 'Sender'], ['dropoff', 'Recipient'],
@@ -61,23 +68,38 @@ export function BookingPage() {
     const dimension = Number(params.get(name + '_cm'));
     return dimension >= 0.01 && dimension <= 150 ? String(dimension) : '';
   };
-  const [category, setCategory] = useState('');
+  const savedSession = usePortalStore((s) => s.bookingSession);
+  const saveBookingSession = usePortalStore((s) => s.saveBookingSession);
+  const clearBookingSession = usePortalStore((s) => s.clearBookingSession);
+  const canRestore = Boolean(savedSession && (!savedSession.userId || savedSession.userId === user?.id) && !params.has('pickup_postal_code'));
+
+  const [category, setCategory] = useState(() => (canRestore ? savedSession?.category ?? '' : ''));
   const [addressMode, setAddressMode] = useState<{ pickup: 'manual' | 'map'; dropoff: 'manual' | 'map' }>({
     pickup: 'manual',
     dropoff: 'manual',
   });
-  const [step, setStep] = useState(0);
-  const [draft, setDraft] = useState<Record<string, string>>(() => ({
-    service: params.get('service_type') === 'EXPRESS' ? 'EXPRESS' : 'STANDARD',
-    weight: weight >= 0.01 && weight <= 30 ? String(weight) : '',
-    length: prefillDimension('length'),
-    width: prefillDimension('width'),
-    height: prefillDimension('height'),
-    'pickup-postal': params.get('pickup_postal_code')?.match(/^\d{5}$/)?.[0] ?? '',
-    'dropoff-postal': params.get('delivery_postal_code')?.match(/^\d{5}$/)?.[0] ?? '',
-    'pickup-name': user?.display_name?.trim() || [user?.first_name, user?.last_name].filter(Boolean).join(' '),
-    'pickup-phone': user?.phone ?? '',
-  }));
+  const [step, setStep] = useState(() => {
+    if (!canRestore) return 0;
+    const s = savedSession?.step ?? 0;
+    // Do not restore straight to quote/confirm steps since quotes expire; restore to step 0 or 1.
+    return s > 1 ? 1 : s;
+  });
+  const [draft, setDraft] = useState<Record<string, string>>(() => {
+    if (canRestore && savedSession?.draft) {
+      return savedSession.draft;
+    }
+    return {
+      service: params.get('service_type') === 'EXPRESS' ? 'EXPRESS' : 'STANDARD',
+      weight: weight >= 0.01 && weight <= 30 ? String(weight) : '',
+      length: prefillDimension('length'),
+      width: prefillDimension('width'),
+      height: prefillDimension('height'),
+      'pickup-postal': params.get('pickup_postal_code')?.match(/^\d{5}$/)?.[0] ?? '',
+      'dropoff-postal': params.get('delivery_postal_code')?.match(/^\d{5}$/)?.[0] ?? '',
+      'pickup-name': user?.display_name?.trim() || [user?.first_name, user?.last_name].filter(Boolean).join(' '),
+      'pickup-phone': user?.phone ?? '',
+    };
+  });
   const [quote, setQuote] = useState<Quote & { pickupZone: string; dropoffZone: string }>();
   const [secondsRemaining, setSecondsRemaining] = useState<number>();
   useEffect(() => {
@@ -89,6 +111,10 @@ export function BookingPage() {
     return () => window.clearInterval(timer);
   }, [quote]);
   const [booking, setBooking] = useState<Booking>();
+  useEffect(() => {
+    if (booking) return;
+    saveBookingSession({ userId: user?.id, step, category, draft });
+  }, [booking, user?.id, step, category, draft, saveBookingSession]);
   const [receipt, setReceipt] = useState<Receipt>();
   const [receiptPending, setReceiptPending] = useState(false);
   const [receiptError, setReceiptError] = useState('');
@@ -242,6 +268,8 @@ export function BookingPage() {
           return;
         }
         setBooking(result);
+        clearBookingSession();
+        void queryClient.invalidateQueries({ queryKey: ['parcels'] });
       }
     } catch (cause) {
       if (step === 3 && cause instanceof PortalError && [400, 422].includes(cause.status)) {
@@ -567,6 +595,31 @@ export function BookingPage() {
                       </Button>
                     ))}
                   </div>
+                  <div className="mt-3 flex flex-wrap items-center gap-2">
+                    <span className="text-xs font-medium text-text-muted">Quick size presets:</span>
+                    {sizePresets.map(preset => (
+                      <Button
+                        key={preset.label}
+                        type="button"
+                        size="sm"
+                        variant="outline"
+                        className="h-8 rounded-full px-3 text-xs tp-press"
+                        onClick={() => {
+                          setDraft(previous => ({
+                            ...previous,
+                            weight: preset.weight,
+                            length: preset.length,
+                            width: preset.width,
+                            height: preset.height,
+                          }));
+                          setQuote(undefined);
+                          setError('');
+                        }}
+                      >
+                        {preset.label}
+                      </Button>
+                    ))}
+                  </div>
                 </div>
 
                 {parcelFields.map(([key, label, max]) => (
@@ -606,8 +659,8 @@ export function BookingPage() {
                     data-testid="booking-service-select"
                     onChange={event => change('service', event.target.value)}
                   >
-                    <option value="STANDARD">Standard</option>
-                    <option value="EXPRESS">Express</option>
+                    <option value="STANDARD">Standard — 2–3 business days</option>
+                    <option value="EXPRESS">Express — Next-day priority</option>
                   </NativeSelect>
                 </label>
 

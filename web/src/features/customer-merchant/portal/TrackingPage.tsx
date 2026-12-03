@@ -1,6 +1,20 @@
 import { useEffect, useState } from 'react';
 import { Link, Navigate, useLocation, useNavigate, useParams } from 'react-router-dom';
-import { ArrowRight, Check, Copy, Download, MapPin, Package, Radio, Search } from 'lucide-react';
+import { useQuery } from '@tanstack/react-query';
+import {
+  AlertTriangle,
+  ArrowLeft,
+  ArrowRight,
+  Check,
+  Copy,
+  Download,
+  MapPin,
+  Package,
+  Radio,
+  Search,
+  Share2,
+  X,
+} from 'lucide-react';
 import { useAuth } from '@/app/providers/AuthContext';
 import { Badge } from '@/shared/components/ui/badge';
 import { Button } from '@/shared/components/ui/button';
@@ -10,7 +24,15 @@ import { MilestoneRail } from '@/shared/components/ui/milestone-rail';
 import { Separator } from '@/shared/components/ui/separator';
 import { Skeleton } from '@/shared/components/ui/skeleton';
 import { EmptyStateVector } from '@/shared/components/vectors/TransitVectors';
-import { apiBase, errorMessage, portalRequest, statusLabel } from './api';
+import { usePortalStore } from '@/shared/stores/portalStore';
+import {
+  apiBase,
+  errorMessage,
+  formatFailureReason,
+  formatZoneName,
+  portalRequest,
+  statusLabel,
+} from './api';
 import { PortalErrorMessage, PortalLayout, PortalStatus } from './PortalLayout';
 import { AssistantChat } from './AssistantChat';
 import {
@@ -44,6 +66,62 @@ function getLatestMilestone(milestones: Snapshot['milestones']) {
   return [...milestones].sort((a, b) => Date.parse(b.timestamp) - Date.parse(a.timestamp))[0];
 }
 
+const PROGRESS_STAGES = [
+  { id: 'booked', label: 'Booked' },
+  { id: 'pickup', label: 'Picked up' },
+  { id: 'delivery', label: 'Out for delivery' },
+  { id: 'delivered', label: 'Delivered' },
+];
+
+function getStageIndex(status: string): number {
+  const s = status.toUpperCase();
+  if (s === 'DELIVERED') return 3;
+  if (s === 'OUT_FOR_DELIVERY' || s === 'ATTEMPT_FAILED') return 2;
+  if (s === 'PICKED_UP' || s === 'IN_TRANSIT') return 1;
+  return 0;
+}
+
+function StaticJourneyProgress({ status }: { status: string }) {
+  const s = status.toUpperCase();
+  if (s === 'CANCELLED' || s === 'RETURNED') return null;
+  const currentIdx = getStageIndex(s);
+  const isDelivered = s === 'DELIVERED';
+  const isFailed = s === 'ATTEMPT_FAILED';
+
+  return (
+    <ol className="grid grid-cols-4 gap-2 pt-1" aria-label="Delivery progress">
+      {PROGRESS_STAGES.map((stage, idx) => {
+        const done = idx < currentIdx || isDelivered;
+        const active = idx === currentIdx && !isDelivered;
+        return (
+          <li key={stage.id} className="space-y-1.5">
+            <div
+              className={
+                done
+                  ? 'h-1.5 rounded-full bg-status-success-ink'
+                  : active
+                    ? isFailed
+                      ? 'h-1.5 rounded-full bg-status-warning-ink'
+                      : 'h-1.5 rounded-full bg-primary'
+                    : 'h-1.5 rounded-full bg-border'
+              }
+            />
+            <span
+              className={
+                done || active
+                  ? 'block text-xs font-medium text-text'
+                  : 'block text-xs text-text-subtle'
+              }
+            >
+              {stage.label}
+            </span>
+          </li>
+        );
+      })}
+    </ol>
+  );
+}
+
 export function TrackingPage({ privateView = false }: { privateView?: boolean }) {
   const { user, accessToken } = useAuth();
   const portalRole = user?.role === 'CUSTOMER' ? 'customer' : user?.role === 'MERCHANT' ? 'merchant' : undefined;
@@ -55,8 +133,6 @@ export function TrackingPage({ privateView = false }: { privateView?: boolean })
   const navigate = useNavigate();
   const [input, setInput] = useState(trackingNumber);
   const [snapshot, setSnapshot] = useState<Snapshot>();
-  const [detail, setDetail] = useState<CustomerParcelDetail>();
-  const [recentParcels, setRecentParcels] = useState<ParcelListItem[]>([]);
   const [downloadingReceipt, setDownloadingReceipt] = useState(false);
   const [receiptError, setReceiptError] = useState('');
   const [error, setError] = useState('');
@@ -64,12 +140,13 @@ export function TrackingPage({ privateView = false }: { privateView?: boolean })
   const [degraded, setDegraded] = useState(false);
   const [revision, setRevision] = useState(0);
   const [copied, setCopied] = useState(false);
+  const [linkCopied, setLinkCopied] = useState(false);
+  const setCommandPaletteOpen = usePortalStore((s) => s.setCommandPaletteOpen);
 
   useEffect(() => setInput(trackingNumber), [trackingNumber]);
 
   useEffect(() => {
     setSnapshot(undefined);
-    setDetail(undefined);
     setReceiptError('');
     setDegraded(false);
     setError('');
@@ -158,40 +235,40 @@ export function TrackingPage({ privateView = false }: { privateView?: boolean })
     };
   }, [trackingNumber, revision, privateView, token, portalRole]);
 
-  useEffect(() => {
-    if (!privateView || !token || !portalRole) return;
-    const controller = new AbortController();
-    const listPath = portalRole === 'merchant' ? '/merchant/orders' : '/parcels?page=1&page_size=50';
-    const listRequest = portalRole === 'merchant'
-      ? portalRequest<ParcelListItem[]>(listPath, { token, signal: controller.signal })
-      : portalRequest<{ items: ParcelListItem[] } | ParcelListItem[]>(listPath, {
-          token,
-          signal: controller.signal,
-          allowUnwrapped: true,
-        }).then(data => (Array.isArray(data) ? data : data?.items ?? []));
-
-    void listRequest
-      .then(async items => {
-        if (controller.signal.aborted || !Array.isArray(items)) return;
-        setRecentParcels(items.slice(0, 6));
-        if (!trackingNumber) return;
-        const matched = items.find(item => item.tracking_number?.toUpperCase() === trackingNumber);
-        const resolvedId = stateParcelId || matched?.parcel_id || matched?.id;
-        if (!resolvedId) return;
-        const full = await portalRequest<CustomerParcelDetail>(`/parcels/${encodeURIComponent(resolvedId)}`, {
-          token,
-          signal: controller.signal,
-        });
-        if (!controller.signal.aborted && full?.tracking_number?.toUpperCase() === trackingNumber) {
-          setDetail(full);
-        }
-      })
-      .catch(() => {
-        // Private detail enrichment is best-effort; tracking snapshot remains authoritative.
+  const { data: recentParcels = [] } = useQuery({
+    queryKey: ['parcels', 'tracking-quickpick', portalRole, token],
+    enabled: Boolean(privateView && token && portalRole),
+    staleTime: 30_000,
+    queryFn: async ({ signal }) => {
+      const listPath = portalRole === 'merchant' ? '/merchant/orders' : '/parcels?page=1&page_size=50';
+      if (portalRole === 'merchant') {
+        const res = await portalRequest<ParcelListItem[]>(listPath, { token, signal });
+        return Array.isArray(res) ? res : [];
+      }
+      const res = await portalRequest<{ items: ParcelListItem[] } | ParcelListItem[]>(listPath, {
+        token,
+        signal,
+        allowUnwrapped: true,
       });
+      return Array.isArray(res) ? res : res?.items ?? [];
+    },
+  });
 
-    return () => controller.abort();
-  }, [privateView, token, portalRole, trackingNumber, stateParcelId, revision]);
+  const matchedId = recentParcels.find(item => item.tracking_number?.toUpperCase() === trackingNumber);
+  const resolvedParcelId = stateParcelId || matchedId?.parcel_id || matchedId?.id;
+
+  const { data: detail } = useQuery({
+    queryKey: ['parcel-detail', resolvedParcelId, token],
+    enabled: Boolean(privateView && token && portalRole && trackingNumber && resolvedParcelId),
+    staleTime: 30_000,
+    queryFn: async ({ signal }) => {
+      const full = await portalRequest<CustomerParcelDetail>(`/parcels/${encodeURIComponent(resolvedParcelId!)}`, {
+        token,
+        signal,
+      });
+      return full?.tracking_number?.toUpperCase() === trackingNumber ? full : undefined;
+    },
+  });
 
   if (privateView && !portalRole) return <Navigate to="/dashboard" replace />;
 
@@ -216,6 +293,15 @@ export function TrackingPage({ privateView = false }: { privateView?: boolean })
     });
   }
 
+  function handleShareLink(num: string) {
+    if (!navigator.clipboard) return;
+    const shareUrl = `${window.location.origin}/track/${encodeURIComponent(num)}`;
+    void navigator.clipboard.writeText(shareUrl).then(() => {
+      setLinkCopied(true);
+      window.setTimeout(() => setLinkCopied(false), 2000);
+    });
+  }
+
   return (
     <PortalLayout
       title={privateView ? 'My parcel tracking' : 'Track a parcel'}
@@ -235,8 +321,8 @@ export function TrackingPage({ privateView = false }: { privateView?: boolean })
             else navigate(`${basePath}/${encodeURIComponent(number)}`);
           }}
         >
-          <div className="flex items-center gap-2">
-            <div className="relative flex-1">
+          <div className="flex items-center gap-1.5 sm:gap-2">
+            <div className="relative min-w-0 flex-1">
               <Search
                 className="pointer-events-none absolute left-4 top-1/2 size-4 -translate-y-1/2 text-text-subtle"
                 aria-hidden="true"
@@ -247,19 +333,32 @@ export function TrackingPage({ privateView = false }: { privateView?: boolean })
                 required
                 maxLength={60}
                 aria-label="Tracking number"
-                className="tp-input-bare h-11 border-0 bg-transparent pl-10 font-mono text-sm tabular-nums shadow-none"
+                className="tp-input-bare h-11 border-0 bg-transparent pl-10 pr-9 font-mono text-sm tabular-nums shadow-none"
                 data-testid="tracking-search-input"
                 placeholder="Enter tracking number (SD-YYYYMMDD-XXXXX)"
               />
+              {input && (
+                <Button
+                  type="button"
+                  variant="ghost"
+                  size="icon"
+                  aria-label="Clear tracking number"
+                  onClick={() => setInput('')}
+                  className="absolute right-1 top-1/2 size-8 -translate-y-1/2 rounded-full text-text-muted hover:text-text"
+                >
+                  <X className="size-3.5" aria-hidden="true" />
+                </Button>
+              )}
             </div>
             <Button
               type="submit"
               size="lg"
-              className="group h-11 shrink-0 gap-2 rounded-full px-5 tp-press"
+              className="group h-11 shrink-0 gap-1.5 rounded-full px-4 sm:gap-2 sm:px-5 tp-press"
               data-testid="tracking-search-btn"
               disabled={loading && input.trim().toUpperCase() === trackingNumber}
             >
-              <span>{loading && input.trim().toUpperCase() === trackingNumber ? 'Looking up…' : 'Track parcel'}</span>
+              <span className="sm:hidden">{loading && input.trim().toUpperCase() === trackingNumber ? '…' : 'Track'}</span>
+              <span className="hidden sm:inline">{loading && input.trim().toUpperCase() === trackingNumber ? 'Looking up…' : 'Track parcel'}</span>
               <ArrowRight
                 className="size-4 transition-transform duration-150 group-hover:translate-x-0.5"
                 aria-hidden="true"
@@ -302,11 +401,23 @@ export function TrackingPage({ privateView = false }: { privateView?: boolean })
                     <h2 className="font-display text-base font-semibold text-text">Your recent parcels</h2>
                     <p className="text-xs text-text-muted">Select a parcel to inspect its full delivery journey, courier, and proof.</p>
                   </div>
-                  <Package className="size-4 text-text-subtle" aria-hidden="true" />
+                  <div className="flex items-center gap-2">
+                    <Button
+                      type="button"
+                      variant="outline"
+                      size="sm"
+                      onClick={() => setCommandPaletteOpen(true)}
+                      className="h-9 gap-1.5 rounded-full px-3.5 text-xs tp-press"
+                    >
+                      <Search className="size-3.5" aria-hidden="true" />
+                      <span>Search all ({recentParcels.length})</span>
+                    </Button>
+                    <Package className="hidden size-4 text-text-subtle sm:block" aria-hidden="true" />
+                  </div>
                 </div>
               </CardHeader>
               <CardContent className="grid gap-3 p-6 sm:grid-cols-2 lg:grid-cols-3">
-                {recentParcels.map(item => {
+                {recentParcels.slice(0, 6).map(item => {
                   const rowId = item.parcel_id || item.id;
                   const city = item.dropoff_city || item.dropoff?.city;
                   return (
@@ -345,13 +456,71 @@ export function TrackingPage({ privateView = false }: { privateView?: boolean })
         )}
 
         {snapshot && snapshot.tracking_number === trackingNumber && (
-          <div className="grid items-start gap-5 lg:grid-cols-12 tp-fade-up" aria-live="polite">
+          <div className="space-y-4 tp-fade-up" aria-live="polite">
+            {privateView && (
+              <div className="flex flex-wrap items-center justify-between gap-2">
+                <Button asChild variant="ghost" size="sm" className="h-9 gap-1.5 rounded-full px-3 text-text-muted hover:text-text">
+                  <Link to="/dashboard">
+                    <ArrowLeft className="size-4" aria-hidden="true" />
+                    <span>Back to all parcels</span>
+                  </Link>
+                </Button>
+                <Button
+                  type="button"
+                  variant="ghost"
+                  size="sm"
+                  onClick={() => handleShareLink(snapshot.tracking_number)}
+                  className="h-9 gap-1.5 rounded-full px-3 text-xs text-text-muted hover:text-text"
+                >
+                  {linkCopied ? <Check className="size-3.5 text-status-success-ink" aria-hidden="true" /> : <Share2 className="size-3.5" aria-hidden="true" />}
+                  <span>{linkCopied ? 'Tracking link copied' : 'Share public link'}</span>
+                </Button>
+              </div>
+            )}
+
+            {['ATTEMPT_FAILED', 'RETURNED'].includes(snapshot.status.toUpperCase()) && (
+              <div
+                role="status"
+                className="flex flex-col gap-3 rounded-lg border border-status-warning-border bg-status-warning-bg p-4 text-status-warning-ink sm:flex-row sm:items-center sm:justify-between"
+              >
+                <div className="flex items-start gap-3">
+                  <AlertTriangle className="mt-0.5 size-5 shrink-0" aria-hidden="true" />
+                  <div className="space-y-1 text-sm">
+                    <p className="font-semibold">
+                      {snapshot.status.toUpperCase() === 'RETURNED'
+                        ? 'Parcel returned to sender'
+                        : 'Delivery attempt unsuccessful'}
+                    </p>
+                    <p className="text-xs opacity-90">
+                      {(() => {
+                        const latest = getLatestMilestone(snapshot.milestones);
+                        const reason = formatFailureReason(latest?.reason_code);
+                        const remaining = detail ? Math.max(0, detail.max_attempts - detail.attempt_count) : undefined;
+                        return [
+                          reason || 'Our courier was unable to complete delivery at the destination.',
+                          remaining !== undefined && snapshot.status.toUpperCase() === 'ATTEMPT_FAILED'
+                            ? `${remaining} ${remaining === 1 ? 'attempt' : 'attempts'} remaining.`
+                            : '',
+                        ]
+                          .filter(Boolean)
+                          .join(' ');
+                      })()}
+                    </p>
+                  </div>
+                </div>
+                <Button asChild variant="outline" size="sm" className="h-9 shrink-0 rounded-full border-status-warning-border bg-surface text-text hover:bg-surface-subtle">
+                  <Link to="/portal/book">Book replacement</Link>
+                </Button>
+              </div>
+            )}
+
+          <div className="grid items-start gap-5 lg:grid-cols-12">
             <div className="space-y-5 lg:col-span-7">
               <Card className="rounded-lg border-border bg-surface">
                 <CardHeader className="border-b border-border-subtle px-6 py-4">
                   <div className="flex flex-wrap items-center justify-between gap-3">
                     <div className="space-y-1">
-                      <div className="flex items-center gap-2.5">
+                      <div className="flex items-center gap-2">
                         <h2 className="font-mono text-xl font-semibold tracking-tight tabular-nums text-text">
                           {snapshot.tracking_number}
                         </h2>
@@ -359,7 +528,7 @@ export function TrackingPage({ privateView = false }: { privateView?: boolean })
                           type="button"
                           variant="ghost"
                           size="icon"
-                          className="size-8 rounded-full text-text-muted hover:text-text"
+                          className="size-11 rounded-full text-text-muted hover:text-text sm:size-8"
                           aria-label="Copy tracking number"
                           onClick={() => handleCopyTracking(snapshot.tracking_number)}
                         >
@@ -372,17 +541,17 @@ export function TrackingPage({ privateView = false }: { privateView?: boolean })
                       </div>
                       {privateView && detail && (
                         <p className="font-mono text-xs tabular-nums text-text-muted">
-                          {detail.service_level || 'STANDARD'} · Attempts {detail.attempt_count}/{detail.max_attempts}
+                          {statusLabel(detail.service_level || 'STANDARD')} · Attempts {detail.attempt_count}/{detail.max_attempts}
                         </p>
                       )}
                     </div>
-                    <div className="flex flex-wrap items-center gap-2.5">
+                    <div className="flex flex-wrap items-center gap-2">
                       {privateView && detail && (
                         <Button
                           type="button"
                           variant="outline"
                           size="sm"
-                          className="h-8 gap-1.5 rounded-full px-3.5 text-xs tp-press"
+                          className="h-11 gap-1.5 rounded-full px-4 text-xs sm:h-8 sm:px-3.5 tp-press"
                           disabled={downloadingReceipt}
                           onClick={() => void handleDownloadReceipt()}
                         >
@@ -404,6 +573,7 @@ export function TrackingPage({ privateView = false }: { privateView?: boolean })
                   </div>
                 </CardHeader>
                 <CardContent className="space-y-4 p-6">
+                  <StaticJourneyProgress status={snapshot.status} />
                   {(() => {
                     const latest = getLatestMilestone(snapshot.milestones);
                     return (
@@ -439,7 +609,7 @@ export function TrackingPage({ privateView = false }: { privateView?: boolean })
                         {privateView && !detail && snapshot.destination?.zone_id && (
                           <div>
                             <dt className="text-xs font-medium text-text-muted">Delivery zone</dt>
-                            <dd className="mt-1 font-mono text-xs tabular-nums text-text">{snapshot.destination.zone_id}</dd>
+                            <dd className="mt-1 text-xs font-medium text-text">{formatZoneName(snapshot.destination.zone_id)}</dd>
                           </div>
                         )}
                       </dl>
@@ -490,24 +660,28 @@ export function TrackingPage({ privateView = false }: { privateView?: boolean })
                     new Map(snapshot.milestones.map(event => [`${event.status}-${event.timestamp}`, event])).entries(),
                   )
                     .sort(([, first], [, second]) => Date.parse(first.timestamp) - Date.parse(second.timestamp))
-                    .map(([id, event]) => ({
-                      id,
-                      time: event.timestamp,
-                      title: statusLabel(event.status),
-                      detail: privateView && (
-                        <>
-                          {event.actor_role && (
-                            <p className="text-xs text-text-muted">Updated by {statusLabel(event.actor_role)}</p>
-                          )}
-                          {event.reason_code && (
-                            <p className="text-xs text-text-muted">Reason {statusLabel(event.reason_code)}</p>
-                          )}
-                        </>
-                      ),
-                    }))}
+                    .map(([id, event]) => {
+                      const cleanReason = formatFailureReason(event.reason_code);
+                      return {
+                        id,
+                        time: event.timestamp,
+                        title: statusLabel(event.status),
+                        detail: privateView && (event.actor_role || cleanReason) && (
+                          <>
+                            {event.actor_role && (
+                              <p className="text-xs text-text-muted">Updated by {statusLabel(event.actor_role)}</p>
+                            )}
+                            {cleanReason && (
+                              <p className="text-xs text-status-warning-ink">{cleanReason}</p>
+                            )}
+                          </>
+                        ),
+                      };
+                    })}
                 />
               </CardContent>
             </Card>
+          </div>
           </div>
         )}
       </div>

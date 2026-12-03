@@ -12,6 +12,7 @@ import { Skeleton } from '@/shared/components/ui/skeleton';
 import { Tabs, TabsList, TabsTrigger, TabsContent } from '@/shared/components/ui/tabs';
 import { EmptyStateVector, SwiftDropLogoMark } from '@/shared/components/vectors/TransitVectors';
 import { PortalLayout } from '@/features/customer-merchant/portal/PortalLayout';
+import { extractTrackingNumber } from '@/features/customer-merchant/portal/api';
 import { cn } from '@/shared/lib/utils';
 
 function getBadgeVariant(
@@ -93,15 +94,25 @@ function EmptyState({ isFiltered }: { isFiltered: boolean }) {
 
 function NotificationItem({
   notification,
+  isCustomerOrMerchant,
   onMarkAsRead,
 }: {
   notification: InAppNotification;
+  isCustomerOrMerchant: boolean;
   onMarkAsRead: (id: string) => void;
 }) {
   const trackingNumber =
-    typeof notification.metadata?.tracking_number === 'string'
-      ? notification.metadata.tracking_number
-      : undefined;
+    (typeof notification.metadata?.tracking_number === 'string'
+      ? extractTrackingNumber(notification.metadata.tracking_number)
+      : undefined) ||
+    extractTrackingNumber(notification.aggregate_id) ||
+    extractTrackingNumber(notification.body);
+
+  const trackingPath = trackingNumber
+    ? isCustomerOrMerchant
+      ? `/portal/tracking/${encodeURIComponent(trackingNumber)}`
+      : `/track/${encodeURIComponent(trackingNumber)}`
+    : undefined;
 
   return (
     <Card
@@ -138,11 +149,19 @@ function NotificationItem({
         </div>
 
         <div className="flex flex-wrap items-center gap-2 shrink-0 pt-1 sm:pt-0">
-          {trackingNumber && (
-            <Button asChild variant="outline" size="sm" className="h-8 text-xs tp-press">
-              <Link to={`/track/${encodeURIComponent(trackingNumber)}`}>
+          {trackingPath && (
+            <Button
+              asChild
+              variant="outline"
+              size="sm"
+              className="h-9 rounded-full px-3.5 text-xs tp-press"
+              onClick={() => {
+                if (!notification.is_read) onMarkAsRead(notification.notification_id);
+              }}
+            >
+              <Link to={trackingPath}>
                 <ExternalLink className="size-3.5 mr-1.5" aria-hidden="true" />
-                Track
+                View parcel
               </Link>
             </Button>
           )}
@@ -151,7 +170,7 @@ function NotificationItem({
               variant="ghost"
               size="sm"
               onClick={() => onMarkAsRead(notification.notification_id)}
-              className="h-8 text-xs text-text-muted hover:text-text hover:bg-surface-active tp-press"
+              className="h-9 rounded-full px-3 text-xs text-text-muted hover:text-text hover:bg-surface-active tp-press"
             >
               <Check className="size-3.5 mr-1.5" aria-hidden="true" />
               Mark as read
@@ -245,6 +264,7 @@ export const NotificationsPage: React.FC = () => {
               <NotificationItem
                 key={n.notification_id}
                 notification={n}
+                isCustomerOrMerchant={user?.role === 'CUSTOMER' || user?.role === 'MERCHANT'}
                 onMarkAsRead={markAsRead}
               />
             ))
@@ -261,6 +281,7 @@ export const NotificationsPage: React.FC = () => {
               <NotificationItem
                 key={n.notification_id}
                 notification={n}
+                isCustomerOrMerchant={user?.role === 'CUSTOMER' || user?.role === 'MERCHANT'}
                 onMarkAsRead={markAsRead}
               />
             ))

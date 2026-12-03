@@ -1,6 +1,11 @@
 import { CheckCircle2, ExternalLink, MapPin, Package, Phone, Truck } from 'lucide-react';
 import { Badge } from '@/shared/components/ui/badge';
-import { portalRequest } from './api';
+import {
+  formatVehicleType,
+  formatWeightKg,
+  formatZoneName,
+  portalRequest,
+} from './api';
 import { ProofPhotoPreview } from './ProofPhotoPreview';
 import { googleMapsPinUrl, hasCoordinates } from '@/shared/lib/google-maps';
 
@@ -103,8 +108,8 @@ export function ParcelAddressCard({
           {label}
         </span>
         {zoneId && (
-          <Badge variant="neutral" className="font-mono text-xs">
-            {zoneId}
+          <Badge variant="neutral" className="text-xs">
+            {formatZoneName(zoneId)}
           </Badge>
         )}
       </div>
@@ -147,7 +152,7 @@ export function ParcelFeeSection({ detail }: { detail: CustomerParcelDetail }) {
         <div>
           <dt className="text-xs text-text-muted">Chargeable weight</dt>
           <dd className="mt-0.5 font-mono tabular-nums text-text">
-            {detail.weight.chargeable_kg} kg
+            {formatWeightKg(detail.weight.chargeable_kg)}
           </dd>
         </div>
         <div>
@@ -206,8 +211,8 @@ export function CourierDeliverySection({
           <div>
             <dt className="text-xs text-text-muted">Vehicle</dt>
             <dd className="mt-0.5">
-              <Badge variant="neutral" className="font-mono text-xs">
-                {detail.courier.vehicle_type}
+              <Badge variant="neutral" className="text-xs">
+                {formatVehicleType(detail.courier.vehicle_type)}
               </Badge>
             </dd>
           </div>

@@ -85,7 +85,7 @@ export function CustomerParcelDetailDialog({
   return (
     <Dialog open onOpenChange={open => { if (!open) onClose(); }}>
       <DialogContent
-        className="flex max-h-dvh w-full max-w-2xl flex-col overflow-hidden p-0"
+        className="flex max-h-[85dvh] w-[calc(100%-2rem)] max-w-2xl flex-col overflow-hidden p-0"
         data-testid="customer-parcel-detail-dialog"
       >
         <div className="flex flex-wrap items-start justify-between gap-3 border-b border-border px-6 py-4 pr-12">

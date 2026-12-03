@@ -2,6 +2,7 @@ import React from 'react';
 import { BrowserRouter, Routes, Route, Navigate, Link, useLocation, useParams } from 'react-router-dom';
 import { AuthProvider, useAuth } from '@/app/providers/AuthContext';
 import { NotificationProvider } from '@/app/providers/NotificationContext';
+import { QueryProvider } from '@/app/providers/QueryProvider';
 import { Toaster } from '@/shared/components/ui/sonner';
 import { LoginPage } from '@/features/auth/LoginPage';
 import { RegisterPage } from '@/features/auth/RegisterPage';
@@ -212,15 +213,17 @@ function RouteTransitionSplash() {
 
 export const App: React.FC = () => {
   return (
-    <AuthProvider>
-      <NotificationProvider>
-        <BrowserRouter>
-          <RouteTransitionSplash />
-          <AppRoutes />
-          <Toaster />
-        </BrowserRouter>
-      </NotificationProvider>
-    </AuthProvider>
+    <QueryProvider>
+      <AuthProvider>
+        <NotificationProvider>
+          <BrowserRouter>
+            <RouteTransitionSplash />
+            <AppRoutes />
+            <Toaster position="top-right" offset="84px" visibleToasts={2} closeButton duration={4500} />
+          </BrowserRouter>
+        </NotificationProvider>
+      </AuthProvider>
+    </QueryProvider>
   );
 };
 

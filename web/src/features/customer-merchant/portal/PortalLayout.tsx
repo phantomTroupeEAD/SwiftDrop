@@ -1,6 +1,7 @@
-import { useEffect, useState, type ReactNode } from 'react';
+import { useState, type ReactNode } from 'react';
 import { Link, NavLink, useNavigate } from 'react-router-dom';
-import { LogIn, LogOut, Menu } from 'lucide-react';
+import { useQuery } from '@tanstack/react-query';
+import { LogIn, LogOut, Menu, Search } from 'lucide-react';
 import { ThemeToggle } from '@/shared/components/ThemeToggle';
 import { useAuth } from '@/app/providers/AuthContext';
 import { Badge } from '@/shared/components/ui/badge';
@@ -8,6 +9,8 @@ import { Button } from '@/shared/components/ui/button';
 import { Dialog, DialogContent, DialogDescription, DialogTitle } from '@/shared/components/ui/dialog';
 import { NotificationBell } from '@/shared/components/NotificationBell';
 import { SwiftDropLogoMark } from '@/shared/components/vectors/TransitVectors';
+import { usePortalStore } from '@/shared/stores/portalStore';
+import { ParcelCommandPalette } from './ParcelCommandPalette';
 import { portalRequest, PortalError, statusLabel } from './api';
 
 type PortalProfile = 'public' | 'customer' | 'merchant' | 'dispatcher' | 'courier';
@@ -16,31 +19,27 @@ export function PortalHeader({ profile, applicationStatus }: { profile: PortalPr
   const { user, logout, accessToken } = useAuth();
   const navigate = useNavigate();
   const [mobileNavOpen, setMobileNavOpen] = useState(false);
-  const [lookup, setLookup] = useState<{ token: string; status: string | null }>();
+  const setCommandPaletteOpen = usePortalStore((s) => s.setCommandPaletteOpen);
 
-  useEffect(() => {
-    if (profile !== 'customer' || !accessToken || applicationStatus !== undefined) return;
-    const token = accessToken;
-    const controller = new AbortController();
-    async function loadStatus() {
+  const { data: queriedStatus } = useQuery({
+    queryKey: ['merchant-application', user?.id],
+    enabled: profile === 'customer' && Boolean(accessToken) && applicationStatus === undefined,
+    staleTime: 5 * 60_000,
+    retry: false,
+    queryFn: async ({ signal }) => {
       try {
-        const result = await portalRequest<{ status: string }>('/merchants/me', { token, signal: controller.signal });
-        if (!controller.signal.aborted) setLookup({ token, status: result.status });
+        const result = await portalRequest<{ status: string }>('/merchants/me', { token: accessToken, signal });
+        return result.status;
       } catch (error) {
-        if (!controller.signal.aborted && error instanceof PortalError && error.status === 404) {
-          setLookup({ token, status: null });
+        if (error instanceof PortalError && error.status === 404) {
+          return null;
         }
+        throw error;
       }
-    }
-    void loadStatus();
-    window.addEventListener('focus', loadStatus);
-    return () => {
-      controller.abort();
-      window.removeEventListener('focus', loadStatus);
-    };
-  }, [profile, accessToken, applicationStatus]);
+    },
+  });
 
-  const status = applicationStatus === undefined && lookup?.token === accessToken ? lookup?.status : applicationStatus;
+  const status = applicationStatus === undefined ? queriedStatus : applicationStatus;
 
   const navLinkClass = ({ isActive }: { isActive: boolean }) =>
     [
@@ -83,9 +82,9 @@ export function PortalHeader({ profile, applicationStatus }: { profile: PortalPr
             onClick={closeMobile}
           >
             {status === 'APPROVED'
-              ? 'Open merchant dashboard'
-              : status === null
-                ? 'Apply for a merchant account'
+              ? 'Merchant dashboard'
+              : status === null || status === undefined
+                ? 'Become a merchant'
                 : 'View application'}
           </NavLink>
         )}
@@ -149,13 +148,13 @@ export function PortalHeader({ profile, applicationStatus }: { profile: PortalPr
         className="tp-top-nav-blur pointer-events-none fixed inset-x-0 top-0 z-30 h-24 opacity-100"
       />
       <div className="sticky top-4 z-40 mx-auto w-full max-w-screen-2xl px-4 sm:px-8 lg:px-12">
-        <header className="flex items-center justify-between gap-4 rounded-full border border-border bg-surface px-4 py-2 shadow-sm sm:px-6">
-          <div className="flex items-center gap-2.5">
+        <header className="flex min-w-0 items-center justify-between gap-2 rounded-full border border-border bg-surface px-3 py-2 shadow-sm sm:gap-4 sm:px-6">
+          <div className="flex min-w-0 items-center gap-2">
             <Button
               type="button"
               variant="ghost"
               size="icon"
-              className="size-9 rounded-full md:hidden"
+              className="size-11 shrink-0 rounded-full lg:hidden"
               aria-label="Open navigation menu"
               aria-expanded={mobileNavOpen}
               onClick={() => setMobileNavOpen(true)}
@@ -163,19 +162,36 @@ export function PortalHeader({ profile, applicationStatus }: { profile: PortalPr
               <Menu className="size-5" aria-hidden="true" />
             </Button>
             <Link
-              className="inline-flex items-center gap-2.5 font-display text-base font-semibold tracking-tight text-text"
+              className="inline-flex min-h-10 shrink-0 items-center gap-2.5 font-display text-base font-semibold tracking-tight text-text"
               to={profile === 'public' ? '/' : '/dashboard'}
             >
               <SwiftDropLogoMark className="size-7 rounded-full" />
-              <span>SwiftDrop</span>
+              <span className="hidden sm:inline">SwiftDrop</span>
             </Link>
           </div>
 
-          <nav aria-label="Portal navigation" className="hidden items-center gap-1.5 md:flex">
+          <nav aria-label="Portal navigation" className="hidden min-w-0 items-center gap-1 lg:flex">
             {renderNavLinks(false)}
           </nav>
 
-          <div className="flex items-center gap-2">
+          <div className="flex shrink-0 items-center gap-1.5 sm:gap-2">
+            {(profile === 'customer' || profile === 'merchant') && (
+              <Button
+                type="button"
+                variant="outline"
+                size="sm"
+                className="h-11 gap-2 rounded-full px-3 text-text-muted hover:text-text sm:h-9 sm:px-3.5 tp-press"
+                aria-label="Search parcels and actions"
+                data-testid="header-search-btn"
+                onClick={() => setCommandPaletteOpen(true)}
+              >
+                <Search className="size-4" aria-hidden="true" />
+                <span className="hidden lg:inline text-xs">Search</span>
+                <kbd className="hidden xl:inline-flex items-center rounded border border-border bg-surface-subtle px-1.5 py-0.5 font-mono text-xs text-text-subtle">
+                  ⌘K
+                </kbd>
+              </Button>
+            )}
             <ThemeToggle />
             {user && <NotificationBell />}
             {user ? (
@@ -183,7 +199,7 @@ export function PortalHeader({ profile, applicationStatus }: { profile: PortalPr
                 type="button"
                 variant="outline"
                 size="sm"
-                className="h-9 gap-2 rounded-full px-4 tp-press"
+                className="h-11 gap-2 rounded-full px-3.5 sm:h-9 sm:px-4 tp-press"
                 onClick={() => {
                   logout();
                   navigate('/auth/login');
@@ -193,7 +209,7 @@ export function PortalHeader({ profile, applicationStatus }: { profile: PortalPr
                 <span className="hidden sm:inline">Sign out</span>
               </Button>
             ) : (
-              <Button asChild variant="outline" size="sm" className="h-9 gap-2 rounded-full px-4 tp-press">
+              <Button asChild variant="outline" size="sm" className="h-11 gap-2 rounded-full px-4 sm:h-9 tp-press">
                 <Link to="/auth/login">
                   <LogIn className="size-4" aria-hidden="true" />
                   <span>Sign in</span>
@@ -205,24 +221,25 @@ export function PortalHeader({ profile, applicationStatus }: { profile: PortalPr
       </div>
 
       <Dialog open={mobileNavOpen} onOpenChange={setMobileNavOpen}>
-        <DialogContent className="w-full max-w-xs p-5">
-          <div className="flex items-center gap-2.5 border-b border-border pb-3">
+        <DialogContent className="fixed inset-y-0 left-0 top-0 flex h-full w-72 max-w-[85vw] translate-x-0 translate-y-0 flex-col rounded-none border-r border-border p-6">
+          <div className="flex items-center gap-2.5 border-b border-border pb-4">
             <SwiftDropLogoMark className="size-7 rounded-full" />
             <DialogTitle className="font-display text-base font-semibold">SwiftDrop</DialogTitle>
           </div>
           <DialogDescription className="sr-only">Portal navigation links</DialogDescription>
-          <nav aria-label="Mobile portal navigation" className="flex flex-col gap-1 pt-2">
+          <nav aria-label="Mobile portal navigation" className="flex flex-col gap-1.5 pt-3">
             {renderNavLinks(true)}
           </nav>
         </DialogContent>
       </Dialog>
+      <ParcelCommandPalette />
     </>
   );
 }
 
 export function PortalFooter({ profile }: { profile: PortalProfile }) {
   return (
-    <footer className="mt-auto border-t border-border bg-surface py-8">
+    <footer className="mt-auto border-t border-border bg-surface pb-20 pt-8 sm:pb-8">
       <div className="mx-auto flex max-w-screen-2xl flex-wrap items-center justify-between gap-4 px-4 text-sm text-text-muted sm:px-8 lg:px-12">
         <div className="flex items-center gap-2.5">
           <SwiftDropLogoMark className="size-7 rounded-full" />
