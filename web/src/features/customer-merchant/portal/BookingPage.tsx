@@ -1,7 +1,6 @@
 import { Textarea } from '@/shared/components/ui/textarea';
 import { useEffect, useRef, useState, type FormEvent } from 'react';
-import { ArrowRight, CheckCircle2, Clock, FileText, MapPin, Package, PenLine, Printer, Receipt as ReceiptIcon, Shirt } from 'lucide-react';
-import { SwiftDropLogoMark } from '@/shared/components/vectors/TransitVectors';
+import { ArrowRight, CheckCircle2, Clock, FileText, MapPin, Package, PenLine, Receipt as ReceiptIcon, Shirt } from 'lucide-react';
 import { Link, useSearchParams } from 'react-router-dom';
 import { useAuth } from '@/app/providers/AuthContext';
 import { queryClient } from '@/app/providers/QueryProvider';
@@ -9,9 +8,9 @@ import { usePortalStore } from '@/shared/stores/portalStore';
 import { Badge } from '@/shared/components/ui/badge';
 import { Card, CardContent, CardHeader } from '@/shared/components/ui/card';
 import { Input } from '@/shared/components/ui/input';
-import { Dialog, DialogContent, DialogDescription, DialogTitle } from '@/shared/components/ui/dialog';
 import { Separator } from '@/shared/components/ui/separator';
 import { BookingZone } from './BookingZone';
+import { OfficialReceiptDialog, type ReceiptData } from './OfficialReceiptDialog';
 import { Stepper } from '@/shared/components/ui/stepper';
 import { NativeSelect } from '@/shared/components/ui/native-select';
 import { Button } from '@/shared/components/ui/button';
@@ -53,12 +52,6 @@ const addressAutocomplete = {
 
 type Quote = { quote_id: string; fee_cents: number; currency: string; expires_at: string };
 type Booking = { id?: string; tracking_number: string; status: string; item_description?: string; special_instructions?: string };
-type Receipt = {
-  receipt_number: string;
-  barcode?: string;
-  financial_summary: { total_fee_formatted: string };
-  payment_status: string;
-};
 
 export function BookingPage() {
   const { accessToken, user } = useAuth();
@@ -115,7 +108,7 @@ export function BookingPage() {
     if (booking) return;
     saveBookingSession({ userId: user?.id, step, category, draft });
   }, [booking, user?.id, step, category, draft, saveBookingSession]);
-  const [receipt, setReceipt] = useState<Receipt>();
+  const [receipt, setReceipt] = useState<ReceiptData>();
   const [receiptPending, setReceiptPending] = useState(false);
   const [receiptError, setReceiptError] = useState('');
   const [pending, setPending] = useState(false);
@@ -153,18 +146,9 @@ export function BookingPage() {
     setReceiptError('');
     try {
       setReceipt(undefined);
-      const result = await portalRequest<Receipt | Blob>(`/parcels/${encodeURIComponent(booking.id)}/receipt`, {
-        token: accessToken, acceptPdf: true, allowUnwrapped: true,
+      const result = await portalRequest<ReceiptData>(`/parcels/${encodeURIComponent(booking.id)}/receipt`, {
+        token: accessToken, allowUnwrapped: true,
       });
-      if (result instanceof Blob) {
-        const url = URL.createObjectURL(result);
-        const link = document.createElement('a');
-        link.href = url;
-        link.download = `swiftdrop-receipt-${booking.id}.pdf`;
-        link.click();
-        window.setTimeout(() => URL.revokeObjectURL(url), 30_000);
-        return;
-      }
       if (!result?.receipt_number || !result.financial_summary?.total_fee_formatted) {
         setReceiptError('The server did not return a complete receipt.');
         return;
@@ -364,44 +348,29 @@ export function BookingPage() {
             <PortalErrorMessage message={receiptError} />
 
             {receipt && (
-              <Dialog open onOpenChange={open => { if (!open) setReceipt(undefined); }}>
-                <DialogContent className="space-y-4 p-6" data-testid="booking-receipt">
-                  <div className="flex items-center gap-2.5 border-b border-border pb-3">
-                    <SwiftDropLogoMark className="size-7" />
-                    <span className="font-display text-base font-semibold tracking-tight text-text">SwiftDrop</span>
-                  </div>
-                  <div>
-                    <DialogTitle>Booking receipt</DialogTitle>
-                    <DialogDescription className="font-mono text-xs tabular-nums">
-                      {booking.tracking_number}
-                    </DialogDescription>
-                  </div>
-                  <dl className="grid gap-3 rounded-md border border-border bg-surface-subtle p-4 text-sm">
-                    <div className="flex items-center justify-between gap-2">
-                      <dt className="text-text-muted">Receipt number</dt>
-                      <dd className="font-mono font-medium tabular-nums text-text">{receipt.receipt_number}</dd>
-                    </div>
-                    <div className="flex items-center justify-between gap-2">
-                      <dt className="text-text-muted">Total</dt>
-                      <dd className="font-mono font-semibold tabular-nums text-text">{receipt.financial_summary.total_fee_formatted}</dd>
-                    </div>
-                    <div className="flex items-center justify-between gap-2">
-                      <dt className="text-text-muted">Payment status</dt>
-                      <dd><Badge variant="neutral">{receipt.payment_status}</Badge></dd>
-                    </div>
-                    {receipt.barcode && (
-                      <div className="flex items-center justify-between gap-2 border-t border-border-subtle pt-2">
-                        <dt className="text-text-muted">Barcode value</dt>
-                        <dd className="font-mono text-xs tabular-nums text-text">{receipt.barcode}</dd>
-                      </div>
-                    )}
-                  </dl>
-                  <Button type="button" variant="outline" className="w-full gap-2 rounded-full tp-press" onClick={() => window.print()}>
-                    <Printer className="size-4" aria-hidden="true" />
-                    Print receipt
-                  </Button>
-                </DialogContent>
-              </Dialog>
+              <OfficialReceiptDialog
+                open
+                onOpenChange={open => { if (!open) setReceipt(undefined); }}
+                receipt={receipt}
+                context={{
+                  serviceLevel: draft.service,
+                  itemDescription: value('description'),
+                  specialInstructions: value('special-instructions'),
+                  chargeableWeightKg: Number(value('weight')) || undefined,
+                  dimensions:
+                    Number(value('length')) > 0 && Number(value('width')) > 0 && Number(value('height')) > 0
+                      ? {
+                          length_cm: Number(value('length')),
+                          width_cm: Number(value('width')),
+                          height_cm: Number(value('height')),
+                        }
+                      : undefined,
+                  pickup: quote ? contact('pickup', quote.pickupZone) : undefined,
+                  dropoff: quote ? contact('dropoff', quote.dropoffZone) : undefined,
+                  originZoneId: quote?.pickupZone,
+                  destinationZoneId: quote?.dropoffZone,
+                }}
+              />
             )}
           </CardContent>
         </Card>

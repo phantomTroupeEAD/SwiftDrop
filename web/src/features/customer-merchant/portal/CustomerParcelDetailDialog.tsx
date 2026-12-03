@@ -1,18 +1,20 @@
 import { useEffect, useState } from 'react';
 import { Link } from 'react-router-dom';
-import { AlertCircle, Download, ExternalLink, RefreshCw } from 'lucide-react';
+import { AlertCircle, ExternalLink, Receipt as ReceiptIcon, RefreshCw } from 'lucide-react';
 import { Badge } from '@/shared/components/ui/badge';
 import { Button } from '@/shared/components/ui/button';
 import { Dialog, DialogContent, DialogDescription, DialogTitle } from '@/shared/components/ui/dialog';
 import { Separator } from '@/shared/components/ui/separator';
 import { Skeleton } from '@/shared/components/ui/skeleton';
 import { errorMessage, portalRequest, statusLabel } from './api';
+import { OfficialReceiptDialog, type ReceiptData } from './OfficialReceiptDialog';
 import {
   CourierDeliverySection,
   type CustomerParcelDetail,
-  downloadParcelReceipt,
+  fetchParcelReceipt,
   ParcelAddressCard,
   ParcelFeeSection,
+  toReceiptContext,
 } from './ParcelDetailSections';
 
 const statusBadgeVariant: Record<string, 'neutral' | 'active' | 'success' | 'warning' | 'error'> = {
@@ -41,9 +43,10 @@ export function CustomerParcelDetailDialog({
   onClose: () => void;
 }) {
   const [detail, setDetail] = useState<CustomerParcelDetail>();
+  const [receipt, setReceipt] = useState<ReceiptData>();
   const [error, setError] = useState('');
   const [receiptError, setReceiptError] = useState('');
-  const [downloadingReceipt, setDownloadingReceipt] = useState(false);
+  const [loadingReceipt, setLoadingReceipt] = useState(false);
   const [loading, setLoading] = useState(true);
   const [attempt, setAttempt] = useState(0);
 
@@ -67,16 +70,17 @@ export function CustomerParcelDetailDialog({
     return () => controller.abort();
   }, [parcelId, token, attempt]);
 
-  async function handleDownloadReceipt() {
-    if (downloadingReceipt) return;
-    setDownloadingReceipt(true);
+  async function handleOpenReceipt() {
+    if (loadingReceipt) return;
+    setLoadingReceipt(true);
     setReceiptError('');
     try {
-      await downloadParcelReceipt(parcelId, detail?.tracking_number || trackingNumber, token);
+      const next = await fetchParcelReceipt(parcelId, token);
+      setReceipt(next);
     } catch (cause) {
       setReceiptError(errorMessage(cause));
     } finally {
-      setDownloadingReceipt(false);
+      setLoadingReceipt(false);
     }
   }
 
@@ -183,25 +187,33 @@ export function CustomerParcelDetailDialog({
             <Button
               variant="outline"
               type="button"
-              className="tp-press"
-              disabled={downloadingReceipt}
-              onClick={() => void handleDownloadReceipt()}
+              className="rounded-full tp-press"
+              disabled={loadingReceipt}
+              onClick={() => void handleOpenReceipt()}
             >
-              <Download className="mr-2 h-3.5 w-3.5" aria-hidden="true" />
-              {downloadingReceipt ? 'Downloading…' : 'Receipt PDF'}
+              <ReceiptIcon className="mr-2 h-3.5 w-3.5" aria-hidden="true" />
+              {loadingReceipt ? 'Loading…' : 'Receipt & Quotation'}
             </Button>
           )}
-          <Button asChild className="tp-press">
+          <Button asChild className="rounded-full tp-press">
             <Link to={`/portal/tracking/${encodeURIComponent(detail?.tracking_number || trackingNumber)}`}>
               Track shipment
               <ExternalLink className="ml-2 h-3.5 w-3.5" aria-hidden="true" />
             </Link>
           </Button>
-          <Button variant="outline" type="button" className="tp-press" onClick={onClose}>
+          <Button variant="outline" type="button" className="rounded-full tp-press" onClick={onClose}>
             Close
           </Button>
         </div>
       </DialogContent>
+      {receipt && (
+        <OfficialReceiptDialog
+          open
+          onOpenChange={open => { if (!open) setReceipt(undefined); }}
+          receipt={receipt}
+          context={detail ? toReceiptContext(detail) : undefined}
+        />
+      )}
     </Dialog>
   );
 }

@@ -7,6 +7,7 @@ import {
   portalRequest,
 } from './api';
 import { ProofPhotoPreview } from './ProofPhotoPreview';
+import type { ReceiptData, ReceiptParcelContext } from './OfficialReceiptDialog';
 import { googleMapsPinUrl, hasCoordinates } from '@/shared/lib/google-maps';
 
 export type AddressSnapshot = {
@@ -69,23 +70,27 @@ export function formatMoney(currency: string, amountMinor: number): string {
   return `${currency || 'LKR'} ${(amountMinor / 100).toFixed(2)}`;
 }
 
-export async function downloadParcelReceipt(
+export async function fetchParcelReceipt(
   parcelId: string,
-  trackingNumber: string,
   token: string | null,
-): Promise<void> {
-  const blob = await portalRequest<Blob>(`/parcels/${encodeURIComponent(parcelId)}/receipt`, {
+): Promise<ReceiptData> {
+  return portalRequest<ReceiptData>(`/parcels/${encodeURIComponent(parcelId)}/receipt`, {
     token,
-    acceptPdf: true,
   });
-  const url = URL.createObjectURL(blob);
-  const anchor = document.createElement('a');
-  anchor.href = url;
-  anchor.download = `swiftdrop-receipt-${trackingNumber}.pdf`;
-  document.body.appendChild(anchor);
-  anchor.click();
-  anchor.remove();
-  URL.revokeObjectURL(url);
+}
+
+export function toReceiptContext(detail: CustomerParcelDetail): ReceiptParcelContext {
+  return {
+    serviceLevel: detail.service_level,
+    itemDescription: detail.item_description,
+    specialInstructions: detail.special_instructions,
+    chargeableWeightKg: detail.weight.chargeable_kg,
+    dimensions: detail.dimensions,
+    pickup: detail.pickup,
+    dropoff: detail.dropoff,
+    originZoneId: detail.origin_zone_id,
+    destinationZoneId: detail.destination_zone_id,
+  };
 }
 
 export function ParcelAddressCard({

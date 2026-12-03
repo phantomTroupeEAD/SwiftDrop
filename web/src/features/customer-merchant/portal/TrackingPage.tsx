@@ -7,10 +7,10 @@ import {
   ArrowRight,
   Check,
   Copy,
-  Download,
   MapPin,
   Package,
   Radio,
+  Receipt as ReceiptIcon,
   Search,
   Share2,
   X,
@@ -35,12 +35,14 @@ import {
 } from './api';
 import { PortalErrorMessage, PortalLayout, PortalStatus } from './PortalLayout';
 import { AssistantChat } from './AssistantChat';
+import { OfficialReceiptDialog, type ReceiptData } from './OfficialReceiptDialog';
 import {
   CourierDeliverySection,
   type CustomerParcelDetail,
-  downloadParcelReceipt,
+  fetchParcelReceipt,
   ParcelAddressCard,
   ParcelFeeSection,
+  toReceiptContext,
 } from './ParcelDetailSections';
 
 type Snapshot = {
@@ -133,7 +135,8 @@ export function TrackingPage({ privateView = false }: { privateView?: boolean })
   const navigate = useNavigate();
   const [input, setInput] = useState(trackingNumber);
   const [snapshot, setSnapshot] = useState<Snapshot>();
-  const [downloadingReceipt, setDownloadingReceipt] = useState(false);
+  const [receipt, setReceipt] = useState<ReceiptData>();
+  const [loadingReceipt, setLoadingReceipt] = useState(false);
   const [receiptError, setReceiptError] = useState('');
   const [error, setError] = useState('');
   const [loading, setLoading] = useState(false);
@@ -272,16 +275,17 @@ export function TrackingPage({ privateView = false }: { privateView?: boolean })
 
   if (privateView && !portalRole) return <Navigate to="/dashboard" replace />;
 
-  async function handleDownloadReceipt() {
-    if (!detail || downloadingReceipt) return;
-    setDownloadingReceipt(true);
+  async function handleOpenReceipt() {
+    if (!detail || loadingReceipt) return;
+    setLoadingReceipt(true);
     setReceiptError('');
     try {
-      await downloadParcelReceipt(detail.id, detail.tracking_number, token ?? null);
+      const next = await fetchParcelReceipt(detail.id, token ?? null);
+      setReceipt(next);
     } catch (cause) {
       setReceiptError(errorMessage(cause));
     } finally {
-      setDownloadingReceipt(false);
+      setLoadingReceipt(false);
     }
   }
 
@@ -552,11 +556,12 @@ export function TrackingPage({ privateView = false }: { privateView?: boolean })
                           variant="outline"
                           size="sm"
                           className="h-11 gap-1.5 rounded-full px-4 text-xs sm:h-8 sm:px-3.5 tp-press"
-                          disabled={downloadingReceipt}
-                          onClick={() => void handleDownloadReceipt()}
+                          disabled={loadingReceipt}
+                          data-testid="tracking-receipt-btn"
+                          onClick={() => void handleOpenReceipt()}
                         >
-                          <Download className="size-3.5" aria-hidden="true" />
-                          {downloadingReceipt ? 'Downloading…' : 'Receipt PDF'}
+                          <ReceiptIcon className="size-3.5" aria-hidden="true" />
+                          {loadingReceipt ? 'Loading…' : 'Receipt & Quotation'}
                         </Button>
                       )}
                       {!privateView && !degraded && snapshot.status !== 'DELIVERED' && (
@@ -687,6 +692,14 @@ export function TrackingPage({ privateView = false }: { privateView?: boolean })
       </div>
 
       <AssistantChat token={token} role={user?.role} />
+      {receipt && (
+        <OfficialReceiptDialog
+          open
+          onOpenChange={open => { if (!open) setReceipt(undefined); }}
+          receipt={receipt}
+          context={detail ? toReceiptContext(detail) : undefined}
+        />
+      )}
     </PortalLayout>
   );
 }

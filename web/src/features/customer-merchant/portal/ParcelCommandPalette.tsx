@@ -78,7 +78,7 @@ export function ParcelCommandPalette() {
             <Command.Input
               autoFocus
               placeholder="Search tracking ID, recipient, city, or action…"
-              className="w-full bg-transparent text-sm text-text placeholder:text-text-subtle focus:outline-none"
+              className="tp-input-bare w-full bg-transparent text-sm text-text placeholder:text-text-subtle focus:outline-none"
             />
           </div>
           <Command.List className="max-h-80 overflow-y-auto p-2">
