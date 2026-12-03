@@ -81,7 +81,7 @@ function AddressBlock({ label, address }: { label: string; address: OrderAddress
   return (
     <div className="space-y-2 rounded-sm border border-border bg-surface-subtle p-3.5 text-sm">
       <div className="flex items-center justify-between gap-2">
-        <span className="inline-flex items-center gap-1.5 text-xs font-semibold uppercase tracking-wider text-text-muted">
+        <span className="inline-flex items-center gap-1.5 text-xs font-semibold text-text-muted">
           <MapPin className="h-3.5 w-3.5" aria-hidden="true" />
           {label}
         </span>
@@ -216,9 +216,9 @@ export function OrderDetailDialog({
             <Separator />
 
             <div className="space-y-2">
-              <h3 className="inline-flex items-center gap-1.5 text-xs font-semibold uppercase tracking-wider text-text-muted">
+              <h3 className="inline-flex items-center gap-1.5 text-xs font-semibold text-text-muted">
                 <Package className="h-3.5 w-3.5" aria-hidden="true" />
-                Parcel &amp; Fee
+                Parcel &amp; fee
               </h3>
               <dl className="grid gap-3 rounded-sm border border-border bg-surface-subtle p-3.5 text-sm sm:grid-cols-3">
                 <div>
@@ -249,9 +249,9 @@ export function OrderDetailDialog({
             <Separator />
 
             <div className="space-y-2">
-              <h3 className="inline-flex items-center gap-1.5 text-xs font-semibold uppercase tracking-wider text-text-muted">
+              <h3 className="inline-flex items-center gap-1.5 text-xs font-semibold text-text-muted">
                 <Truck className="h-3.5 w-3.5" aria-hidden="true" />
-                Courier &amp; Delivery
+                Courier &amp; delivery
               </h3>
               {detail.courier ? (
                 <dl className="grid gap-3 rounded-sm border border-border bg-surface-subtle p-3.5 text-sm sm:grid-cols-3">

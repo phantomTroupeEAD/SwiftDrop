@@ -7,15 +7,14 @@ import {
   CheckCircle2,
   Copy,
   Loader2,
-  Moon,
   Package,
   RefreshCw,
   Send,
-  Sun,
   Truck,
   UserCheck,
   XCircle,
 } from 'lucide-react';
+import { ThemeToggle } from '@/shared/components/ThemeToggle';
 import { toast, Toaster } from 'sonner';
 import { Button } from '@/shared/components/ui/button';
 import { Badge } from '@/shared/components/ui/badge';
@@ -106,12 +105,6 @@ const ROUTE_STAGES: { id: RouteProgressStage; label: string }[] = [
 
 export const DesignSystemPage: React.FC = () => {
   const [currentRole, setCurrentRole] = useState<RoleScope>('PUBLIC');
-  const [isDark, setIsDark] = useState<boolean>(() => {
-    if (typeof document !== 'undefined') {
-      return document.documentElement.getAttribute('data-theme') === 'dark';
-    }
-    return false;
-  });
   const [routeStage, setRouteStage] = useState<RouteProgressStage>('out_for_delivery');
   const [switchChecked, setSwitchChecked] = useState(true);
   const [checkboxChecked, setCheckboxChecked] = useState(true);
@@ -119,15 +112,6 @@ export const DesignSystemPage: React.FC = () => {
   const [isSaving, setIsSaving] = useState(false);
   const [selectedRow, setSelectedRow] = useState<string>('SD-20261203-00412');
   const [tableState, setTableState] = useState<'populated' | 'loading' | 'empty'>('populated');
-
-  useEffect(() => {
-    const root = document.documentElement;
-    if (isDark) {
-      root.setAttribute('data-theme', 'dark');
-    } else {
-      root.removeAttribute('data-theme');
-    }
-  }, [isDark]);
 
   useEffect(() => {
     document.documentElement.setAttribute('data-role', currentRole);
@@ -193,17 +177,7 @@ export const DesignSystemPage: React.FC = () => {
                 ))}
               </div>
 
-              <Button
-                type="button"
-                variant="outline"
-                size="sm"
-                className="h-9 gap-1.5 tp-press"
-                onClick={() => setIsDark((prev) => !prev)}
-                aria-label={isDark ? 'Switch to light mode' : 'Switch to dark mode'}
-              >
-                {isDark ? <Sun size={15} /> : <Moon size={15} />}
-                <span>{isDark ? 'Light' : 'Dark'}</span>
-              </Button>
+              <ThemeToggle variant="outline" showLabel />
 
               <Button asChild size="sm" variant="outline" className="h-9 gap-1.5 tp-press">
                 <Link to="/">

@@ -38,10 +38,12 @@ func ExtractProofKey(stored string) string {
 }
 
 // AssignedCourierSummary exposes privacy-safe courier details for customer and merchant parcel views.
-// It intentionally excludes courier IDs, employee codes, phone numbers, and dispatcher identities.
+// It intentionally excludes courier IDs, employee codes, and dispatcher identities; Phone is stage-gated
+// and exposed only while the parcel is actively assigned/in delivery (omitted once DELIVERED).
 type AssignedCourierSummary struct {
 	Name        string `json:"name"`
 	VehicleType string `json:"vehicle_type"`
+	Phone       string `json:"phone,omitempty"`
 	AssignedAt  string `json:"assigned_at"`
 }
 
@@ -106,6 +108,20 @@ func ShouldExposeCourier(status domain.ParcelStatus) bool {
 		domain.StatusInTransit,
 		domain.StatusOutForDelivery,
 		domain.StatusDelivered:
+		return true
+	default:
+		return false
+	}
+}
+
+// ShouldExposeCourierPhone reports whether the assigned courier's phone number may be shown.
+// Only active delivery stages expose the phone number; it is hidden once DELIVERED or in terminal states.
+func ShouldExposeCourierPhone(status domain.ParcelStatus) bool {
+	switch status {
+	case domain.StatusAssigned,
+		domain.StatusPickedUp,
+		domain.StatusInTransit,
+		domain.StatusOutForDelivery:
 		return true
 	default:
 		return false

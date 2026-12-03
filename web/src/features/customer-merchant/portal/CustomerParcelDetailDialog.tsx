@@ -1,69 +1,19 @@
 import { useEffect, useState } from 'react';
 import { Link } from 'react-router-dom';
-import { AlertCircle, CheckCircle2, Download, ExternalLink, MapPin, Package, RefreshCw, Truck } from 'lucide-react';
+import { AlertCircle, Download, ExternalLink, RefreshCw } from 'lucide-react';
 import { Badge } from '@/shared/components/ui/badge';
 import { Button } from '@/shared/components/ui/button';
 import { Dialog, DialogContent, DialogDescription, DialogTitle } from '@/shared/components/ui/dialog';
 import { Separator } from '@/shared/components/ui/separator';
 import { Skeleton } from '@/shared/components/ui/skeleton';
 import { errorMessage, portalRequest, statusLabel } from './api';
-import { ProofPhotoPreview } from './ProofPhotoPreview';
-import { googleMapsPinUrl, hasCoordinates } from '@/shared/lib/google-maps';
-
-type AddressSnapshot = {
-  contact_name: string;
-  contact_phone: string;
-  address_line1: string;
-  address_line2?: string;
-  city: string;
-  postal_code?: string;
-  zone_id: string;
-  instructions?: string;
-  latitude?: number;
-  longitude?: number;
-};
-
-type CustomerParcelDetail = {
-  id: string;
-  tracking_number: string;
-  recipient_name: string;
-  recipient_phone: string;
-  delivery_fee_cents: number;
-  currency: string;
-  origin_zone_id: string;
-  destination_zone_id: string;
-  service_level: string;
-  weight: {
-    actual_kg: number;
-    volumetric_kg: number;
-    chargeable_kg: number;
-  };
-  dimensions: {
-    length_cm: number;
-    width_cm: number;
-    height_cm: number;
-  };
-  pickup: AddressSnapshot;
-  dropoff: AddressSnapshot;
-  item_description?: string;
-  special_instructions?: string;
-  status: string;
-  attempt_count: number;
-  max_attempts: number;
-  courier?: {
-    name: string;
-    vehicle_type: string;
-    assigned_at: string;
-  };
-  delivery?: {
-    received_by_name?: string;
-    proof_type?: string;
-    proof_url?: string;
-    delivered_at: string;
-  };
-  created_at: string;
-  updated_at?: string;
-};
+import {
+  CourierDeliverySection,
+  type CustomerParcelDetail,
+  downloadParcelReceipt,
+  ParcelAddressCard,
+  ParcelFeeSection,
+} from './ParcelDetailSections';
 
 const statusBadgeVariant: Record<string, 'neutral' | 'active' | 'success' | 'warning' | 'error'> = {
   ASSIGNED: 'active',
@@ -78,63 +28,6 @@ const statusBadgeVariant: Record<string, 'neutral' | 'active' | 'success' | 'war
   CANCELLED: 'error',
   LOST: 'error',
 };
-
-function formatMoney(currency: string, amountMinor: number): string {
-  return `${currency || 'LKR'} ${(amountMinor / 100).toFixed(2)}`;
-}
-
-function ParcelAddressCard({
-  label,
-  address,
-  fallbackZone,
-}: {
-  label: string;
-  address: AddressSnapshot;
-  fallbackZone: string;
-}) {
-  const street = [address.address_line1, address.address_line2].filter(Boolean).join(', ');
-  const zoneId = address.zone_id || fallbackZone;
-
-  return (
-    <div className="space-y-2 rounded-sm border border-border bg-surface-subtle p-3.5 text-sm">
-      <div className="flex items-center justify-between gap-2">
-        <span className="inline-flex items-center gap-1.5 text-xs font-semibold uppercase tracking-wider text-text-muted">
-          <MapPin className="h-3.5 w-3.5" aria-hidden="true" />
-          {label}
-        </span>
-        {zoneId && (
-          <Badge variant="neutral" className="font-mono text-xs">
-            {zoneId}
-          </Badge>
-        )}
-      </div>
-      <div className="space-y-1">
-        <p className="font-medium text-text">{address.contact_name || '—'}</p>
-        {address.contact_phone && (
-          <p className="font-mono text-xs tabular-nums text-text-muted">{address.contact_phone}</p>
-        )}
-        {street && <p className="text-xs text-text-muted">{street}</p>}
-        <p className="text-xs text-text-muted">
-          {[address.city, address.postal_code].filter(Boolean).join(' · ') || '—'}
-        </p>
-        {hasCoordinates(address.latitude, address.longitude) && (
-          <a
-            href={googleMapsPinUrl(address.latitude!, address.longitude!)}
-            target="_blank"
-            rel="noreferrer"
-            className="inline-flex items-center gap-1 pt-0.5 font-mono text-xs tabular-nums text-primary hover:underline"
-          >
-            <span>View pin ({address.latitude!.toFixed(5)}, {address.longitude!.toFixed(5)})</span>
-            <ExternalLink className="h-3 w-3" aria-hidden="true" />
-          </a>
-        )}
-        {address.instructions && (
-          <p className="pt-1 text-xs text-text-muted">Note: {address.instructions}</p>
-        )}
-      </div>
-    </div>
-  );
-}
 
 export function CustomerParcelDetailDialog({
   parcelId,
@@ -179,18 +72,7 @@ export function CustomerParcelDetailDialog({
     setDownloadingReceipt(true);
     setReceiptError('');
     try {
-      const blob = await portalRequest<Blob>(`/parcels/${encodeURIComponent(parcelId)}/receipt`, {
-        token,
-        acceptPdf: true,
-      });
-      const url = URL.createObjectURL(blob);
-      const anchor = document.createElement('a');
-      anchor.href = url;
-      anchor.download = `swiftdrop-receipt-${detail?.tracking_number || trackingNumber}.pdf`;
-      document.body.appendChild(anchor);
-      anchor.click();
-      anchor.remove();
-      URL.revokeObjectURL(url);
+      await downloadParcelReceipt(parcelId, detail?.tracking_number || trackingNumber, token);
     } catch (cause) {
       setReceiptError(errorMessage(cause));
     } finally {
@@ -218,7 +100,7 @@ export function CustomerParcelDetailDialog({
             </DialogDescription>
           </div>
           {detail && (
-            <Badge variant={statusBadgeVariant[statusKey] ?? 'neutral'}>
+            <Badge variant={statusBadgeVariant[statusKey] ?? 'neutral'} showDot>
               {statusLabel(detail.status)}
             </Badge>
           )}
@@ -264,116 +146,11 @@ export function CustomerParcelDetailDialog({
 
             <Separator />
 
-            <div className="space-y-2">
-              <h3 className="inline-flex items-center gap-1.5 text-xs font-semibold uppercase tracking-wider text-text-muted">
-                <Package className="h-3.5 w-3.5" aria-hidden="true" />
-                Parcel &amp; Fee
-              </h3>
-              <dl className="grid gap-3 rounded-sm border border-border bg-surface-subtle p-3.5 text-sm sm:grid-cols-3">
-                <div>
-                  <dt className="text-xs text-text-muted">Chargeable weight</dt>
-                  <dd className="mt-0.5 font-mono tabular-nums text-text">
-                    {detail.weight.chargeable_kg} kg
-                  </dd>
-                </div>
-                <div>
-                  <dt className="text-xs text-text-muted">Dimensions (L×W×H)</dt>
-                  <dd className="mt-0.5 font-mono tabular-nums text-text">
-                    {detail.dimensions.length_cm} × {detail.dimensions.width_cm} × {detail.dimensions.height_cm} cm
-                  </dd>
-                </div>
-                <div>
-                  <dt className="text-xs text-text-muted">Delivery fee</dt>
-                  <dd className="mt-0.5 font-mono font-semibold tabular-nums text-text">
-                    {formatMoney(detail.currency, detail.delivery_fee_cents)}
-                  </dd>
-                </div>
-                {detail.item_description && (
-                  <div className="sm:col-span-3">
-                    <dt className="text-xs text-text-muted">Description</dt>
-                    <dd className="mt-0.5 text-text">{detail.item_description}</dd>
-                  </div>
-                )}
-                {detail.special_instructions && (
-                  <div className="sm:col-span-3">
-                    <dt className="text-xs text-text-muted">Special instructions</dt>
-                    <dd className="mt-0.5 text-text">{detail.special_instructions}</dd>
-                  </div>
-                )}
-              </dl>
-            </div>
+            <ParcelFeeSection detail={detail} />
 
             <Separator />
 
-            <div className="space-y-2">
-              <h3 className="inline-flex items-center gap-1.5 text-xs font-semibold uppercase tracking-wider text-text-muted">
-                <Truck className="h-3.5 w-3.5" aria-hidden="true" />
-                Courier &amp; Delivery
-              </h3>
-              {detail.courier ? (
-                <dl className="grid gap-3 rounded-sm border border-border bg-surface-subtle p-3.5 text-sm sm:grid-cols-3">
-                  <div>
-                    <dt className="text-xs text-text-muted">Assigned courier</dt>
-                    <dd className="mt-0.5 font-medium text-text">{detail.courier.name}</dd>
-                  </div>
-                  <div>
-                    <dt className="text-xs text-text-muted">Vehicle</dt>
-                    <dd className="mt-0.5">
-                      <Badge variant="neutral" className="font-mono text-xs">
-                        {detail.courier.vehicle_type}
-                      </Badge>
-                    </dd>
-                  </div>
-                  <div>
-                    <dt className="text-xs text-text-muted">Assigned at</dt>
-                    <dd className="mt-0.5 font-mono text-xs tabular-nums text-text">
-                      {new Date(detail.courier.assigned_at).toLocaleString('en-LK')}
-                    </dd>
-                  </div>
-                  {detail.delivery && (
-                    <>
-                      <div>
-                        <dt className="inline-flex items-center gap-1 text-xs text-text-muted">
-                          <CheckCircle2 className="h-3 w-3 text-status-success-ink" aria-hidden="true" />
-                          Received by
-                        </dt>
-                        <dd className="mt-0.5 font-medium text-text">
-                          {detail.delivery.received_by_name || '—'}
-                        </dd>
-                      </div>
-                      <div>
-                        <dt className="text-xs text-text-muted">Proof type</dt>
-                        <dd className="mt-0.5 font-mono text-xs text-text">
-                          {detail.delivery.proof_type || '—'}
-                        </dd>
-                      </div>
-                      <div>
-                        <dt className="text-xs text-text-muted">Delivered at</dt>
-                        <dd className="mt-0.5 font-mono text-xs tabular-nums text-text">
-                          {new Date(detail.delivery.delivered_at).toLocaleString('en-LK')}
-                        </dd>
-                      </div>
-                      {detail.delivery.proof_url && (
-                        <div className="sm:col-span-3 pt-1">
-                          <ProofPhotoPreview
-                            proofUrl={detail.delivery.proof_url}
-                            proofType={detail.delivery.proof_type}
-                            trackingNumber={detail.tracking_number}
-                            token={token}
-                          />
-                        </div>
-                      )}
-                    </>
-                  )}
-                </dl>
-              ) : (
-                <p className="rounded-sm border border-border bg-surface-subtle px-3.5 py-2.5 text-xs text-text-muted">
-                  {statusKey === 'CREATED'
-                    ? 'Awaiting courier assignment.'
-                    : 'Courier details are unavailable for this shipment status.'}
-                </p>
-              )}
-            </div>
+            <CourierDeliverySection detail={detail} token={token} />
 
             <dl className="grid gap-2 text-xs text-text-muted sm:grid-cols-2">
               <div>
@@ -406,6 +183,7 @@ export function CustomerParcelDetailDialog({
             <Button
               variant="outline"
               type="button"
+              className="tp-press"
               disabled={downloadingReceipt}
               onClick={() => void handleDownloadReceipt()}
             >
@@ -413,13 +191,13 @@ export function CustomerParcelDetailDialog({
               {downloadingReceipt ? 'Downloading…' : 'Receipt PDF'}
             </Button>
           )}
-          <Button asChild>
+          <Button asChild className="tp-press">
             <Link to={`/portal/tracking/${encodeURIComponent(detail?.tracking_number || trackingNumber)}`}>
               Track shipment
               <ExternalLink className="ml-2 h-3.5 w-3.5" aria-hidden="true" />
             </Link>
           </Button>
-          <Button variant="outline" type="button" onClick={onClose}>
+          <Button variant="outline" type="button" className="tp-press" onClick={onClose}>
             Close
           </Button>
         </div>

@@ -1,5 +1,6 @@
 import React, { useCallback, useEffect, useMemo, useState } from 'react';
-import { ChevronLeft, ChevronRight, Plus, Receipt, RefreshCw, SearchX } from 'lucide-react';
+import { ChevronLeft, ChevronRight, Plus, RefreshCw } from 'lucide-react';
+import { EmptyStateVector } from '@/shared/components/vectors/TransitVectors';
 import { Badge } from '@/shared/components/ui/badge';
 import { Button } from '@/shared/components/ui/button';
 import { Card, CardContent, CardDescription, CardHeader, CardTitle } from '@/shared/components/ui/card';
@@ -226,17 +227,17 @@ export const PricingPanel: React.FC<PricingPanelProps> = ({ token, onNotice }) =
           )}
 
           {showEmpty ? (
-            <div data-testid="pricing-empty" className="flex flex-col items-center gap-2 rounded-md border border-border bg-surface-subtle px-4 py-12 text-center">
-              {filtered ? <SearchX size={24} strokeWidth={2} className="text-text-muted" aria-hidden="true" /> : <Receipt size={24} strokeWidth={2} className="text-text-muted" aria-hidden="true" />}
+            <div data-testid="pricing-empty" className="flex flex-col items-center gap-2 rounded-md border border-border bg-surface-subtle px-4 py-10 text-center">
+              <EmptyStateVector variant={filtered ? 'no-route-match' : 'no-parcels'} />
               <CardTitle>{filtered ? 'No rules match your filters' : 'No pricing rules yet'}</CardTitle>
               <CardDescription>{filtered ? 'Try other zones or another status.' : canWrite ? 'Add a rule for a route so parcels can be priced.' : 'The server has no pricing rules yet.'}</CardDescription>
               {filtered ? (
-                <Button type="button" variant="outline" className="mt-2" onClick={reset} data-testid="pricing-empty-reset-btn">
+                <Button type="button" variant="outline" className="tp-press mt-2" onClick={reset} data-testid="pricing-empty-reset-btn">
                   Reset filters
                 </Button>
               ) : (
                 canWrite && (
-                  <Button type="button" className="mt-2" onClick={() => setEditing('new')} data-testid="pricing-empty-add-btn">
+                  <Button type="button" className="tp-press mt-2" onClick={() => setEditing('new')} data-testid="pricing-empty-add-btn">
                     <Plus aria-hidden="true" /> Add rule
                   </Button>
                 )

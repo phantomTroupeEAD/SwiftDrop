@@ -1,6 +1,7 @@
 import React, { useCallback, useEffect, useMemo, useState } from 'react';
 import { Link } from 'react-router-dom';
-import { Plus, RefreshCw, SearchX, Truck } from 'lucide-react';
+import { Plus, RefreshCw } from 'lucide-react';
+import { EmptyStateVector } from '@/shared/components/vectors/TransitVectors';
 import { Badge } from '@/shared/components/ui/badge';
 import { Button } from '@/shared/components/ui/button';
 import { Card, CardContent, CardDescription, CardHeader, CardTitle } from '@/shared/components/ui/card';
@@ -179,22 +180,18 @@ export const FleetPanel: React.FC<FleetPanelProps> = ({ token, canListUsers, onN
           )}
 
           {showEmpty ? (
-            <div data-testid="fleet-empty" className="flex flex-col items-center gap-2 rounded-md border border-border bg-surface-subtle px-4 py-12 text-center">
-              {filtered ? (
-                <SearchX size={24} strokeWidth={2} className="text-text-muted" aria-hidden="true" />
-              ) : (
-                <Truck size={24} strokeWidth={2} className="text-text-muted" aria-hidden="true" />
-              )}
+            <div data-testid="fleet-empty" className="flex flex-col items-center gap-2 rounded-md border border-border bg-surface-subtle px-4 py-10 text-center">
+              <EmptyStateVector variant={filtered ? 'no-route-match' : 'no-parcels'} />
               <CardTitle>{filtered ? 'No couriers match your filters' : 'No couriers yet'}</CardTitle>
               <CardDescription>
                 {filtered ? 'Try another zone or shift.' : 'Add a courier to start assigning parcels. A courier needs an account with the Courier role.'}
               </CardDescription>
               {filtered ? (
-                <Button type="button" variant="outline" className="mt-2" onClick={reset} data-testid="fleet-empty-reset-btn">
+                <Button type="button" variant="outline" className="tp-press mt-2" onClick={reset} data-testid="fleet-empty-reset-btn">
                   Reset filters
                 </Button>
               ) : (
-                <Button type="button" className="mt-2" onClick={() => setAdding(true)} data-testid="fleet-empty-add-btn">
+                <Button type="button" className="tp-press mt-2" onClick={() => setAdding(true)} data-testid="fleet-empty-add-btn">
                   <Plus aria-hidden="true" /> Add courier
                 </Button>
               )}

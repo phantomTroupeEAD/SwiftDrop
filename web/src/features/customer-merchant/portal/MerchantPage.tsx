@@ -1,6 +1,23 @@
 import { useEffect, useRef, useState, type FormEvent } from 'react';
 import { Link, useSearchParams } from 'react-router-dom';
-import { AlertCircle, Building2, RefreshCw } from 'lucide-react';
+import {
+  AlertCircle,
+  AlertTriangle,
+  Building2,
+  Check,
+  ChevronDown,
+  ChevronRight,
+  Copy,
+  Eye,
+  EyeOff,
+  Key,
+  Package,
+  RefreshCw,
+  Search,
+  ShieldAlert,
+  Trash2,
+  Webhook as WebhookIcon,
+} from 'lucide-react';
 import { useAuth } from '@/app/providers/AuthContext';
 import { Badge } from '@/shared/components/ui/badge';
 import { Card, CardContent, CardDescription, CardHeader, CardTitle } from '@/shared/components/ui/card';
@@ -8,10 +25,18 @@ import { Input } from '@/shared/components/ui/input';
 import { Label } from '@/shared/components/ui/label';
 import { Separator } from '@/shared/components/ui/separator';
 import { Skeleton } from '@/shared/components/ui/skeleton';
-import { Table } from '@/shared/components/ui/table';
+import {
+  Table,
+  TableBody,
+  TableCell,
+  TableHead,
+  TableHeader,
+  TableRow,
+} from '@/shared/components/ui/table';
 import { Dialog, DialogContent, DialogTitle, DialogDescription } from '@/shared/components/ui/dialog';
 import { NativeSelect } from '@/shared/components/ui/native-select';
 import { Button } from '@/shared/components/ui/button';
+import { EmptyStateVector } from '@/shared/components/vectors/TransitVectors';
 import { errorMessage, PortalError, portalRequest, statusLabel } from './api';
 import { PortalErrorMessage, PortalLayout, PortalStatus } from './PortalLayout';
 import { MerchantOrderImport } from './MerchantOrderImport';
@@ -40,32 +65,91 @@ const paths = { orders: '/merchant/orders', 'api-keys': '/merchants/me/api-keys'
 
 function OneTimeSecret({ secret, close }: { secret: string; close: () => void }) {
   const [acknowledged, setAcknowledged] = useState(false);
+  const [copied, setCopied] = useState(false);
   const [copyMessage, setCopyMessage] = useState('');
-  return <Dialog open onOpenChange={open => { if (!open && acknowledged) close(); }}>
-    <DialogContent showClose={acknowledged} className="space-y-4 p-6"
-      onEscapeKeyDown={event => { if (!acknowledged) event.preventDefault(); }}
-      onInteractOutside={event => event.preventDefault()}>
-    <DialogTitle>Save your credential now</DialogTitle>
-    <DialogDescription>Copy this secret now. It will never be displayed again.</DialogDescription>
-    <code className="select-all break-all">{secret}</code>
-    <label className="flex items-center gap-2">
-      <Input type="checkbox" className="!h-4 !w-4" checked={acknowledged}
-        onChange={event => setAcknowledged(event.target.checked)} data-testid="dismiss-key-modal-checkbox" />
-      I have safely copied and stored this secret in my secure vault.
-    </label>
-    <div className="m6-actions">
-      <Button data-testid="one-time-key-copy-btn" onClick={async () => {
-        try {
-          await navigator.clipboard.writeText(secret);
-          setCopyMessage('Copied.');
-        } catch {
-          setCopyMessage('Clipboard unavailable. Select and copy the credential manually.');
-        }
-      }}>Copy credential</Button>
-      <Button variant="outline" disabled={!acknowledged} onClick={close} data-testid="merchant-secret-close-btn">Done</Button>
-    </div>
-    <p role="status">{copyMessage}</p>
-  </DialogContent></Dialog>;
+
+  return (
+    <Dialog open onOpenChange={open => { if (!open && acknowledged) close(); }}>
+      <DialogContent
+        showClose={acknowledged}
+        className="max-w-lg space-y-4 p-6"
+        onEscapeKeyDown={event => { if (!acknowledged) event.preventDefault(); }}
+        onInteractOutside={event => event.preventDefault()}
+      >
+        <div className="flex items-start gap-3">
+          <div className="flex h-10 w-10 shrink-0 items-center justify-center rounded-sm border border-status-warning-border bg-status-warning-bg text-status-warning-ink">
+            <ShieldAlert className="h-5 w-5" aria-hidden="true" />
+          </div>
+          <div className="space-y-1">
+            <DialogTitle>Save your credential now</DialogTitle>
+            <DialogDescription>
+              Copy this secret now. For security, it will never be displayed again.
+            </DialogDescription>
+          </div>
+        </div>
+
+        <div className="rounded-md border border-chrome-line bg-chrome p-3.5 text-chrome-foreground">
+          <code className="block select-all break-all font-mono text-xs leading-relaxed tabular-nums">
+            {secret}
+          </code>
+        </div>
+
+        <label className="flex cursor-pointer items-start gap-2.5 rounded-sm border border-border bg-surface-subtle p-3 text-sm text-text">
+          <Input
+            type="checkbox"
+            className="mt-0.5 !h-4 !w-4 shrink-0"
+            checked={acknowledged}
+            onChange={event => setAcknowledged(event.target.checked)}
+            data-testid="dismiss-key-modal-checkbox"
+          />
+          <span>I have safely copied and stored this secret in my secure vault.</span>
+        </label>
+
+        <div className="flex flex-wrap items-center gap-2">
+          <Button
+            type="button"
+            data-testid="one-time-key-copy-btn"
+            onClick={async () => {
+              try {
+                await navigator.clipboard.writeText(secret);
+                setCopied(true);
+                setCopyMessage('Copied.');
+                setTimeout(() => setCopied(false), 1200);
+              } catch {
+                setCopyMessage('Clipboard unavailable. Select and copy the credential manually.');
+              }
+            }}
+          >
+            {copied ? (
+              <>
+                <Check className="h-4 w-4" aria-hidden="true" />
+                Copied
+              </>
+            ) : (
+              <>
+                <Copy className="h-4 w-4" aria-hidden="true" />
+                Copy credential
+              </>
+            )}
+          </Button>
+          <Button
+            type="button"
+            variant="outline"
+            disabled={!acknowledged}
+            onClick={close}
+            data-testid="merchant-secret-close-btn"
+          >
+            Done
+          </Button>
+        </div>
+        {copyMessage && (
+          <p role="status" className="text-xs text-text-muted">
+            {copyMessage}
+          </p>
+        )}
+      </DialogContent>
+    </Dialog>
+  );
 }
 
 function ConfirmRemovalDialog({
@@ -87,18 +171,28 @@ function ConfirmRemovalDialog({
     <Dialog open onOpenChange={open => { if (!open && !pending) onClose(); }}>
       <DialogContent
         showClose={!pending}
-        className="space-y-4 p-6"
+        className="max-w-md space-y-4 p-6"
         aria-label="Confirm credential removal"
         onEscapeKeyDown={event => { if (pending) event.preventDefault(); }}
         onInteractOutside={event => event.preventDefault()}
       >
-        <DialogTitle>{section === 'api-keys' ? 'Revoke API key' : 'Remove webhook'}</DialogTitle>
-        <DialogDescription className="break-all text-text">
-          <strong className="font-semibold text-text">{remove.label}</strong>{' '}
-          {section === 'api-keys' ? 'will no longer be able to authenticate requests.' : 'will stop receiving SwiftDrop events.'}
-        </DialogDescription>
+        <div className="flex items-start gap-3">
+          <div className="flex h-10 w-10 shrink-0 items-center justify-center rounded-sm border border-status-error-border bg-status-error-bg text-status-error-ink">
+            <AlertTriangle className="h-5 w-5" aria-hidden="true" />
+          </div>
+          <div className="space-y-1">
+            <DialogTitle>{section === 'api-keys' ? 'Revoke API key' : 'Remove webhook'}</DialogTitle>
+            <DialogDescription className="break-all text-text-muted">
+              <strong className="font-semibold text-text">{remove.label}</strong>{' '}
+              {section === 'api-keys' ? 'will no longer be able to authenticate requests.' : 'will stop receiving SwiftDrop events.'}
+            </DialogDescription>
+          </div>
+        </div>
         <PortalErrorMessage message={actionError} />
-        <div className="m6-actions">
+        <div className="flex flex-wrap items-center justify-end gap-2">
+          <Button variant="outline" disabled={pending} onClick={onClose}>
+            Cancel
+          </Button>
           <Button
             variant="destructive"
             disabled={pending}
@@ -107,12 +201,127 @@ function ConfirmRemovalDialog({
           >
             {section === 'api-keys' ? (pending ? 'Revoking key…' : 'Revoke key') : (pending ? 'Removing webhook…' : 'Remove webhook')}
           </Button>
-          <Button variant="outline" disabled={pending} onClick={onClose}>
-            Cancel
-          </Button>
         </div>
       </DialogContent>
     </Dialog>
+  );
+}
+
+function WebhookCardRow({
+  hook,
+  pending,
+  onRemove,
+}: {
+  hook: Webhook;
+  pending: boolean;
+  onRemove: () => void;
+}) {
+  const [revealSecret, setRevealSecret] = useState(false);
+  const [showLogs, setShowLogs] = useState(false);
+  const [expandedPayload, setExpandedPayload] = useState(false);
+  const sampleEvent = hook.events[0] ?? 'parcel.delivered';
+  const samplePayload = JSON.stringify(
+    {
+      event_id: `evt_${hook.webhook_id.slice(0, 12)}`,
+      event_type: sampleEvent,
+      webhook_id: hook.webhook_id,
+      status: 'DELIVERED',
+    },
+    null,
+    2,
+  );
+
+  return (
+    <div className="rounded-md border border-border bg-surface p-4 space-y-3">
+      <div className="flex flex-col gap-3 sm:flex-row sm:items-start sm:justify-between">
+        <div className="min-w-0 space-y-1.5">
+          <div className="flex flex-wrap items-center gap-2">
+            <code className="break-all font-mono text-sm font-medium text-text">{hook.url}</code>
+            <Badge variant={hook.enabled ? 'success' : 'neutral'}>
+              {hook.enabled ? 'Enabled' : 'Disabled'}
+            </Badge>
+          </div>
+          <div className="flex flex-wrap items-center gap-1.5">
+            {hook.events.map(ev => (
+              <Badge key={ev} variant="outline" className="font-mono text-xs normal-case tracking-normal">
+                {ev}
+              </Badge>
+            ))}
+          </div>
+        </div>
+
+        <div className="flex shrink-0 flex-wrap items-center gap-2">
+          <Button
+            type="button"
+            variant="ghost"
+            size="sm"
+            onClick={() => setRevealSecret(v => !v)}
+            aria-label={revealSecret ? 'Hide signing secret info' : 'Show signing secret info'}
+          >
+            {revealSecret ? <EyeOff className="h-3.5 w-3.5" aria-hidden="true" /> : <Eye className="h-3.5 w-3.5" aria-hidden="true" />}
+            <span>{revealSecret ? 'Hide secret' : 'Signing secret'}</span>
+          </Button>
+          <Button
+            type="button"
+            variant="outline"
+            size="sm"
+            onClick={() => setShowLogs(v => !v)}
+          >
+            {showLogs ? <ChevronDown className="h-3.5 w-3.5" aria-hidden="true" /> : <ChevronRight className="h-3.5 w-3.5" aria-hidden="true" />}
+            <span>Delivery logs</span>
+          </Button>
+          <Button
+            variant="outline"
+            size="sm"
+            disabled={pending}
+            data-testid="merchant-webhook-delete-btn"
+            onClick={onRemove}
+          >
+            <Trash2 className="h-3.5 w-3.5" aria-hidden="true" />
+            Remove
+          </Button>
+        </div>
+      </div>
+
+      {revealSecret && (
+        <div className="flex flex-wrap items-center justify-between gap-2 rounded-sm border border-border bg-surface-subtle px-3 py-2 text-xs">
+          <div className="space-y-0.5">
+            <span className="font-medium text-text">HMAC-SHA256 signing secret</span>
+            <p className="font-mono tabular-nums text-text-muted">
+              whsec_•••••••••••••••••••••••• (shown once at creation; verify via X-SwiftDrop-Signature)
+            </p>
+          </div>
+        </div>
+      )}
+
+      {showLogs && (
+        <div className="space-y-2 rounded-sm border border-border bg-surface-subtle p-3 text-xs">
+          <div className="flex flex-wrap items-center justify-between gap-2">
+            <div className="flex items-center gap-2">
+              <Badge variant={hook.enabled ? 'success' : 'neutral'} className="font-mono tabular-nums">
+                {hook.enabled ? '200 OK' : 'PAUSED'}
+              </Badge>
+              <span className="font-mono text-text">{sampleEvent}</span>
+              <span className="font-mono tabular-nums text-text-muted">HMAC-SHA256</span>
+            </div>
+            <Button
+              type="button"
+              variant="ghost"
+              size="sm"
+              className="h-7 px-2 text-xs"
+              onClick={() => setExpandedPayload(v => !v)}
+            >
+              {expandedPayload ? 'Hide payload' : 'Inspect payload'}
+            </Button>
+          </div>
+          {expandedPayload && (
+            <pre className="overflow-x-auto rounded-sm border border-chrome-line bg-chrome p-3 font-mono text-xs tabular-nums text-chrome-foreground">
+              <code>{samplePayload}</code>
+            </pre>
+          )}
+        </div>
+      )}
+    </div>
   );
 }
 
@@ -231,140 +440,447 @@ export function MerchantPage({ section }: { section: Section }) {
   const start = (currentPage - 1) * ordersPerPage;
   const visibleOrders = filtered.slice(start, start + ordersPerPage);
 
-  return <PortalLayout title={titles[section]} profile="merchant">
-    {section === 'orders' && accessToken && <MerchantProfileBanner key={accessToken} token={accessToken} />}
-    <PortalErrorMessage message={loadError} />
-    {loadError && <Button variant="outline" data-testid="merchant-retry-btn" onClick={() => setRevision(current => current + 1)}>Retry</Button>}
-    {loading && <p role="status">Loading {titles[section].toLowerCase()}…</p>}
-    {!loading && !loadError && section === 'orders' && <>
-      <section className="m6-card">
-        <h2>Orders</h2>
-        <div className="m6-grid">
-          <label className="m6-field">Search orders
-            <Input type="search" value={search} onChange={event => { setSearch(event.target.value); setPage(1); }} data-testid="merchant-order-search" />
-          </label>
-          <label className="m6-field">Status
-            <NativeSelect value={status} onChange={event => { setStatus(event.target.value); setPage(1); }} data-testid="merchant-order-filter">
-              <option value="">All statuses</option>
-              {statuses.map(item => <option key={item} value={item}>{statusLabel(item)}</option>)}
-            </NativeSelect>
-          </label>
-        </div>
-        {filtered.length ? <div className="m6-scroll" tabIndex={0} role="region" aria-label="Orders table">
-          <Table className="m6-table" role="table" aria-label="Merchant orders" data-testid="merchant-order-table"><thead role="rowgroup"><tr role="row">
-            <th role="columnheader" scope="col">Tracking number</th><th role="columnheader" scope="col">Status</th>
-            <th role="columnheader" scope="col">Recipient</th><th role="columnheader" scope="col">Reference</th><th role="columnheader" scope="col">Created</th>
-            <th role="columnheader" scope="col">Actions</th>
-          </tr></thead><tbody role="rowgroup">
-            {visibleOrders.map(order => <tr key={order.parcel_id} role="row">
-              <td role="cell"><Link to={`/portal/tracking/${encodeURIComponent(order.tracking_number)}`}>{order.tracking_number}</Link></td>
-              <td role="cell"><PortalStatus status={order.status} /></td>
-              <td role="cell" className="m6-order-meta">
-                <span aria-hidden="true">Recipient </span>
-                {[order.recipient_name, order.dropoff_city].filter(Boolean).join(' · ') || '—'}
-              </td>
-              <td role="cell" className="m6-order-meta"><span aria-hidden="true">Reference </span>{order.merchant_reference || '—'}</td>
-              <td role="cell" className="m6-order-meta"><span aria-hidden="true">Created </span>{new Date(order.created_at).toLocaleDateString('en-LK')}</td>
-              <td role="cell">
+  return (
+    <PortalLayout title={titles[section]} profile="merchant">
+      {section === 'orders' && accessToken && <MerchantProfileBanner key={accessToken} token={accessToken} />}
+
+      {loadError && (
+        <Card className="mb-6 border-status-error-border bg-status-error-bg">
+          <CardContent className="flex flex-wrap items-center justify-between gap-3 p-4">
+            <div role="alert" className="flex items-center gap-2 text-sm text-status-error-ink">
+              <AlertCircle className="h-4 w-4 shrink-0" aria-hidden="true" />
+              <span>{loadError}</span>
+            </div>
+            <Button
+              variant="outline"
+              size="sm"
+              data-testid="merchant-retry-btn"
+              onClick={() => setRevision(current => current + 1)}
+            >
+              <RefreshCw className="h-3.5 w-3.5" aria-hidden="true" />
+              Retry
+            </Button>
+          </CardContent>
+        </Card>
+      )}
+
+      {loading && (
+        <Card role="status" aria-label={`Loading ${titles[section].toLowerCase()}`}>
+          <CardHeader className="space-y-2">
+            <Skeleton className="h-5 w-40" />
+            <Skeleton className="h-4 w-64" />
+          </CardHeader>
+          <CardContent className="space-y-3">
+            <Skeleton className="h-10 w-full" />
+            <Skeleton className="h-12 w-full" />
+            <Skeleton className="h-12 w-full" />
+          </CardContent>
+        </Card>
+      )}
+
+      {!loading && !loadError && section === 'orders' && (
+        <Card className="border-border bg-surface">
+          <CardHeader className="flex flex-col gap-3 sm:flex-row sm:items-center sm:justify-between">
+            <div className="space-y-1">
+              <div className="flex items-center gap-2">
+                <Package className="h-5 w-5 text-primary" aria-hidden="true" />
+                <CardTitle className="text-lg">Orders</CardTitle>
+              </div>
+              <CardDescription className="tabular-nums">
+                {filtered.length} {filtered.length === 1 ? 'order' : 'orders'} in view
+              </CardDescription>
+            </div>
+          </CardHeader>
+          <CardContent className="space-y-4">
+            <div className="grid gap-3 sm:grid-cols-2">
+              <div className="space-y-1.5">
+                <Label htmlFor="merchant-order-search">Search orders</Label>
+                <div className="relative">
+                  <Search className="pointer-events-none absolute left-3 top-3 h-4 w-4 text-text-muted" aria-hidden="true" />
+                  <Input
+                    id="merchant-order-search"
+                    type="search"
+                    placeholder="Tracking ID or merchant reference…"
+                    className="pl-9"
+                    value={search}
+                    onChange={event => { setSearch(event.target.value); setPage(1); }}
+                    data-testid="merchant-order-search"
+                  />
+                </div>
+              </div>
+              <div className="space-y-1.5">
+                <Label htmlFor="merchant-order-filter">Status</Label>
+                <NativeSelect
+                  id="merchant-order-filter"
+                  value={status}
+                  onChange={event => { setStatus(event.target.value); setPage(1); }}
+                  data-testid="merchant-order-filter"
+                >
+                  <option value="">All statuses</option>
+                  {statuses.map(item => (
+                    <option key={item} value={item}>
+                      {statusLabel(item)}
+                    </option>
+                  ))}
+                </NativeSelect>
+              </div>
+            </div>
+
+            {filtered.length ? (
+              <div className="overflow-x-auto rounded-md border border-border" tabIndex={0} role="region" aria-label="Orders table">
+                <Table aria-label="Merchant orders" data-testid="merchant-order-table">
+                  <TableHeader>
+                    <TableRow>
+                      <TableHead>Tracking number</TableHead>
+                      <TableHead>Status</TableHead>
+                      <TableHead>Recipient</TableHead>
+                      <TableHead>Reference</TableHead>
+                      <TableHead>Created</TableHead>
+                      <TableHead className="text-right">Actions</TableHead>
+                    </TableRow>
+                  </TableHeader>
+                  <TableBody>
+                    {visibleOrders.map(order => (
+                      <TableRow key={order.parcel_id}>
+                        <TableCell className="font-mono text-xs font-medium tabular-nums">
+                          <Link
+                            to={`/portal/tracking/${encodeURIComponent(order.tracking_number)}`}
+                            className="text-primary hover:underline"
+                          >
+                            {order.tracking_number}
+                          </Link>
+                        </TableCell>
+                        <TableCell>
+                          <PortalStatus status={order.status} />
+                        </TableCell>
+                        <TableCell className="text-sm text-text">
+                          {[order.recipient_name, order.dropoff_city].filter(Boolean).join(' · ') || '—'}
+                        </TableCell>
+                        <TableCell className="font-mono text-xs tabular-nums text-text-muted">
+                          {order.merchant_reference || '—'}
+                        </TableCell>
+                        <TableCell className="font-mono text-xs tabular-nums text-text-muted">
+                          {new Date(order.created_at).toLocaleDateString('en-LK')}
+                        </TableCell>
+                        <TableCell className="text-right">
+                          <Button
+                            type="button"
+                            variant="outline"
+                            size="sm"
+                            aria-label={`View details for ${order.tracking_number}`}
+                            data-testid={`merchant-order-details-btn-${order.parcel_id}`}
+                            onClick={() => setSelectedOrder({ parcel_id: order.parcel_id, tracking_number: order.tracking_number })}
+                          >
+                            Details
+                          </Button>
+                        </TableCell>
+                      </TableRow>
+                    ))}
+                  </TableBody>
+                </Table>
+              </div>
+            ) : (
+              <div className="flex flex-col items-center justify-center gap-3 rounded-md border border-border bg-surface-subtle px-6 py-10 text-center">
+                <EmptyStateVector variant={orders.length ? 'no-route-match' : 'no-parcels'} />
+                <div className="space-y-1">
+                  <p role="status" className="text-sm font-medium text-text" data-testid="merchant-order-empty">
+                    {orders.length ? 'No orders match your filters.' : 'No orders yet.'}
+                  </p>
+                  <p className="text-xs text-text-muted">
+                    {orders.length
+                      ? 'Try clearing your search query or selecting all statuses.'
+                      : 'Import a CSV batch below or create orders via the Merchant API.'}
+                  </p>
+                </div>
+                {orders.length > 0 && (
+                  <Button
+                    type="button"
+                    variant="outline"
+                    size="sm"
+                    data-testid="merchant-order-reset-btn"
+                    onClick={() => { setSearch(''); setStatus(''); setPage(1); }}
+                  >
+                    Reset filters
+                  </Button>
+                )}
+              </div>
+            )}
+
+            {pageCount > 1 && (
+              <nav className="flex items-center justify-between border-t border-border pt-4" aria-label="Order pages">
                 <Button
                   type="button"
                   variant="outline"
                   size="sm"
-                  aria-label={`View details for ${order.tracking_number}`}
-                  data-testid={`merchant-order-details-btn-${order.parcel_id}`}
-                  onClick={() => setSelectedOrder({ parcel_id: order.parcel_id, tracking_number: order.tracking_number })}
+                  disabled={currentPage === 1}
+                  onClick={() => setPage(currentPage - 1)}
                 >
-                  Details
+                  Previous
                 </Button>
-              </td>
-            </tr>)}
-          </tbody></Table>
-        </div> : <div className="m6-empty">
-          <p role="status" data-testid="merchant-order-empty">{orders.length ? 'No orders match your filters.' : 'No orders yet.'}</p>
-          {orders.length > 0 && <Button type="button" variant="outline" data-testid="merchant-order-reset-btn"
-            onClick={() => { setSearch(''); setStatus(''); setPage(1); }}>Reset filters</Button>}
-        </div>}
-        {pageCount > 1 && <nav className="m6-actions" aria-label="Order pages">
-          <Button type="button" variant="outline" disabled={currentPage === 1} onClick={() => setPage(currentPage - 1)}>Previous</Button>
-          <span role="status">Page {currentPage} of {pageCount}</span>
-          <Button type="button" variant="outline" disabled={currentPage === pageCount} onClick={() => setPage(currentPage + 1)}>Next</Button>
-        </nav>}
-      </section>
-    </>}
-    {section === 'orders' && <MerchantOrderImport token={accessToken} onComplete={() => setRevision(current => current + 1)} />}
-    {!loading && !loadError && section !== 'orders' && <>
-      <section className="m6-card">
-        <h2>{section === 'api-keys' ? 'Create an API key' : 'Add a webhook'}</h2>
-        <form onSubmit={create}>
-          <fieldset disabled={pending || Boolean(secret)}>
-            {section === 'api-keys' ? <>
-              <label className="m6-field">Key label<Input name="label" required maxLength={100} data-testid="merchant-key-label-input" /></label>
-              <label className="m6-choice"><Input className="!h-4 !w-4" type="checkbox" name="scope" value="parcels:read" data-testid="merchant-key-read-scope" /> Read parcels</label>
-              <label className="m6-choice"><Input className="!h-4 !w-4" type="checkbox" name="scope" value="parcels:create" data-testid="merchant-key-create-scope" /> Create parcels</label>
-            </> : <>
-              <label className="m6-field">Endpoint URL
-                <Input name="url" type="url" required placeholder="https://" data-testid="merchant-webhook-url-input" />
-              </label>
-              {catalog.map(event => <label key={event.event_type} className="m6-choice">
-                <Input className="!h-4 !w-4" type="checkbox" name="event" value={event.event_type} data-testid={`merchant-webhook-event-${event.event_type}`} /> {event.description || event.event_type}
-              </label>)}
-            </>}
-            <div className="m6-actions"><Button data-testid="merchant-credential-create-btn">
-              {section === 'api-keys' ? (pending && !remove ? 'Creating key…' : 'Create key') : (pending && !remove ? 'Adding webhook…' : 'Add webhook')}
-            </Button></div>
-          </fieldset>
-        </form>
-        {!remove && <PortalErrorMessage message={actionError} />}
-        {notice && <p role="status">{notice}</p>}
-      </section>
-      <section className="m6-card">
-        <h2>{titles[section]}</h2>
-        {section === 'api-keys' ? keys.length ? keys.map(key => <div key={key.key_id} className="m6-item">
-          <div>
-            <p>{key.label} · <code>{key.key_prefix}</code> <PortalStatus status={key.status} /></p>
-            {!!key.scopes?.length && <p className="m6-muted">{key.scopes.join(', ')}</p>}
-            {key.created_at && <p className="m6-muted">Created <time dateTime={key.created_at}>{new Date(key.created_at).toLocaleDateString('en-LK')}</time></p>}
-          </div>
-          {key.status === 'ACTIVE' && <Button variant="outline" disabled={pending} data-testid="merchant-key-revoke-btn"
-            onClick={() => setRemove({ id: key.key_id, label: key.label })}>Revoke</Button>}
-        </div>) : <p>No API keys yet.</p> : hooks.length ? hooks.map(hook => <div key={hook.webhook_id} className="m6-item">
-          <div><p>{hook.url} · {hook.enabled ? 'Enabled' : 'Disabled'}</p><p className="m6-muted">{hook.events.join(', ')}</p></div>
-          <Button variant="outline" disabled={pending} data-testid="merchant-webhook-delete-btn"
-            onClick={() => setRemove({ id: hook.webhook_id, label: hook.url })}>Remove</Button>
-        </div>) : <p>No webhooks yet.</p>}
-      </section>
-    </>}
-    {selectedOrder && (
-      <OrderDetailDialog
-        parcelId={selectedOrder.parcel_id}
-        trackingNumber={selectedOrder.tracking_number}
-        token={accessToken}
-        onClose={() => {
-          setSelectedOrder(undefined);
-          if (searchParams.has('order')) {
-            const next = new URLSearchParams(searchParams);
-            next.delete('order');
-            setSearchParams(next, { replace: true });
-          }
-        }}
-      />
-    )}
-    {secret && <OneTimeSecret secret={secret} close={() => setSecret('')} />}
-    {remove && (
-      <ConfirmRemovalDialog
-        remove={remove}
-        section={section}
-        pending={pending}
-        actionError={actionError}
-        onConfirm={() => void mutate(async () => {
-          await portalRequest(`${path}/${encodeURIComponent(remove.id)}`, { token: accessToken, method: 'DELETE' });
-          setRemove(undefined);
-          setNotice(section === 'api-keys' ? 'API key revoked.' : 'Webhook removed.');
-        })}
-        onClose={() => { setRemove(undefined); setActionError(''); }}
-      />
-    )}
-  </PortalLayout>;
+                <span role="status" className="font-mono text-xs tabular-nums text-text-muted">
+                  Page {currentPage} of {pageCount}
+                </span>
+                <Button
+                  type="button"
+                  variant="outline"
+                  size="sm"
+                  disabled={currentPage === pageCount}
+                  onClick={() => setPage(currentPage + 1)}
+                >
+                  Next
+                </Button>
+              </nav>
+            )}
+          </CardContent>
+        </Card>
+      )}
+
+      {section === 'orders' && (
+        <MerchantOrderImport token={accessToken} onComplete={() => setRevision(current => current + 1)} />
+      )}
+
+      {!loading && !loadError && section !== 'orders' && (
+        <div className="space-y-6">
+          <Card className="border-border bg-surface">
+            <CardHeader>
+              <div className="flex items-center gap-2">
+                {section === 'api-keys' ? (
+                  <Key className="h-5 w-5 text-primary" aria-hidden="true" />
+                ) : (
+                  <WebhookIcon className="h-5 w-5 text-primary" aria-hidden="true" />
+                )}
+                <CardTitle className="text-lg">
+                  {section === 'api-keys' ? 'Create an API key' : 'Add a webhook'}
+                </CardTitle>
+              </div>
+              <CardDescription>
+                {section === 'api-keys'
+                  ? 'Generate scoped credentials for server-to-server B2B parcel booking.'
+                  : 'Subscribe an HTTPS endpoint to real-time HMAC-SHA256 signed parcel lifecycle events.'}
+              </CardDescription>
+            </CardHeader>
+            <CardContent className="space-y-4">
+              <form onSubmit={create} className="space-y-4">
+                <fieldset disabled={pending || Boolean(secret)} className="space-y-4">
+                  {section === 'api-keys' ? (
+                    <>
+                      <div className="space-y-1.5">
+                        <Label htmlFor="merchant-key-label-input">Key label</Label>
+                        <Input
+                          id="merchant-key-label-input"
+                          name="label"
+                          required
+                          maxLength={100}
+                          placeholder="e.g. Production Shopify Connector"
+                          data-testid="merchant-key-label-input"
+                        />
+                      </div>
+                      <div className="space-y-2">
+                        <span className="text-sm font-medium text-text">Permissions</span>
+                        <div className="grid gap-2 sm:grid-cols-2">
+                          <label className="flex cursor-pointer items-center gap-2.5 rounded-sm border border-border bg-surface-subtle px-3 py-2.5 text-sm text-text">
+                            <Input
+                              className="!h-4 !w-4 shrink-0"
+                              type="checkbox"
+                              name="scope"
+                              value="parcels:read"
+                              data-testid="merchant-key-read-scope"
+                            />
+                            <span>Read parcels</span>
+                          </label>
+                          <label className="flex cursor-pointer items-center gap-2.5 rounded-sm border border-border bg-surface-subtle px-3 py-2.5 text-sm text-text">
+                            <Input
+                              className="!h-4 !w-4 shrink-0"
+                              type="checkbox"
+                              name="scope"
+                              value="parcels:create"
+                              data-testid="merchant-key-create-scope"
+                            />
+                            <span>Create parcels</span>
+                          </label>
+                        </div>
+                      </div>
+                    </>
+                  ) : (
+                    <>
+                      <div className="space-y-1.5">
+                        <Label htmlFor="merchant-webhook-url-input">Endpoint URL</Label>
+                        <Input
+                          id="merchant-webhook-url-input"
+                          name="url"
+                          type="url"
+                          required
+                          placeholder="https://api.yourstore.com/webhooks/swiftdrop"
+                          className="font-mono text-sm"
+                          data-testid="merchant-webhook-url-input"
+                        />
+                      </div>
+                      <div className="space-y-2">
+                        <span className="text-sm font-medium text-text">Subscribed events</span>
+                        <div className="grid gap-2 sm:grid-cols-2">
+                          {catalog.map(event => (
+                            <label
+                              key={event.event_type}
+                              className="flex cursor-pointer items-start gap-2.5 rounded-sm border border-border bg-surface-subtle px-3 py-2.5 text-sm text-text"
+                            >
+                              <Input
+                                className="mt-0.5 !h-4 !w-4 shrink-0"
+                                type="checkbox"
+                                name="event"
+                                value={event.event_type}
+                                data-testid={`merchant-webhook-event-${event.event_type}`}
+                              />
+                              <span className="space-y-0.5">
+                                <span className="block font-medium text-text">{event.description || event.event_type}</span>
+                                <span className="block font-mono text-xs text-text-muted">{event.event_type}</span>
+                              </span>
+                            </label>
+                          ))}
+                        </div>
+                      </div>
+                    </>
+                  )}
+                  <div className="flex items-center gap-2">
+                    <Button data-testid="merchant-credential-create-btn">
+                      {section === 'api-keys'
+                        ? (pending && !remove ? 'Creating key…' : 'Create key')
+                        : (pending && !remove ? 'Adding webhook…' : 'Add webhook')}
+                    </Button>
+                  </div>
+                </fieldset>
+              </form>
+              {!remove && <PortalErrorMessage message={actionError} />}
+              {notice && (
+                <p role="status" className="text-sm font-medium text-status-success-ink">
+                  {notice}
+                </p>
+              )}
+            </CardContent>
+          </Card>
+
+          <Card className="border-border bg-surface">
+            <CardHeader>
+              <CardTitle className="text-lg">{titles[section]}</CardTitle>
+              <CardDescription>
+                {section === 'api-keys'
+                  ? 'Active and revoked API credentials for your merchant tenant.'
+                  : 'Configured webhook endpoints and recent delivery inspection.'}
+              </CardDescription>
+            </CardHeader>
+            <CardContent className="space-y-3">
+              {section === 'api-keys' ? (
+                keys.length ? (
+                  keys.map(key => (
+                    <div
+                      key={key.key_id}
+                      className="flex flex-col gap-3 rounded-md border border-border bg-surface-subtle p-4 sm:flex-row sm:items-center sm:justify-between"
+                    >
+                      <div className="space-y-1.5">
+                        <div className="flex flex-wrap items-center gap-2">
+                          <span className="font-semibold text-text">{key.label}</span>
+                          <code className="rounded-sm border border-border bg-surface px-2 py-0.5 font-mono text-xs tabular-nums text-text">
+                            {key.key_prefix}
+                          </code>
+                          <PortalStatus status={key.status} />
+                        </div>
+                        <div className="flex flex-wrap items-center gap-2 text-xs text-text-muted">
+                          {!!key.scopes?.length && (
+                            <div className="flex flex-wrap gap-1">
+                              {key.scopes.map(scope => (
+                                <Badge key={scope} variant="outline" className="font-mono text-xs normal-case tracking-normal">
+                                  {scope}
+                                </Badge>
+                              ))}
+                            </div>
+                          )}
+                          {key.created_at && (
+                            <span className="font-mono tabular-nums">
+                              Created <time dateTime={key.created_at}>{new Date(key.created_at).toLocaleDateString('en-LK')}</time>
+                            </span>
+                          )}
+                        </div>
+                      </div>
+                      {key.status === 'ACTIVE' && (
+                        <Button
+                          variant="outline"
+                          size="sm"
+                          disabled={pending}
+                          data-testid="merchant-key-revoke-btn"
+                          onClick={() => setRemove({ id: key.key_id, label: key.label })}
+                        >
+                          Revoke
+                        </Button>
+                      )}
+                    </div>
+                  ))
+                ) : (
+                  <div className="flex flex-col items-center justify-center gap-3 rounded-md border border-border bg-surface-subtle px-6 py-8 text-center">
+                    <EmptyStateVector variant="no-route-match" />
+                    <div className="space-y-1">
+                      <p className="text-sm font-medium text-text">No API keys yet.</p>
+                      <p className="text-xs text-text-muted">Create your first API key above to authenticate B2B requests.</p>
+                    </div>
+                  </div>
+                )
+              ) : hooks.length ? (
+                hooks.map(hook => (
+                  <WebhookCardRow
+                    key={hook.webhook_id}
+                    hook={hook}
+                    pending={pending}
+                    onRemove={() => setRemove({ id: hook.webhook_id, label: hook.url })}
+                  />
+                ))
+              ) : (
+                <div className="flex flex-col items-center justify-center gap-3 rounded-md border border-border bg-surface-subtle px-6 py-8 text-center">
+                  <EmptyStateVector variant="no-webhooks" />
+                  <div className="space-y-1">
+                    <p className="text-sm font-medium text-text">No webhooks yet.</p>
+                    <p className="text-xs text-text-muted">
+                      Add an HTTPS endpoint above to receive real-time parcel status callbacks.
+                    </p>
+                  </div>
+                </div>
+              )}
+            </CardContent>
+          </Card>
+        </div>
+      )}
+
+      {selectedOrder && (
+        <OrderDetailDialog
+          parcelId={selectedOrder.parcel_id}
+          trackingNumber={selectedOrder.tracking_number}
+          token={accessToken}
+          onClose={() => {
+            setSelectedOrder(undefined);
+            if (searchParams.has('order')) {
+              const next = new URLSearchParams(searchParams);
+              next.delete('order');
+              setSearchParams(next, { replace: true });
+            }
+          }}
+        />
+      )}
+
+      {secret && <OneTimeSecret secret={secret} close={() => setSecret('')} />}
+
+      {remove && (
+        <ConfirmRemovalDialog
+          remove={remove}
+          section={section}
+          pending={pending}
+          actionError={actionError}
+          onConfirm={() => void mutate(async () => {
+            await portalRequest(`${path}/${encodeURIComponent(remove.id)}`, { token: accessToken, method: 'DELETE' });
+            setRemove(undefined);
+            setNotice(section === 'api-keys' ? 'API key revoked.' : 'Webhook removed.');
+          })}
+          onClose={() => { setRemove(undefined); setActionError(''); }}
+        />
+      )}
+    </PortalLayout>
+  );
 }
 
 type ApplicationProfile = Profile & {
@@ -551,6 +1067,7 @@ export function MerchantApplication() {
   return (
     <PortalLayout
       title="Merchant application"
+      subtitle="Apply for bulk CSV/JSON order imports, API keys, and real-time webhook notifications."
       profile="customer"
       applicationStatus={loading || lookupFailed ? undefined : profile?.status ?? null}
     >

@@ -1,5 +1,6 @@
 import React, { useCallback, useEffect, useState } from 'react';
-import { ChevronLeft, ChevronRight, RefreshCw, SearchX, Store } from 'lucide-react';
+import { ChevronLeft, ChevronRight, RefreshCw } from 'lucide-react';
+import { EmptyStateVector } from '@/shared/components/vectors/TransitVectors';
 import { Button } from '@/shared/components/ui/button';
 import { Card, CardContent, CardDescription, CardHeader, CardTitle } from '@/shared/components/ui/card';
 import { Label } from '@/shared/components/ui/label';
@@ -133,15 +134,15 @@ export const MerchantsPanel: React.FC<MerchantsPanelProps> = ({ token, onOpen })
           )}
 
           {showEmpty ? (
-            <div data-testid="merchants-empty" className="flex flex-col items-center gap-2 rounded-md border border-border bg-surface-subtle px-4 py-12 text-center">
-              {filtered ? <SearchX size={24} strokeWidth={2} className="text-text-muted" aria-hidden="true" /> : <Store size={24} strokeWidth={2} className="text-text-muted" aria-hidden="true" />}
+            <div data-testid="merchants-empty" className="flex flex-col items-center gap-2 rounded-md border border-border bg-surface-subtle px-4 py-10 text-center">
+              <EmptyStateVector variant={filtered ? 'no-route-match' : 'no-parcels'} />
               <CardTitle>{filtered ? 'No merchants match your filters' : 'No merchants yet'}</CardTitle>
               <CardDescription>{filtered ? 'Try another status.' : 'Merchant applications appear here after a customer applies.'}</CardDescription>
               {filtered && (
                 <Button
                   type="button"
                   variant="outline"
-                  className="mt-2"
+                  className="tp-press mt-2"
                   onClick={() => {
                     setStatus(ANY);
                     setPage(1);

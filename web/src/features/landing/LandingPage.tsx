@@ -4,11 +4,10 @@ import {
   ArrowRight,
   CheckCircle2,
   MapPin,
-  Moon,
   Search,
   Store,
-  Sun,
 } from 'lucide-react';
+import { ThemeToggle } from '@/shared/components/ThemeToggle';
 import { Button } from '@/shared/components/ui/button';
 import { Input } from '@/shared/components/ui/input';
 import { Badge } from '@/shared/components/ui/badge';
@@ -19,6 +18,8 @@ import {
   type RouteProgressStage,
 } from '@/shared/components/vectors/TransitVectors';
 import { TransitNetworkCanvas } from '@/shared/components/vectors/TransitNetworkCanvas';
+import { AssistantChat } from '@/features/customer-merchant/portal/AssistantChat';
+import { useAuth } from '@/app/providers/AuthContext';
 
 const STAGE_OPTIONS: {
   id: RouteProgressStage;
@@ -104,18 +105,13 @@ const CITIES = ['Colombo', 'Kandy', 'Galle', 'Negombo', 'Kurunegala', 'Matara'];
 
 export const LandingPage: React.FC = () => {
   const navigate = useNavigate();
+  const { accessToken, user } = useAuth();
   const [trackingNumber, setTrackingNumber] = useState('');
   const [previewStage, setPreviewStage] = useState<RouteProgressStage>('out_for_delivery');
   const [activeStoryIndex, setActiveStoryIndex] = useState(0);
   const [navVisible, setNavVisible] = useState(true);
   const [isAtTop, setIsAtTop] = useState(true);
   const [navInteracting, setNavInteracting] = useState(false);
-  const [isDark, setIsDark] = useState<boolean>(() => {
-    if (typeof document !== 'undefined') {
-      return document.documentElement.getAttribute('data-theme') === 'dark';
-    }
-    return false;
-  });
 
   const lastScrollY = useRef(0);
   const storyRefs = useRef<(HTMLDivElement | null)[]>([]);
@@ -152,15 +148,6 @@ export const LandingPage: React.FC = () => {
     }, 3000);
     return () => window.clearTimeout(timer);
   }, [navVisible, isAtTop, navInteracting]);
-
-  useEffect(() => {
-    const root = document.documentElement;
-    if (isDark) {
-      root.setAttribute('data-theme', 'dark');
-    } else {
-      root.removeAttribute('data-theme');
-    }
-  }, [isDark]);
 
   useEffect(() => {
     const nodes = storyRefs.current.filter((el): el is HTMLDivElement => el !== null);
@@ -252,16 +239,7 @@ export const LandingPage: React.FC = () => {
           </nav>
 
           <div className="flex items-center gap-2">
-            <Button
-              type="button"
-              variant="ghost"
-              size="icon"
-              onClick={() => setIsDark((prev) => !prev)}
-              aria-label={isDark ? 'Switch to light mode' : 'Switch to dark mode'}
-              className="size-9 rounded-full tp-press"
-            >
-              {isDark ? <Sun size={16} /> : <Moon size={16} />}
-            </Button>
+            <ThemeToggle />
             <Button asChild variant="ghost" size="sm" className="hidden rounded-full sm:inline-flex tp-press">
               <Link to="/auth/login">Sign in</Link>
             </Button>
@@ -602,6 +580,8 @@ export const LandingPage: React.FC = () => {
           </div>
         </div>
       </footer>
+
+      <AssistantChat token={accessToken} role={user?.role ?? 'PUBLIC'} />
     </div>
   );
 };

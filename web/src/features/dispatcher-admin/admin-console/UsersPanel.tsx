@@ -1,5 +1,6 @@
 import React, { useCallback, useEffect, useMemo, useState } from 'react';
-import { ChevronLeft, ChevronRight, Plus, RefreshCw, Search, Users } from 'lucide-react';
+import { ChevronLeft, ChevronRight, Plus, RefreshCw, Search } from 'lucide-react';
+import { EmptyStateVector } from '@/shared/components/vectors/TransitVectors';
 import { Badge } from '@/shared/components/ui/badge';
 import { Button } from '@/shared/components/ui/button';
 import { Card, CardContent, CardDescription, CardHeader, CardTitle } from '@/shared/components/ui/card';
@@ -196,12 +197,12 @@ export const UsersPanel: React.FC<UsersPanelProps> = ({ token, currentUserId, on
         )}
 
         {showEmpty ? (
-          <div className="flex flex-col items-center gap-2 rounded-md border border-border bg-surface-subtle px-4 py-12 text-center">
-            <Users size={24} strokeWidth={2} className="text-text-muted" aria-hidden="true" />
+          <div className="flex flex-col items-center gap-2 rounded-md border border-border bg-surface-subtle px-4 py-10 text-center">
+            <EmptyStateVector variant={filtered ? 'no-route-match' : 'no-parcels'} />
             <CardTitle>{filtered ? 'No users match your filters' : 'No users yet'}</CardTitle>
             <CardDescription>{filtered ? 'Try a different search or role.' : 'Accounts appear here once people register.'}</CardDescription>
             {filtered && (
-              <Button type="button" variant="outline" className="mt-2" onClick={resetFilters}>
+              <Button type="button" variant="outline" className="tp-press mt-2" onClick={resetFilters}>
                 Reset filters
               </Button>
             )}

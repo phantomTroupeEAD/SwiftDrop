@@ -13,7 +13,7 @@ const MOCK_USERS: Record<string, { role: string; name: string; tenant_id: string
 
 export default defineConfig(({ mode }) => {
   const env = loadEnv(mode, process.cwd(), 'SWIFTDROP_');
-  const demoAuth = env.SWIFTDROP_DEMO_AUTH === '1' || process.env.SWIFTDROP_DEMO_AUTH === '1' || !env.SWIFTDROP_CORE_API_URL;
+  const demoAuth = env.SWIFTDROP_DEMO_AUTH === '1' || process.env.SWIFTDROP_DEMO_AUTH === '1';
   return {
     plugins: [
       react(),

@@ -172,7 +172,7 @@ Retrieves authoritative parcel details for authorized callers: `CUSTOMER` (own p
   - `Authorization: Bearer <jwt>` (Mandatory)
 
 ### Success Response (`200 OK`)
-Returns `{"data": ParcelResponse}` using the identical `ParcelResponse` schema shown in Section 1.
+Returns `{"data": ParcelResponse}` using the identical `ParcelResponse` schema shown in Section 1, enriched with stage-gated `courier` (`name`, `vehicle_type`, `assigned_at`, and `phone` only while in active delivery stages `ASSIGNED` / `PICKED_UP` / `IN_TRANSIT` / `OUT_FOR_DELIVERY`—omitted once `DELIVERED`) and `delivery` (`received_by_name`, `proof_type`, `proof_url`, `delivered_at` when `DELIVERED`).
 
 ### Error Responses
 - `400 Bad Request`: `INVALID_PARCEL_ID` — Path parameter `id` is not a valid UUID.

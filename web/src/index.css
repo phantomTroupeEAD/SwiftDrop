@@ -245,6 +245,17 @@
   }
 }
 
+/* Smooth circular View Transition for Light <-> Dark theme switches */
+::view-transition-old(root),
+::view-transition-new(root) {
+  animation: none;
+  mix-blend-mode: normal;
+}
+
+::view-transition-new(root) {
+  z-index: 9999;
+}
+
 @keyframes tpRouteDash {
   to {
     stroke-dashoffset: -24;

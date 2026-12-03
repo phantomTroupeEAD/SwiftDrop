@@ -1,8 +1,11 @@
-import { Badge } from '@/shared/components/ui/badge';
-import { Table, TableBody, TableCell, TableHead, TableHeader, TableRow } from '@/shared/components/ui/table';
-import { Input } from '@/shared/components/ui/input';
-import { Button } from '@/shared/components/ui/button';
 import { useRef, useState } from 'react';
+import { AlertCircle, CheckCircle2, Download, FileSpreadsheet, RotateCcw, UploadCloud } from 'lucide-react';
+import { Badge } from '@/shared/components/ui/badge';
+import { Button } from '@/shared/components/ui/button';
+import { Card, CardContent, CardDescription, CardHeader, CardTitle } from '@/shared/components/ui/card';
+import { Input } from '@/shared/components/ui/input';
+import { Label } from '@/shared/components/ui/label';
+import { Table, TableBody, TableCell, TableHead, TableHeader, TableRow } from '@/shared/components/ui/table';
 import { errorMessage, portalRequest } from './api';
 import { PortalErrorMessage } from './PortalLayout';
 import {
@@ -210,130 +213,294 @@ export function MerchantOrderImport({ token, onComplete }: { token: string | nul
   const importing = useRef(false);
   const fileInput = useRef<HTMLInputElement>(null);
   const hasAttempted = rows.some(row => row.result || row.error);
-  return <section className="m6-card">
-    <h2>Import orders</h2>
-    <p><a download="swiftdrop-orders.csv" href={`data:text/csv;charset=utf-8,${encodeURIComponent(template)}`}>Download CSV template</a></p>
-    <p id="csv-contract" className="text-sm text-text-muted">Dimensions, weight, and descriptions are validated in the preview and submitted with each order.</p>
-    <label className="m6-field">CSV file
-      <Input ref={fileInput} type="file" aria-describedby="csv-contract" accept=".csv,text/csv" disabled={loading || busy || hasAttempted}
-        data-testid="batch-csv-file-input" onChange={async event => {
-          const file = event.target.files?.[0];
-          setRows([]);
-          setError('');
-          if (!file) return;
-          setLoading(true);
-          try {
-            if (file.size > 256_000) throw new Error('Choose a CSV file smaller than 256 KB.');
-            const parsed = parseCsv((await file.text()).replace(/^\uFEFF/, ''));
-            const resolvedRows = await Promise.all(
-              parsed.map(async row => {
-                if (row.validation) return row;
-                const updatedFields = { ...row.fields };
-                let fallbackUsed = false;
-                for (const prefix of ['pickup', 'dropoff'] as const) {
-                  const latKey = `${prefix}_latitude` as const;
-                  const lngKey = `${prefix}_longitude` as const;
-                  const linkKey = `${prefix}_map_link` as const;
-                  const link = updatedFields[linkKey];
-                  if ((!updatedFields[latKey] || !updatedFields[lngKey]) && link) {
-                    if (isShortGoogleMapsUrl(link)) {
-                      try {
-                        const coords = await resolveGoogleMapsLink(link, token);
-                        updatedFields[latKey] = String(coords.latitude);
-                        updatedFields[lngKey] = String(coords.longitude);
-                      } catch {
-                        fallbackUsed = true;
-                      }
-                    } else {
-                      fallbackUsed = true;
-                    }
-                  }
-                }
-                return {
-                  ...row,
-                  fields: updatedFields,
-                  locationNote: fallbackUsed ? 'Map link unresolved; using postal code fallback.' : undefined,
-                };
-              }),
-            );
-            setRows(resolvedRows);
-          } catch (cause) { setError(cause instanceof Error ? cause.message : 'Could not read this CSV file.'); }
-          finally { setLoading(false); }
-        }} />
-    </label>
-    <PortalErrorMessage message={error} />
-    {loading && <p role="status" className="text-sm text-text-muted">Reading CSV and resolving map links…</p>}
-    {rows.length > 0 && <>
-      <p role="status">{rows.filter(row => row.result).length} of {rows.filter(row => !row.validation).length} valid orders submitted.</p>
-      {busy && <progress className="w-full" aria-label="CSV submission progress" max={rows.filter(row => !row.validation).length}
-        value={rows.filter(row => row.result || row.error).length} />}
-      <Table aria-label="CSV order preview">
-        <TableHeader><TableRow><TableHead>Record</TableHead><TableHead>Destination</TableHead><TableHead>Status</TableHead></TableRow></TableHeader>
-        <TableBody>{rows.map(row => <TableRow key={row.key}>
-          <TableCell>{row.line}</TableCell><TableCell>{row.fields.dropoff_city}</TableCell>
-          <TableCell><Badge variant={row.validation || row.error ? 'error' : 'success'}>
-            {row.validation ? 'Invalid' : row.result ? 'Submitted' : row.error ? 'Failed' : 'Ready'}
-          </Badge> {row.validation || row.error || row.result || row.locationNote}</TableCell>
-        </TableRow>)}</TableBody>
-      </Table>
-      <div className="m6-actions">
-        <Button type="button" data-testid="batch-csv-submit-btn"
-          disabled={busy || rows.every(row => row.result || row.validation)} onClick={async () => {
-            if (importing.current) return;
-            importing.current = true;
-            setBusy(true);
-            setRows(current => current.map(row => ({ ...row, error: undefined })));
-            let submitted = 0;
-            try {
-              for (const row of rows.filter(item => !item.result && !item.validation)) {
-                const contact = (prefix: 'pickup' | 'dropoff') => {
-                  const latRaw = row.fields[`${prefix}_latitude`];
-                  const lngRaw = row.fields[`${prefix}_longitude`];
-                  const lat = latRaw ? Number(latRaw) : undefined;
-                  const lng = lngRaw ? Number(lngRaw) : undefined;
-                  return {
-                    name: row.fields[`${prefix}_name`],
-                    phone: normalizeSriLankanPhone(row.fields[`${prefix}_phone`]),
-                    address_lines: [row.fields[`${prefix}_address`]],
-                    city: row.fields[`${prefix}_city`],
-                    postal_code: row.fields[`${prefix}_postal_code`] || '00100',
-                    zone_id: normalizeZoneId(row.fields[`${prefix}_zone_id`]),
-                    ...(hasCoordinates(lat, lng) ? { latitude: lat, longitude: lng } : {}),
-                  };
-                };
-                let result: string | undefined;
-                let failure: string | undefined;
+  const validRows = rows.filter(row => !row.validation);
+  const invalidCount = rows.length - validRows.length;
+  const submittedCount = rows.filter(row => row.result).length;
+  const processedCount = rows.filter(row => row.result || row.error).length;
+  const progressPct = validRows.length > 0 ? Math.round((processedCount / validRows.length) * 100) : 0;
+
+  return (
+    <Card className="mt-6 border-border bg-surface">
+      <CardHeader className="flex flex-col gap-3 sm:flex-row sm:items-center sm:justify-between">
+        <div className="space-y-1">
+          <div className="flex items-center gap-2">
+            <FileSpreadsheet className="h-5 w-5 text-primary" aria-hidden="true" />
+            <CardTitle className="text-lg">Bulk CSV order import</CardTitle>
+          </div>
+          <CardDescription id="csv-contract">
+            Dimensions, weight, and descriptions are validated in the preview before each order is submitted.
+          </CardDescription>
+        </div>
+        <Button asChild variant="outline" size="sm">
+          <a download="swiftdrop-orders.csv" href={`data:text/csv;charset=utf-8,${encodeURIComponent(template)}`}>
+            <Download className="h-3.5 w-3.5" aria-hidden="true" />
+            Download CSV template
+          </a>
+        </Button>
+      </CardHeader>
+
+      <CardContent className="space-y-4">
+        <div className="rounded-md border border-dashed border-border-strong bg-surface-subtle p-5">
+          <div className="flex flex-col items-start gap-3 sm:flex-row sm:items-center sm:justify-between">
+            <div className="flex items-start gap-3">
+              <div className="flex h-10 w-10 shrink-0 items-center justify-center rounded-sm border border-border bg-surface text-primary">
+                <UploadCloud className="h-5 w-5" aria-hidden="true" />
+              </div>
+              <div className="space-y-1">
+                <Label htmlFor="merchant-csv-upload" className="text-sm font-medium text-text">
+                  CSV file
+                </Label>
+                <p className="text-xs text-text-muted">
+                  UTF-8 comma, semicolon, or tab-separated · 1 to 100 orders · Max 256 KB
+                </p>
+              </div>
+            </div>
+            <Input
+              id="merchant-csv-upload"
+              ref={fileInput}
+              type="file"
+              aria-describedby="csv-contract"
+              accept=".csv,text/csv"
+              disabled={loading || busy || hasAttempted}
+              data-testid="batch-csv-file-input"
+              className="max-w-xs cursor-pointer bg-surface"
+              onChange={async event => {
+                const file = event.target.files?.[0];
+                setRows([]);
+                setError('');
+                if (!file) return;
+                setLoading(true);
                 try {
-                  const order = await portalRequest<{ tracking_number: string }>('/merchant/orders', {
-                    method: 'POST', token, idempotencyKey: row.key, body: {
-                      merchant_reference: row.fields.merchant_reference, service_level: 'STANDARD',
-                      pickup: contact('pickup'), dropoff: contact('dropoff'), parcel: {
-                        weight_kg: Number(row.fields.weight_kg),
-                        length_cm: Number(row.fields.length_cm),
-                        width_cm: Number(row.fields.width_cm),
-                        height_cm: Number(row.fields.height_cm),
-                        description: row.fields.description,
-                      },
-                    },
-                  });
-                  result = order?.tracking_number;
-                  if (result) submitted++;
-                  else failure = 'No tracking number returned. Retry this record.';
-                } catch (cause) { failure = errorMessage(cause); }
-                setRows(current => current.map(item => item.key === row.key ? { ...item, result, error: failure } : item));
-              }
-            } finally {
-              importing.current = false;
-              setBusy(false);
-              if (submitted) onComplete();
-            }
-          }}>{busy ? 'Submitting…' : hasAttempted ? 'Retry unsuccessful orders' : 'Submit orders'}</Button>
-        {hasAttempted && <Button variant="outline" type="button" disabled={busy} onClick={() => {
-          if (rows.some(row => !row.result && !row.validation) && !window.confirm('Clear this batch and its retry history? Check your order list before importing again.')) return;
-          if (fileInput.current) fileInput.current.value = '';
-          setRows([]);
-        }}>Clear batch</Button>}
-      </div>
-    </>}
-  </section>;
+                  if (file.size > 256_000) throw new Error('Choose a CSV file smaller than 256 KB.');
+                  const parsed = parseCsv((await file.text()).replace(/^\uFEFF/, ''));
+                  const resolvedRows = await Promise.all(
+                    parsed.map(async row => {
+                      if (row.validation) return row;
+                      const updatedFields = { ...row.fields };
+                      let fallbackUsed = false;
+                      for (const prefix of ['pickup', 'dropoff'] as const) {
+                        const latKey = `${prefix}_latitude` as const;
+                        const lngKey = `${prefix}_longitude` as const;
+                        const linkKey = `${prefix}_map_link` as const;
+                        const link = updatedFields[linkKey];
+                        if ((!updatedFields[latKey] || !updatedFields[lngKey]) && link) {
+                          if (isShortGoogleMapsUrl(link)) {
+                            try {
+                              const coords = await resolveGoogleMapsLink(link, token);
+                              updatedFields[latKey] = String(coords.latitude);
+                              updatedFields[lngKey] = String(coords.longitude);
+                            } catch {
+                              fallbackUsed = true;
+                            }
+                          } else {
+                            fallbackUsed = true;
+                          }
+                        }
+                      }
+                      return {
+                        ...row,
+                        fields: updatedFields,
+                        locationNote: fallbackUsed ? 'Map link unresolved; using postal code fallback.' : undefined,
+                      };
+                    }),
+                  );
+                  setRows(resolvedRows);
+                } catch (cause) {
+                  setError(cause instanceof Error ? cause.message : 'Could not read this CSV file.');
+                } finally {
+                  setLoading(false);
+                }
+              }}
+            />
+          </div>
+        </div>
+
+        <PortalErrorMessage message={error} />
+
+        {loading && (
+          <p role="status" className="text-sm text-text-muted">
+            Reading CSV and resolving map links…
+          </p>
+        )}
+
+        {rows.length > 0 && (
+          <div className="space-y-4">
+            <div className="flex flex-wrap items-center justify-between gap-3 rounded-sm border border-border bg-surface-subtle px-3.5 py-2.5 text-xs">
+              <p role="status" className="font-medium text-text tabular-nums">
+                {submittedCount} of {validRows.length} valid orders submitted
+              </p>
+              <div className="flex flex-wrap items-center gap-2">
+                <Badge variant="neutral" className="font-mono tabular-nums">
+                  {rows.length} total
+                </Badge>
+                <Badge variant="success" className="font-mono tabular-nums">
+                  <CheckCircle2 className="h-3 w-3" aria-hidden="true" />
+                  {validRows.length} valid
+                </Badge>
+                {invalidCount > 0 && (
+                  <Badge variant="error" className="font-mono tabular-nums">
+                    <AlertCircle className="h-3 w-3" aria-hidden="true" />
+                    {invalidCount} invalid
+                  </Badge>
+                )}
+              </div>
+            </div>
+
+            {busy && (
+              <div className="space-y-1.5">
+                <div
+                  role="progressbar"
+                  aria-label="CSV submission progress"
+                  aria-valuemin={0}
+                  aria-valuemax={validRows.length}
+                  aria-valuenow={processedCount}
+                  className="h-2 w-full overflow-hidden rounded-full bg-surface-subtle"
+                >
+                  <div
+                    className="h-full bg-primary transition-transform duration-150"
+                    style={{ width: `${progressPct}%` }}
+                  />
+                </div>
+                <p className="text-right font-mono text-xs tabular-nums text-text-muted">
+                  {processedCount} / {validRows.length} processed ({progressPct}%)
+                </p>
+              </div>
+            )}
+
+            <div className="overflow-x-auto rounded-md border border-border">
+              <Table aria-label="CSV order preview">
+                <TableHeader>
+                  <TableRow>
+                    <TableHead className="w-20">Record</TableHead>
+                    <TableHead>Destination</TableHead>
+                    <TableHead>Weight</TableHead>
+                    <TableHead>Status</TableHead>
+                  </TableRow>
+                </TableHeader>
+                <TableBody>
+                  {rows.map(row => (
+                    <TableRow key={row.key}>
+                      <TableCell className="font-mono text-xs tabular-nums text-text-muted">
+                        #{row.line}
+                      </TableCell>
+                      <TableCell className="text-sm text-text">
+                        <span className="font-medium">{row.fields.dropoff_city || '—'}</span>
+                        {row.fields.dropoff_name && (
+                          <span className="ml-2 text-xs text-text-muted">({row.fields.dropoff_name})</span>
+                        )}
+                      </TableCell>
+                      <TableCell className="font-mono text-xs tabular-nums text-text-muted">
+                        {row.fields.weight_kg ? `${row.fields.weight_kg} kg` : '—'}
+                      </TableCell>
+                      <TableCell className="space-y-1">
+                        <div className="flex flex-wrap items-center gap-2">
+                          <Badge variant={row.validation || row.error ? 'error' : row.result ? 'success' : 'neutral'}>
+                            {row.validation ? 'Invalid' : row.result ? 'Submitted' : row.error ? 'Failed' : 'Ready'}
+                          </Badge>
+                          {(row.validation || row.error || row.result || row.locationNote) && (
+                            <span className="font-mono text-xs text-text-muted">
+                              {row.validation || row.error || row.result || row.locationNote}
+                            </span>
+                          )}
+                        </div>
+                      </TableCell>
+                    </TableRow>
+                  ))}
+                </TableBody>
+              </Table>
+            </div>
+
+            <div className="flex flex-wrap items-center gap-2">
+              <Button
+                type="button"
+                data-testid="batch-csv-submit-btn"
+                disabled={busy || rows.every(row => row.result || row.validation)}
+                onClick={async () => {
+                  if (importing.current) return;
+                  importing.current = true;
+                  setBusy(true);
+                  setRows(current => current.map(row => ({ ...row, error: undefined })));
+                  let submitted = 0;
+                  try {
+                    for (const row of rows.filter(item => !item.result && !item.validation)) {
+                      const contact = (prefix: 'pickup' | 'dropoff') => {
+                        const latRaw = row.fields[`${prefix}_latitude`];
+                        const lngRaw = row.fields[`${prefix}_longitude`];
+                        const lat = latRaw ? Number(latRaw) : undefined;
+                        const lng = lngRaw ? Number(lngRaw) : undefined;
+                        return {
+                          name: row.fields[`${prefix}_name`],
+                          phone: normalizeSriLankanPhone(row.fields[`${prefix}_phone`]),
+                          address_lines: [row.fields[`${prefix}_address`]],
+                          city: row.fields[`${prefix}_city`],
+                          postal_code: row.fields[`${prefix}_postal_code`] || '00100',
+                          zone_id: normalizeZoneId(row.fields[`${prefix}_zone_id`]),
+                          ...(hasCoordinates(lat, lng) ? { latitude: lat, longitude: lng } : {}),
+                        };
+                      };
+                      let result: string | undefined;
+                      let failure: string | undefined;
+                      try {
+                        const order = await portalRequest<{ tracking_number: string }>('/merchant/orders', {
+                          method: 'POST',
+                          token,
+                          idempotencyKey: row.key,
+                          body: {
+                            merchant_reference: row.fields.merchant_reference,
+                            service_level: 'STANDARD',
+                            pickup: contact('pickup'),
+                            dropoff: contact('dropoff'),
+                            parcel: {
+                              weight_kg: Number(row.fields.weight_kg),
+                              length_cm: Number(row.fields.length_cm),
+                              width_cm: Number(row.fields.width_cm),
+                              height_cm: Number(row.fields.height_cm),
+                              description: row.fields.description,
+                            },
+                          },
+                        });
+                        result = order?.tracking_number;
+                        if (result) submitted++;
+                        else failure = 'No tracking number returned. Retry this record.';
+                      } catch (cause) {
+                        failure = errorMessage(cause);
+                      }
+                      setRows(current => current.map(item => (item.key === row.key ? { ...item, result, error: failure } : item)));
+                    }
+                  } finally {
+                    importing.current = false;
+                    setBusy(false);
+                    if (submitted) onComplete();
+                  }
+                }}
+              >
+                {busy ? 'Submitting…' : hasAttempted ? 'Retry unsuccessful orders' : 'Submit orders'}
+              </Button>
+
+              {hasAttempted && (
+                <Button
+                  variant="outline"
+                  type="button"
+                  disabled={busy}
+                  onClick={() => {
+                    if (
+                      rows.some(row => !row.result && !row.validation) &&
+                      !window.confirm('Clear this batch and its retry history? Check your order list before importing again.')
+                    ) {
+                      return;
+                    }
+                    if (fileInput.current) fileInput.current.value = '';
+                    setRows([]);
+                  }}
+                >
+                  <RotateCcw className="h-3.5 w-3.5" aria-hidden="true" />
+                  Clear batch
+                </Button>
+              )}
+            </div>
+          </div>
+        )}
+      </CardContent>
+    </Card>
+  );
 }

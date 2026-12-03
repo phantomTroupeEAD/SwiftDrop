@@ -733,7 +733,7 @@ export function LocationPicker({
       </div>
 
       {isExpanded && (
-        <div className="space-y-3 pt-1">
+        <div className="space-y-3 pt-1 tp-fade-up">
           {apiKey ? (
             <div className="relative space-y-1.5">
               <div className="relative">

@@ -1,5 +1,6 @@
 import React, { useCallback, useEffect, useState } from 'react';
-import { RefreshCw, SlidersHorizontal } from 'lucide-react';
+import { RefreshCw } from 'lucide-react';
+import { EmptyStateVector } from '@/shared/components/vectors/TransitVectors';
 import { Badge } from '@/shared/components/ui/badge';
 import { Button } from '@/shared/components/ui/button';
 import { Card, CardContent, CardDescription, CardHeader, CardTitle } from '@/shared/components/ui/card';
@@ -90,8 +91,8 @@ export const SettingsPanel: React.FC<SettingsPanelProps> = ({ token, onNotice, o
         )}
 
         {showEmpty ? (
-          <div className="flex flex-col items-center gap-2 rounded-md border border-border bg-surface-subtle px-4 py-12 text-center">
-            <SlidersHorizontal size={24} strokeWidth={2} className="text-text-muted" aria-hidden="true" />
+          <div className="flex flex-col items-center gap-2 rounded-md border border-border bg-surface-subtle px-4 py-10 text-center">
+            <EmptyStateVector variant="no-parcels" />
             <CardTitle>No settings found</CardTitle>
             <CardDescription>The settings list is empty. Run the database migrations, then refresh.</CardDescription>
           </div>

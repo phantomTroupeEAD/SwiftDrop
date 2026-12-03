@@ -1,5 +1,5 @@
 import React, { useCallback, useEffect, useMemo, useRef, useState } from 'react';
-import { PackageCheck, RefreshCw, SearchX } from 'lucide-react';
+import { AlertTriangle, RefreshCw } from 'lucide-react';
 import { Badge } from '@/shared/components/ui/badge';
 import { Button } from '@/shared/components/ui/button';
 import { Card, CardContent, CardDescription, CardHeader, CardTitle } from '@/shared/components/ui/card';
@@ -7,6 +7,7 @@ import { Label } from '@/shared/components/ui/label';
 import { Select, SelectContent, SelectItem, SelectTrigger, SelectValue } from '@/shared/components/ui/select';
 import { Skeleton } from '@/shared/components/ui/skeleton';
 import { Table, TableBody, TableCell, TableHead, TableHeader, TableRow } from '@/shared/components/ui/table';
+import { EmptyStateVector } from '@/shared/components/vectors/TransitVectors';
 import { ApiError } from '../api';
 import { Banner, FieldHint, formatWhen } from '../admin-console/ui';
 import { AssignParcelModal } from '../dispatch/AssignParcelModal';
@@ -117,12 +118,20 @@ export const FailedDeliveriesPanel: React.FC<FailedDeliveriesPanelProps> = ({ to
       <Card role="region" aria-labelledby="failed-title">
         <CardHeader className="flex-row flex-wrap items-start justify-between gap-3 space-y-0">
           <div className="grid gap-1.5">
-            <CardTitle id="failed-title">Parcels waiting for a retry</CardTitle>
+            <div className="flex flex-wrap items-center gap-2">
+              <CardTitle id="failed-title">Parcels waiting for a retry</CardTitle>
+              {board && parcels.length > 0 && (
+                <Badge variant="warning" className="tabular-nums">
+                  <AlertTriangle size={13} strokeWidth={1.75} aria-hidden="true" />
+                  {parcels.length} {parcels.length === 1 ? 'exception' : 'exceptions'}
+                </Badge>
+              )}
+            </div>
             <CardDescription data-testid="failed-summary">
               {board ? `${parcels.length} ${parcels.length === 1 ? 'parcel' : 'parcels'} with a failed attempt, oldest first.` : 'Parcels whose last delivery attempt failed, oldest first.'}
             </CardDescription>
           </div>
-          <Button type="button" variant="outline" size="icon" onClick={() => void load(true)} disabled={loading} aria-label="Refresh failed deliveries" title="Refresh failed deliveries" data-testid="failed-refresh-btn">
+          <Button type="button" variant="outline" size="icon" className="tp-press min-h-11 min-w-11 sm:min-h-9 sm:min-w-9" onClick={() => void load(true)} disabled={loading} aria-label="Refresh failed deliveries" title="Refresh failed deliveries" data-testid="failed-refresh-btn">
             <RefreshCw className={loading ? 'animate-spin' : undefined} aria-hidden="true" />
           </Button>
         </CardHeader>
@@ -174,12 +183,12 @@ export const FailedDeliveriesPanel: React.FC<FailedDeliveriesPanelProps> = ({ to
           )}
 
           {showEmpty ? (
-            <div data-testid="failed-empty" className="flex flex-col items-center gap-2 rounded-md border border-border bg-surface-subtle px-4 py-12 text-center">
-              {filtered ? <SearchX size={24} strokeWidth={2} className="text-text-muted" aria-hidden="true" /> : <PackageCheck size={24} strokeWidth={2} className="text-text-muted" aria-hidden="true" />}
+            <div data-testid="failed-empty" className="flex flex-col items-center gap-2 rounded-md border border-border bg-surface-subtle px-4 py-10 text-center">
+              <EmptyStateVector variant={filtered ? 'no-route-match' : 'no-failed-deliveries'} />
               <CardTitle>{filtered ? 'No parcels match your filters' : 'No failed deliveries'}</CardTitle>
               <CardDescription>{filtered ? 'Try another reason. Parcels whose history is still loading are not matched yet.' : 'Every parcel is on its way or delivered. A parcel appears here after a failed attempt.'}</CardDescription>
               {filtered && (
-                <Button type="button" variant="outline" className="mt-2" onClick={() => setReasonFilter(ANY)} data-testid="failed-empty-reset-btn">
+                <Button type="button" variant="outline" className="tp-press mt-2" onClick={() => setReasonFilter(ANY)} data-testid="failed-empty-reset-btn">
                   Reset filters
                 </Button>
               )}

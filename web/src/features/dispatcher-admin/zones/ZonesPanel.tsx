@@ -1,5 +1,6 @@
 import React, { useCallback, useEffect, useState } from 'react';
-import { ChevronLeft, ChevronRight, MapPin, Plus, RefreshCw } from 'lucide-react';
+import { ChevronLeft, ChevronRight, Plus, RefreshCw } from 'lucide-react';
+import { EmptyStateVector } from '@/shared/components/vectors/TransitVectors';
 import { Badge } from '@/shared/components/ui/badge';
 import { Button } from '@/shared/components/ui/button';
 import { Card, CardContent, CardDescription, CardHeader, CardTitle } from '@/shared/components/ui/card';
@@ -119,11 +120,11 @@ export const ZonesPanel: React.FC<ZonesPanelProps> = ({ token, onNotice, onChang
         )}
 
         {showEmpty ? (
-          <div className="flex flex-col items-center gap-2 rounded-md border border-border bg-surface-subtle px-4 py-12 text-center">
-            <MapPin size={24} strokeWidth={2} className="text-text-muted" aria-hidden="true" />
+          <div className="flex flex-col items-center gap-2 rounded-md border border-border bg-surface-subtle px-4 py-10 text-center">
+            <EmptyStateVector variant="no-parcels" />
             <CardTitle>No delivery zones yet</CardTitle>
             <CardDescription>Create the first zone and add the postal code prefixes it covers.</CardDescription>
-            <Button type="button" className="mt-2" onClick={() => setForm({ mode: 'create' })}>
+            <Button type="button" className="tp-press mt-2" onClick={() => setForm({ mode: 'create' })}>
               <Plus aria-hidden="true" /> Create a zone
             </Button>
           </div>

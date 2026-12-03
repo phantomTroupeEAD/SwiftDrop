@@ -8,24 +8,28 @@ import (
 
 func TestDeliverySummaryStageGating(t *testing.T) {
 	cases := []struct {
-		status       domain.ParcelStatus
-		wantCourier  bool
-		wantDelivery bool
+		status           domain.ParcelStatus
+		wantCourier      bool
+		wantCourierPhone bool
+		wantDelivery     bool
 	}{
-		{domain.StatusCreated, false, false},
-		{domain.StatusAssigned, true, false},
-		{domain.StatusPickedUp, true, false},
-		{domain.StatusInTransit, true, false},
-		{domain.StatusOutForDelivery, true, false},
-		{domain.StatusDelivered, true, true},
-		{domain.StatusAttemptFailed, false, false},
-		{domain.StatusReturned, false, false},
-		{domain.StatusCancelled, false, false},
+		{domain.StatusCreated, false, false, false},
+		{domain.StatusAssigned, true, true, false},
+		{domain.StatusPickedUp, true, true, false},
+		{domain.StatusInTransit, true, true, false},
+		{domain.StatusOutForDelivery, true, true, false},
+		{domain.StatusDelivered, true, false, true},
+		{domain.StatusAttemptFailed, false, false, false},
+		{domain.StatusReturned, false, false, false},
+		{domain.StatusCancelled, false, false, false},
 	}
 
 	for _, tc := range cases {
 		if got := ShouldExposeCourier(tc.status); got != tc.wantCourier {
 			t.Errorf("ShouldExposeCourier(%s) = %v, want %v", tc.status, got, tc.wantCourier)
+		}
+		if got := ShouldExposeCourierPhone(tc.status); got != tc.wantCourierPhone {
+			t.Errorf("ShouldExposeCourierPhone(%s) = %v, want %v", tc.status, got, tc.wantCourierPhone)
 		}
 		if got := ShouldExposeDelivery(tc.status); got != tc.wantDelivery {
 			t.Errorf("ShouldExposeDelivery(%s) = %v, want %v", tc.status, got, tc.wantDelivery)

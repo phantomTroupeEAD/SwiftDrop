@@ -1,5 +1,6 @@
 import React, { useCallback, useEffect, useState } from 'react';
-import { ChevronLeft, ChevronRight, Filter, History, RefreshCw, SearchX } from 'lucide-react';
+import { ChevronLeft, ChevronRight, Filter, RefreshCw } from 'lucide-react';
+import { EmptyStateVector } from '@/shared/components/vectors/TransitVectors';
 import { Badge } from '@/shared/components/ui/badge';
 import { Button } from '@/shared/components/ui/button';
 import { Card, CardContent, CardDescription, CardHeader, CardTitle } from '@/shared/components/ui/card';
@@ -322,18 +323,14 @@ export const AuditLogPanel: React.FC<AuditLogPanelProps> = ({ token, refreshKey 
         )}
 
         {showEmpty ? (
-          <div data-testid="admin-audit-empty" className="flex flex-col items-center gap-2 rounded-md border border-border bg-surface-subtle px-4 py-12 text-center">
-            {filtered ? (
-              <SearchX size={24} strokeWidth={2} className="text-text-muted" aria-hidden="true" />
-            ) : (
-              <History size={24} strokeWidth={2} className="text-text-muted" aria-hidden="true" />
-            )}
+          <div data-testid="admin-audit-empty" className="flex flex-col items-center gap-2 rounded-md border border-border bg-surface-subtle px-4 py-10 text-center">
+            <EmptyStateVector variant={filtered ? 'no-route-match' : 'no-parcels'} />
             <CardTitle>{filtered ? 'No entries match your filters' : 'No changes recorded yet'}</CardTitle>
             <CardDescription>
               {filtered ? 'Try a wider date range or fewer filters.' : 'Zone, setting and account changes appear here as they happen.'}
             </CardDescription>
             {filtered && (
-              <Button type="button" variant="outline" className="mt-2" onClick={reset} data-testid="admin-audit-empty-reset-btn">
+              <Button type="button" variant="outline" className="tp-press mt-2" onClick={reset} data-testid="admin-audit-empty-reset-btn">
                 Reset filters
               </Button>
             )}

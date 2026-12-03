@@ -83,12 +83,12 @@ export function ProofPhotoPreview({
   if (!objectUrl) return null;
 
   return (
-    <div className="space-y-2">
+    <div className="space-y-2 tp-fade-up">
       <div
         className={
           isSignature
-            ? 'overflow-hidden rounded-sm border border-border bg-white p-2'
-            : 'overflow-hidden rounded-sm border border-border bg-surface'
+            ? 'overflow-hidden rounded-md border border-border bg-white p-2'
+            : 'overflow-hidden rounded-md border border-border bg-surface'
         }
       >
         <img
@@ -98,7 +98,7 @@ export function ProofPhotoPreview({
         />
       </div>
       <div className="flex justify-end">
-        <Button asChild variant="outline" size="sm">
+        <Button asChild variant="outline" size="sm" className="tp-press">
           <a
             href={objectUrl}
             download={isSignature ? `swiftdrop-signature-${trackingNumber}.svg` : `swiftdrop-proof-${trackingNumber}.jpg`}

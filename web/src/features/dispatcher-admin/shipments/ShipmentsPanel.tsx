@@ -5,8 +5,8 @@ import {
   ChevronRight,
   Eye,
   RefreshCw,
-  SearchX,
 } from 'lucide-react';
+import { EmptyStateVector } from '@/shared/components/vectors/TransitVectors';
 import { useAuth } from '@/app/providers/AuthContext';
 import { Badge } from '@/shared/components/ui/badge';
 import { Button } from '@/shared/components/ui/button';
@@ -249,7 +249,7 @@ export const ShipmentsPanel: React.FC<ShipmentsPanelProps> = ({ token, onNotice 
   const totalPages = data ? Math.max(1, Math.ceil(data.total / pageSize)) : 1;
 
   return (
-    <div className="space-y-6" data-role="DISPATCHER">
+    <div className="space-y-6">
       {error && (
         <Banner
           tone="err"
@@ -370,12 +370,10 @@ export const ShipmentsPanel: React.FC<ShipmentsPanelProps> = ({ token, onNotice 
               <Skeleton className="h-10 w-full" />
             </div>
           ) : !data || data.items.length === 0 ? (
-            <div className="p-12 text-center">
-              <div className="mx-auto flex h-12 w-12 items-center justify-center rounded-full bg-surface-subtle text-text-muted">
-                <SearchX size={24} aria-hidden="true" />
-              </div>
-              <h3 className="mt-3 text-sm font-semibold text-text">No shipments found</h3>
-              <p className="mt-1 text-sm text-text-muted">
+            <div className="flex flex-col items-center gap-2 p-10 text-center">
+              <EmptyStateVector variant={selectedStatus !== 'ALL' || selectedZone !== ANY_ZONE ? 'no-route-match' : 'no-parcels'} />
+              <h3 className="mt-2 text-sm font-semibold text-text">No shipments found</h3>
+              <p className="mt-1 max-w-md text-sm text-text-muted">
                 {selectedStatus !== 'ALL' || selectedZone !== ANY_ZONE
                   ? 'No parcels match the current status and zone filters. Try selecting a different filter.'
                   : 'No parcels have been created in the system yet.'}

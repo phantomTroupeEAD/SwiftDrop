@@ -1,6 +1,6 @@
 import React, { useCallback, useEffect, useMemo, useRef, useState } from 'react';
 import { Link } from 'react-router-dom';
-import { PackageCheck, RefreshCw, Truck } from 'lucide-react';
+import { AlertTriangle, RefreshCw, Truck } from 'lucide-react';
 import { Badge } from '@/shared/components/ui/badge';
 import { Button } from '@/shared/components/ui/button';
 import { Card, CardContent, CardDescription, CardHeader, CardTitle } from '@/shared/components/ui/card';
@@ -8,6 +8,8 @@ import { Label } from '@/shared/components/ui/label';
 import { Select, SelectContent, SelectItem, SelectTrigger, SelectValue } from '@/shared/components/ui/select';
 import { Skeleton } from '@/shared/components/ui/skeleton';
 import { Table, TableBody, TableCell, TableHead, TableHeader, TableRow } from '@/shared/components/ui/table';
+import { EmptyStateVector } from '@/shared/components/vectors/TransitVectors';
+import { cn } from '@/shared/lib/utils';
 import { ApiError } from '../api';
 import { Banner, FieldHint } from '../admin-console/ui';
 import { listZoneOptions, type ZoneOption } from '../fleet/fleetApi';
@@ -116,6 +118,12 @@ export const DispatchBoardPanel: React.FC<DispatchBoardPanelProps> = ({ token, o
 
   const zoneName = useMemo(() => new Map(zones.map((z) => [z.id, z.name])), [zones]);
   const parcels = board?.parcels ?? [];
+  const sortedParcels = useMemo(() => {
+    const failed = parcels.filter((p) => p.status === 'ATTEMPT_FAILED');
+    const regular = parcels.filter((p) => p.status !== 'ATTEMPT_FAILED');
+    return [...failed, ...regular];
+  }, [parcels]);
+  const failedCount = useMemo(() => parcels.filter((p) => p.status === 'ATTEMPT_FAILED').length, [parcels]);
   const assigned = board?.assigned ?? [];
   const couriers = board?.couriers ?? [];
   const onShift = couriers.filter((c) => c.status === 'ON_SHIFT').length;
@@ -148,10 +156,17 @@ export const DispatchBoardPanel: React.FC<DispatchBoardPanelProps> = ({ token, o
             </Select>
           </div>
           <div className="flex items-center gap-3">
-            <span className="text-xs text-text-muted tabular-nums" data-testid="dispatch-updated">
-              {loadedAt ? `Updated ${clock(loadedAt)} · refreshes every 30 seconds` : 'Not loaded yet'}
+            <span className="inline-flex items-center gap-2 text-xs text-text-muted tabular-nums" data-testid="dispatch-updated">
+              <span
+                className={cn(
+                  'size-2 shrink-0 rounded-full',
+                  stale ? 'bg-status-warning-ink' : loadedAt ? 'bg-status-success-ink' : 'bg-border-strong',
+                )}
+                aria-hidden="true"
+              />
+              {loadedAt ? `Updated ${clock(loadedAt)} · refreshes every 30s` : 'Not loaded yet'}
             </span>
-            <Button type="button" variant="outline" size="icon" onClick={() => void load(zone)} disabled={refreshing} aria-label="Refresh the board now" title="Refresh the board now" data-testid="dispatch-refresh-btn">
+            <Button type="button" variant="outline" size="icon" className="tp-press min-h-11 min-w-11 sm:min-h-9 sm:min-w-9" onClick={() => void load(zone)} disabled={refreshing} aria-label="Refresh the board now" title="Refresh the board now" data-testid="dispatch-refresh-btn">
               <RefreshCw className={refreshing ? 'animate-spin' : undefined} aria-hidden="true" />
             </Button>
           </div>
@@ -186,16 +201,24 @@ export const DispatchBoardPanel: React.FC<DispatchBoardPanelProps> = ({ token, o
       {!blocked && (
         <div className="grid gap-5 xl:grid-cols-5">
           <Card className="min-w-0 xl:col-span-3" role="region" aria-labelledby="dispatch-parcels-title">
-            <CardHeader className="space-y-0">
-              <CardTitle id="dispatch-parcels-title">Waiting parcels</CardTitle>
+            <CardHeader className="space-y-1.5">
+              <div className="flex flex-wrap items-center justify-between gap-2">
+                <CardTitle id="dispatch-parcels-title">Waiting parcels</CardTitle>
+                {failedCount > 0 && (
+                  <Badge variant="warning" className="tabular-nums">
+                    <AlertTriangle size={13} strokeWidth={1.75} aria-hidden="true" />
+                    {failedCount} {failedCount === 1 ? 'exception' : 'exceptions'} prioritized
+                  </Badge>
+                )}
+              </div>
               <CardDescription data-testid="dispatch-parcels-summary">
-                {board ? `${parcels.length} ${parcels.length === 1 ? 'parcel' : 'parcels'} waiting for a courier, oldest first.` : 'Oldest first.'}
+                {board ? `${parcels.length} ${parcels.length === 1 ? 'parcel' : 'parcels'} waiting for a courier — exceptions first, then oldest.` : 'Exceptions first, then oldest.'}
               </CardDescription>
             </CardHeader>
             <CardContent>
               {board && parcels.length === 0 ? (
-                <div data-testid="dispatch-parcels-empty" className="flex flex-col items-center gap-2 rounded-md border border-border bg-surface-subtle px-4 py-12 text-center">
-                  <PackageCheck size={24} strokeWidth={2} className="text-text-muted" aria-hidden="true" />
+                <div data-testid="dispatch-parcels-empty" className="flex flex-col items-center gap-2 rounded-md border border-border bg-surface-subtle px-4 py-10 text-center">
+                  <EmptyStateVector variant="no-parcels" />
                   <CardTitle>No parcels are waiting</CardTitle>
                   <CardDescription>Every parcel{zone === ANY ? '' : ' in this zone'} has a courier. New parcels appear here within 30 seconds.</CardDescription>
                 </div>
@@ -227,10 +250,10 @@ export const DispatchBoardPanel: React.FC<DispatchBoardPanelProps> = ({ token, o
                             </TableCell>
                           </TableRow>
                         ))
-                      : parcels.map((p) => {
+                      : sortedParcels.map((p) => {
                           const failed = p.status === 'ATTEMPT_FAILED';
                           return (
-                            <TableRow key={p.id} data-testid="dispatch-parcel-row">
+                            <TableRow key={p.id} data-testid="dispatch-parcel-row" className={failed ? 'bg-status-warning-bg/20' : undefined}>
                               <TableCell>
                                 <div className="font-mono tabular-nums">{p.tracking_number}</div>
                                 <Badge variant={failed ? 'warning' : 'neutral'} className="mt-1">
@@ -247,7 +270,7 @@ export const DispatchBoardPanel: React.FC<DispatchBoardPanelProps> = ({ token, o
                                   type="button"
                                   size="sm"
                                   variant={failed ? 'outline' : 'default'}
-                                  className="touch:min-h-[44px]"
+                                  className="tp-press min-h-11 sm:min-h-8"
                                   onClick={() => setAssigning(p)}
                                   aria-label={`${failed ? 'Reassign' : 'Assign'} parcel ${p.tracking_number}`}
                                   data-testid="dispatch-assign-btn"
@@ -287,27 +310,41 @@ export const DispatchBoardPanel: React.FC<DispatchBoardPanelProps> = ({ token, o
                 <ul className="grid gap-3" aria-label="Couriers" data-testid="dispatch-couriers">
                   {couriers.map((c) => {
                     const known = c.active_count !== null;
+                    const count = c.active_count ?? 0;
+                    const pct = known && c.max_capacity > 0 ? Math.min(100, Math.round((count / c.max_capacity) * 100)) : 0;
                     const full = whyNot(c) === 'Full';
+                    const nearFull = !full && pct >= 80;
                     return (
-                      <li key={c.user_id} data-testid="dispatch-courier" className="flex items-center justify-between gap-3 rounded-md border border-border p-3">
-                        <div className="min-w-0">
-                          <Link
-                            to={`/ops/couriers/${encodeURIComponent(c.user_id)}`}
-                            className="block truncate font-medium hover:underline"
-                          >
-                            {c.courier_name || <span className="text-text-muted">Name not provided</span>}
-                          </Link>
-                          <div className="font-mono text-xs text-text-muted">
-                            {c.employee_code}
-                            {c.current_zone_id ? ` · ${zoneName.get(c.current_zone_id) ?? c.current_zone_id}` : ''}
+                      <li key={c.user_id} data-testid="dispatch-courier" className="grid gap-2 rounded-md border border-border bg-surface p-3">
+                        <div className="flex items-start justify-between gap-3">
+                          <div className="min-w-0">
+                            <Link
+                              to={`/ops/couriers/${encodeURIComponent(c.user_id)}`}
+                              className="block truncate font-medium hover:underline"
+                            >
+                              {c.courier_name || <span className="text-text-muted">Name not provided</span>}
+                            </Link>
+                            <div className="font-mono text-xs text-text-muted">
+                              {c.employee_code}
+                              {c.current_zone_id ? ` · ${zoneName.get(c.current_zone_id) ?? c.current_zone_id}` : ''}
+                            </div>
+                          </div>
+                          <div className="flex shrink-0 flex-col items-end gap-1">
+                            <Badge variant={SHIFT_VARIANT[c.status] ?? 'neutral'}>{SHIFT_LABEL[c.status] ?? c.status}</Badge>
+                            <span className="font-mono text-xs tabular-nums" title={known ? undefined : 'The API does not send the current workload yet'}>
+                              {known ? count : '—'} / {c.max_capacity}
+                              {full ? ' · Full' : ''}
+                            </span>
                           </div>
                         </div>
-                        <div className="flex shrink-0 flex-col items-end gap-1">
-                          <Badge variant={SHIFT_VARIANT[c.status] ?? 'neutral'}>{SHIFT_LABEL[c.status] ?? c.status}</Badge>
-                          <span className="font-mono text-xs tabular-nums" title={known ? undefined : 'The API does not send the current workload yet'}>
-                            {known ? c.active_count : '—'} / {c.max_capacity}
-                            {full ? ' · Full' : ''}
-                          </span>
+                        <div className="h-1.5 w-full overflow-hidden rounded-full bg-surface-subtle" aria-hidden="true">
+                          <div
+                            className={cn(
+                              'h-full rounded-full transition-[width] duration-200',
+                              full ? 'bg-status-error-ink' : nearFull ? 'bg-status-warning-ink' : 'bg-primary',
+                            )}
+                            style={{ width: `${pct}%` }}
+                          />
                         </div>
                       </li>
                     );
@@ -333,7 +370,7 @@ export const DispatchBoardPanel: React.FC<DispatchBoardPanelProps> = ({ token, o
           <CardContent>
             {board && assigned.length === 0 ? (
               <div data-testid="dispatch-active-empty" className="flex flex-col items-center gap-2 rounded-md border border-border bg-surface-subtle px-4 py-10 text-center">
-                <Truck size={24} strokeWidth={2} className="text-text-muted" aria-hidden="true" />
+                <EmptyStateVector variant="no-parcels" />
                 <CardTitle>No active deliveries</CardTitle>
                 <CardDescription>Assigned parcels appear here so you can track progress, unassign, or reassign before pickup.</CardDescription>
               </div>
