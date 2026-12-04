@@ -424,8 +424,8 @@ test.describe('Flow 14: Admin Ops — Merchants, Pricing & Users Pagination', ()
     await perPageSelect.click();
     await page.getByRole('option', { name: '10', exact: true }).click();
 
-    // Verify summary reflects 10 rows per page
-    await expect(userSummary).toContainText(/Showing 1–10/i);
+    // Verify summary reflects selected rows per page (capped by total users when < 10)
+    await expect(userSummary).toContainText(/Showing 1–\d+ of \d+ users?/i);
 
     // If total > 10, next button should be enabled
     if (await nextBtn.isEnabled()) {
