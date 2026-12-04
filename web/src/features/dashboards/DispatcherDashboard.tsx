@@ -9,6 +9,8 @@ import { Input } from '@/shared/components/ui/input';
 import { Textarea } from '@/shared/components/ui/textarea';
 import { Label } from '@/shared/components/ui/label';
 import { NativeSelect } from '@/shared/components/ui/native-select';
+import { Skeleton } from '@/shared/components/ui/skeleton';
+import { EmptyStateVector } from '@/shared/components/vectors/TransitVectors';
 import {
   Dialog,
   DialogContent,
@@ -374,13 +376,12 @@ export function DispatcherDashboard() {
 
   return <div data-role="DISPATCHER" className="min-h-screen bg-canvas text-text">
     <PortalHeader profile="dispatcher" />
-    <main className="m6-main" id="main-content">
-      <section className="portal-hero" aria-labelledby="dispatch-title">
-        <img src="/login-bg.jpg" alt="" fetchPriority="high" />
-        <div><h1 id="dispatch-title" className="text-4xl font-semibold tracking-tight sm:text-5xl">Dispatch board</h1>
-          <p className="mt-3 max-w-sm">Review parcels awaiting assignment and check courier capacity.</p></div>
+    <main className="m6-main tp-fade-up" id="main-content">
+      <section className="mb-5 flex flex-col gap-1 border-b border-border pb-4" aria-labelledby="dispatch-title">
+        <h1 id="dispatch-title" className="font-display text-2xl font-semibold tracking-tight sm:text-3xl">Dispatch board</h1>
+        <p className="text-sm text-text-muted">Review parcels awaiting assignment and check courier capacity.</p>
       </section>
-      {notice && <p className="mb-4" role="status">{notice}</p>}
+      {notice && <p className="mb-4 rounded-sm border border-status-info-border bg-status-info-bg px-3 py-2 text-sm text-status-info-ink" role="status">{notice}</p>}
 
       {/* Operating Zone Filter Toolbar */}
       <div className="mb-4 flex flex-wrap items-center justify-between gap-3 rounded-lg border border-border bg-surface p-4 shadow-sm">
@@ -426,15 +427,32 @@ export function DispatcherDashboard() {
             </div>
           </CardContent>
         </Card>
-      ) : !board ? <p role="status">Loading dispatch board…</p> :
+      ) : !board ? (
+        <div className="grid gap-4 lg:grid-cols-3" role="status" aria-label="Loading dispatch board">
+          <div className="lg:col-span-2 grid gap-3">
+            <Skeleton className="h-16 w-full" />
+            <Skeleton className="h-16 w-full" />
+            <Skeleton className="h-16 w-full" />
+          </div>
+          <div className="grid gap-3">
+            <Skeleton className="h-24 w-full" />
+            <Skeleton className="h-24 w-full" />
+          </div>
+        </div>
+      ) :
         <div className="grid items-start gap-4 lg:grid-cols-3" data-testid="dispatcher-board">
           <Card className="lg:col-span-2">
             <CardHeader className="flex flex-row flex-wrap items-center justify-between gap-2">
               <h2 className="text-lg font-semibold">Unassigned parcels</h2>
-              <Badge variant="neutral" showDot={false}>{parcels.length} waiting</Badge>
+              <Badge variant="neutral" showDot={false} className="tabular-nums">{parcels.length} waiting</Badge>
             </CardHeader>
             <CardContent>
-              {!parcels.length && <p className="text-sm text-text-muted">No parcels are waiting for assignment.</p>}
+              {!parcels.length && (
+                <div className="flex flex-col items-center gap-2 py-8 text-center">
+                  <EmptyStateVector variant="no-parcels" />
+                  <p className="text-sm text-text-muted">No parcels are waiting for assignment.</p>
+                </div>
+              )}
               <ul className="divide-y divide-border">
                 {parcels.map(parcel => {
                   const isFailed = parcel.status === 'ATTEMPT_FAILED';

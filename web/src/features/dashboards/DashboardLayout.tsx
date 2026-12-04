@@ -1,18 +1,20 @@
 import React from 'react';
 import { useAuth } from '@/app/providers/AuthContext';
-import { useNavigate } from 'react-router-dom';
+import { Link, useNavigate } from 'react-router-dom';
 import {
-  Package,
   LogOut,
   Shield,
   Users,
   Truck,
   Store,
   User,
-    Search,
 } from 'lucide-react';
+import { SwiftDropLogoMark } from '@/shared/components/vectors/TransitVectors';
+import { ThemeToggle } from '@/shared/components/ThemeToggle';
 import { Role } from '@/shared/types/auth';
 import { NotificationBell } from '@/shared/components/NotificationBell';
+import { Badge } from '@/shared/components/ui/badge';
+import { Button } from '@/shared/components/ui/button';
 
 interface DashboardLayoutProps {
   children: React.ReactNode;
@@ -31,132 +33,104 @@ export const DashboardLayout: React.FC<DashboardLayoutProps> = ({
   const navigate = useNavigate();
 
   const handleLogout = () => {
-    logout();
+    void logout();
     navigate('/auth/login');
   };
 
   const roleConfigs: Record<
     Role,
-    { path: string; label: string; badge: string; icon: React.ReactNode }
+    { path: string; label: string; variant: 'default' | 'secondary' | 'success' | 'warning'; icon: React.ReactNode }
   > = {
     ADMIN: {
       path: '/admin/dashboard',
       label: 'Admin',
-      badge: 'bg-primary-tint text-primary border-border',
-      icon: <Shield className="w-3.5 h-3.5" />,
+      variant: 'secondary',
+      icon: <Shield size={14} strokeWidth={1.75} aria-hidden="true" />,
     },
     DISPATCHER: {
       path: '/dispatcher/dashboard',
       label: 'Dispatcher',
-      badge: 'bg-primary-tint text-primary border-border',
-      icon: <Users className="w-3.5 h-3.5" />,
+      variant: 'secondary',
+      icon: <Users size={14} strokeWidth={1.75} aria-hidden="true" />,
     },
     COURIER: {
       path: '/courier/dashboard',
       label: 'Courier',
-      badge: 'bg-status-success-bg text-status-success-ink border-status-success-border',
-      icon: <Truck className="w-3.5 h-3.5" />,
+      variant: 'success',
+      icon: <Truck size={14} strokeWidth={1.75} aria-hidden="true" />,
     },
     MERCHANT: {
       path: '/merchant/dashboard',
       label: 'Merchant',
-      badge: 'bg-status-warning-bg text-status-warning-ink border-status-warning-border',
-      icon: <Store className="w-3.5 h-3.5" />,
+      variant: 'warning',
+      icon: <Store size={14} strokeWidth={1.75} aria-hidden="true" />,
     },
     CUSTOMER: {
       path: '/customer/dashboard',
       label: 'Customer',
-      badge: 'bg-primary-tint text-primary border-border',
-      icon: <User className="w-3.5 h-3.5" />,
+      variant: 'secondary',
+      icon: <User size={14} strokeWidth={1.75} aria-hidden="true" />,
     },
   };
 
   const currentCfg = roleConfigs[activeRole];
 
   return (
-    <div data-role={activeRole} className="min-h-screen bg-canvas text-text flex flex-col antialiased">
-      {/* Top Application Header */}
-      <header className="min-h-16 border-b border-border bg-surface backdrop-blur-md px-4 py-2 sm:px-8 flex flex-wrap items-center justify-between gap-3 sticky top-0 z-30">
-        <div className="flex min-w-0 items-center gap-3 sm:gap-5">
-          <div
-            className="flex shrink-0 items-center gap-2.5 cursor-pointer"
-            onClick={() => navigate(currentCfg.path)}
-          >
-            <div className="w-9 h-9 rounded-xl bg-surface-subtle   flex items-center justify-center  ">
-              <Package className="w-5 h-5 text-primary" />
-            </div>
-            <span className="text-xl font-bold tracking-tight text-text hidden sm:inline">
-              Swift<span className="text-primary">Drop</span>
-            </span>
-          </div>
-
-          <div className="h-5 w-px bg-surface-subtle hidden sm:block" />
-
-          {/* Active Role Console Tag */}
-          <div className="flex shrink-0 items-center gap-2">
-            <span
-              className={`inline-flex items-center gap-1.5 whitespace-nowrap text-xs font-semibold px-3 py-1 rounded-full border ${currentCfg.badge}`}
-            >
+    <div data-role={activeRole} className="flex min-h-screen flex-col bg-canvas text-text antialiased">
+      <header className="sticky top-0 z-30 border-b border-border bg-surface">
+        <div className="mx-auto flex h-16 w-full max-w-7xl items-center justify-between gap-3 px-4 sm:px-8">
+          <div className="flex items-center gap-3 sm:gap-5">
+            <Link to={currentCfg.path} className="flex items-center gap-2.5 font-display text-lg font-semibold tracking-tight text-text">
+              <SwiftDropLogoMark />
+              <span className="hidden sm:inline">SwiftDrop</span>
+            </Link>
+            <div className="hidden h-5 w-px bg-border sm:block" />
+            <Badge variant={currentCfg.variant} showDot={false} className="gap-1.5">
               {currentCfg.icon}
-              {currentCfg.label} Console
-            </span>
-          </div>
-        </div>
-
-        {/* Global Search & User Profile Controls */}
-        <div className="flex min-w-0 items-center gap-2.5 sm:gap-4">
-          <div className="hidden lg:flex items-center gap-2 px-3 py-1.5 rounded-lg bg-canvas border border-border text-xs text-text-muted w-56">
-            <Search className="w-3.5 h-3.5 text-text-muted" />
-            <span>Search operations...</span>
+              <span>{currentCfg.label} Console</span>
+            </Badge>
           </div>
 
-          <NotificationBell />
-
-          <div className="h-5 w-px bg-surface-subtle hidden sm:block" />
-
-          {/* Current User Info */}
-          <div className="min-w-0 text-right hidden md:block">
-            <div className="truncate text-xs font-semibold text-text">
-              {user?.display_name || user?.email || 'Authenticated User'}
+          <div className="flex items-center gap-2 sm:gap-3">
+            <ThemeToggle variant="outline" />
+            <NotificationBell />
+            <div className="hidden h-5 w-px bg-border sm:block" />
+            <div className="hidden text-right sm:block">
+              <div className="text-xs font-semibold text-text">
+                {user?.display_name || user?.email || 'Authenticated User'}
+              </div>
+              <div className="font-mono text-xs text-text-muted">
+                {user?.email || 'user@swiftdrop.local'}
+              </div>
             </div>
-            <div className="truncate text-[11px] text-text-muted font-mono">
-              {user?.email || 'user@swiftdrop.local'}
-            </div>
+            <Button
+              type="button"
+              variant="outline"
+              size="sm"
+              onClick={handleLogout}
+              title="Sign out"
+              className="tp-press min-h-11 sm:min-h-9"
+            >
+              <LogOut size={15} strokeWidth={1.75} aria-hidden="true" />
+              <span className="hidden sm:inline">Sign out</span>
+            </Button>
           </div>
-
-          <div className="w-9 h-9 shrink-0 rounded-full flex items-center justify-center font-bold text-xs text-text">
-            {(user?.display_name || user?.email || 'U').charAt(0).toUpperCase()}
-          </div>
-
-          <button
-            onClick={handleLogout}
-            title="Sign Out"
-            className="flex shrink-0 items-center gap-1.5 whitespace-nowrap px-3 py-1.5 rounded-lg text-xs font-medium text-text-muted hover:text-status-error-ink hover:bg-status-error-bg border border-border hover:border-status-error-border transition"
-          >
-            <LogOut className="w-3.5 h-3.5" />
-            <span className="hidden sm:inline">Sign Out</span>
-          </button>
         </div>
       </header>
 
-      {/* Main Container */}
-      <main className="flex-1 max-w-7xl w-full mx-auto p-4 sm:p-8 space-y-6">
-        {/* Real App Title Banner */}
-        <div className="p-5 rounded-2xl     border border-border flex flex-col sm:flex-row sm:items-center justify-between gap-4">
+      <main className="tp-fade-up mx-auto w-full max-w-7xl flex-1 space-y-6 p-4 sm:p-8">
+        <div className="flex flex-col justify-between gap-3 rounded-lg border border-border bg-surface p-5 sm:flex-row sm:items-center">
           <div className="space-y-1">
-            <h1 className="text-xl sm:text-2xl font-bold text-text tracking-tight">
+            <h1 className="font-display text-xl font-semibold tracking-tight text-text sm:text-2xl">
               {title}
             </h1>
             <p className="text-xs text-text-muted">{subtitle}</p>
           </div>
         </div>
-
-        {/* Page Content */}
         {children}
       </main>
 
-      {/* Clean Professional Footer */}
-      <footer className="border-t border-border py-4 px-6 text-center text-xs text-text-muted">
+      <footer className="border-t border-border px-6 py-4 text-center text-xs text-text-muted">
         © 2026 SwiftDrop Logistics Inc. All rights reserved.
       </footer>
     </div>

@@ -39,6 +39,7 @@ func (r *PostgresDeliverySummaryReader) GetSummary(ctx context.Context, parcelID
 		SELECT
 			COALESCE(NULLIF(TRIM(u.display_name), ''), 'Assigned Courier') AS courier_name,
 			c.vehicle_type,
+			COALESCE(NULLIF(TRIM(u.phone), ''), '') AS courier_phone,
 			ca.assigned_at
 		FROM courier_assignments ca
 		JOIN couriers c ON c.user_id = ca.courier_id
@@ -50,15 +51,21 @@ func (r *PostgresDeliverySummaryReader) GetSummary(ctx context.Context, parcelID
 	`
 
 	var (
-		name        string
-		vehicleType string
-		assignedAt  time.Time
+		name         string
+		vehicleType  string
+		courierPhone string
+		assignedAt   time.Time
 	)
-	err := r.db.QueryRowContext(ctx, courierSQL, cleanID).Scan(&name, &vehicleType, &assignedAt)
+	err := r.db.QueryRowContext(ctx, courierSQL, cleanID).Scan(&name, &vehicleType, &courierPhone, &assignedAt)
 	if err == nil {
+		var exposedPhone string
+		if application.ShouldExposeCourierPhone(status) {
+			exposedPhone = courierPhone
+		}
 		out.Courier = &application.AssignedCourierSummary{
 			Name:        name,
 			VehicleType: vehicleType,
+			Phone:       exposedPhone,
 			AssignedAt:  assignedAt.UTC().Format(time.RFC3339),
 		}
 	} else if !errors.Is(err, sql.ErrNoRows) {

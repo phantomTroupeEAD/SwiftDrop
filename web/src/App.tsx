@@ -2,12 +2,12 @@ import React from 'react';
 import { BrowserRouter, Routes, Route, Navigate, Link, useLocation, useParams } from 'react-router-dom';
 import { AuthProvider, useAuth } from '@/app/providers/AuthContext';
 import { NotificationProvider } from '@/app/providers/NotificationContext';
+import { QueryProvider } from '@/app/providers/QueryProvider';
 import { Toaster } from '@/shared/components/ui/sonner';
 import { LoginPage } from '@/features/auth/LoginPage';
 import { RegisterPage } from '@/features/auth/RegisterPage';
 import { ForgotPasswordPage } from '@/features/auth/ForgotPasswordPage';
 import { LandingPage } from '@/features/landing/LandingPage';
-import { AdminDashboard } from '@/features/dashboards/AdminDashboard';
 import { DispatcherDashboard } from '@/features/dashboards/DispatcherDashboard';
 import { CourierDashboard } from '@/features/dashboards/CourierDashboard';
 import { RoleHome } from '@/features/dashboards/RoleHome';
@@ -15,9 +15,12 @@ import type { Role } from '@/shared/types/auth';
 import { BookingPage } from '@/features/customer-merchant/portal/BookingPage';
 import { MerchantApplication, MerchantPage } from '@/features/customer-merchant/portal/MerchantPage';
 import { MerchantDocs } from '@/features/customer-merchant/portal/MerchantDocs';
+import { MerchantCreateOrderPage } from '@/features/merchant/MerchantCreateOrderPage';
+import { MerchantImportPage } from '@/features/merchant/MerchantImportPage';
 import { TrackingPage } from '@/features/customer-merchant/portal/TrackingPage';
 import { DesignSystemPage } from '@/features/design-system/DesignSystemPage';
 import { NotificationsPage } from '@/features/notifications/NotificationsPage';
+import { SwiftDropLoader } from '@/shared/components/vectors/SwiftDropLoader';
 // TEMP-M7-OPS-ROUTES (import): ops workspace for ADMIN and DISPATCHER. Remove with the line below.
 import { opsRoutes } from '@/features/dispatcher-admin/ops/opsRoutes';
 
@@ -55,14 +58,14 @@ function MerchantSessionGate({ children }: { children: React.ReactNode }) {
   }, [user?.id, user?.role, refreshSession]);
 
   if (user?.role === 'MERCHANT') return <>{children}</>;
-  if (user?.role === 'CUSTOMER' && !attempted) return <p role="status">Checking merchant access…</p>;
+  if (user?.role === 'CUSTOMER' && !attempted) return <SwiftDropLoader label="Opening merchant console…" />;
   if (user?.role === 'CUSTOMER') return <p className="p-5">If your application was approved, <Link to="/auth/login" className="underline">sign in again to open your merchant dashboard</Link>.</p>;
   return <Navigate to="/dashboard" replace />;
 }
 
 const ProtectedRoute: React.FC<{ children: React.ReactNode; role?: Role }> = ({ children, role }) => {
   const { isAuthenticated, isRestoringSession, user } = useAuth();
-  if (isRestoringSession) return <p role="status">Restoring your session…</p>;
+  if (isRestoringSession) return <SwiftDropLoader label="Restoring your session…" />;
   if (!isAuthenticated) {
     return <Navigate to="/auth/login" replace />;
   }
@@ -89,6 +92,8 @@ export const AppRoutes: React.FC = () => {
       <Route path="/customer/book" element={<CustomerBookingAlias />} />
       <Route path="/portal/merchants/apply" element={<ProtectedRoute role="CUSTOMER"><MerchantApplication /></ProtectedRoute>} />
       <Route path="/portal/merchants/orders" element={<ProtectedRoute role="MERCHANT"><MerchantPage key="orders" section="orders" /></ProtectedRoute>} />
+      <Route path="/portal/merchants/new" element={<ProtectedRoute role="MERCHANT"><MerchantCreateOrderPage /></ProtectedRoute>} />
+      <Route path="/portal/merchants/import" element={<ProtectedRoute role="MERCHANT"><MerchantImportPage /></ProtectedRoute>} />
       <Route path="/portal/merchants/api-keys" element={<ProtectedRoute role="MERCHANT"><MerchantPage key="api-keys" section="api-keys" /></ProtectedRoute>} />
       <Route path="/portal/merchants/webhooks" element={<ProtectedRoute role="MERCHANT"><MerchantPage key="webhooks" section="webhooks" /></ProtectedRoute>} />
       <Route path="/portal/merchants/docs" element={<ProtectedRoute role="MERCHANT"><MerchantDocs /></ProtectedRoute>} />
@@ -103,7 +108,7 @@ export const AppRoutes: React.FC = () => {
         path="/admin/dashboard"
         element={
           <ProtectedRoute role="ADMIN">
-            <AdminDashboard />
+            <Navigate to="/ops" replace />
           </ProtectedRoute>
         }
       />
@@ -184,16 +189,44 @@ export const AppRoutes: React.FC = () => {
   );
 };
 
+function RouteTransitionSplash() {
+  const { pathname } = useLocation();
+  const [visible, setVisible] = React.useState(() => {
+    if (typeof window !== 'undefined' && window.matchMedia('(prefers-reduced-motion: reduce)').matches) {
+      return false;
+    }
+    return true;
+  });
+  const isFirstMount = React.useRef(true);
+
+  React.useEffect(() => {
+    if (typeof window !== 'undefined' && window.matchMedia('(prefers-reduced-motion: reduce)').matches) {
+      setVisible(false);
+      return;
+    }
+    const duration = isFirstMount.current ? 550 : 280;
+    isFirstMount.current = false;
+    setVisible(true);
+    const timer = window.setTimeout(() => setVisible(false), duration);
+    return () => window.clearTimeout(timer);
+  }, [pathname]);
+
+  return <SwiftDropLoader overlay visible={visible} label="Loading page…" />;
+}
+
 export const App: React.FC = () => {
   return (
-    <AuthProvider>
-      <NotificationProvider>
-        <BrowserRouter>
-          <AppRoutes />
-          <Toaster />
-        </BrowserRouter>
-      </NotificationProvider>
-    </AuthProvider>
+    <QueryProvider>
+      <AuthProvider>
+        <NotificationProvider>
+          <BrowserRouter>
+            <RouteTransitionSplash />
+            <AppRoutes />
+            <Toaster position="top-right" offset="84px" visibleToasts={2} closeButton duration={4500} />
+          </BrowserRouter>
+        </NotificationProvider>
+      </AuthProvider>
+    </QueryProvider>
   );
 };
 

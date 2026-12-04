@@ -114,6 +114,7 @@ func registerParcelsModule(mux *http.ServeMux, db *sql.DB, sec *identitytranspor
 		return fmt.Errorf("parcels: initialize handler: %w", err)
 	}
 	parcelHandler.WithDeliverySummaryReader(parcelsinfra.NewPostgresDeliverySummaryReader(db))
+	parcelHandler.WithPostalCentroidReader(parcelsinfra.NewPostgresPostalCentroidReader(db))
 	if storageClient, sErr := deliveryInfra.NewStorageClientFromEnv(); sErr == nil {
 		if proofReader, ok := storageClient.(parcelsapp.ProofObjectReader); ok {
 			parcelHandler.WithProofObjectReader(proofReader)

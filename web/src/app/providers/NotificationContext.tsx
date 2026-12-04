@@ -1,7 +1,9 @@
 import React, { createContext, useCallback, useContext, useEffect, useRef, useState } from 'react';
 import { toast } from 'sonner';
 import { useAuth } from './AuthContext';
+import { queryClient } from './QueryProvider';
 import { useNotificationStream, InAppNotification } from '../hooks/useNotificationStream';
+import { usePortalStore } from '@/shared/stores/portalStore';
 
 export type { InAppNotification };
 
@@ -106,6 +108,11 @@ export const NotificationProvider: React.FC<{ children: React.ReactNode }> = ({ 
       return next;
     });
 
+    if (incoming.event_type?.startsWith('parcel.')) {
+      void queryClient.invalidateQueries({ queryKey: ['parcels'] });
+      void queryClient.invalidateQueries({ queryKey: ['parcel-detail'] });
+    }
+
     if (alreadyKnown || incoming.is_read) return;
 
     if (unreadInStateRef.current <= serverUnreadRef.current) {
@@ -114,7 +121,14 @@ export const NotificationProvider: React.FC<{ children: React.ReactNode }> = ({ 
 
     serverUnreadRef.current += 1;
     setUnreadCount((c) => c + 1);
+
+    const createdMs = Date.parse(incoming.created_at);
+    const isFreshLiveEvent = Number.isFinite(createdMs) && Date.now() - createdMs < 90_000;
+    const store = usePortalStore.getState();
+    if (!isFreshLiveEvent || store.seenToastIds.includes(incoming.notification_id)) return;
+    store.markToastSeen(incoming.notification_id);
     toast(incoming.title, {
+      id: incoming.notification_id,
       description: incoming.body,
     });
   }, []);

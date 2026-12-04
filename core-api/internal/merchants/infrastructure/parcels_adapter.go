@@ -6,6 +6,7 @@ import (
 	"errors"
 	"fmt"
 	"io"
+	"strconv"
 	"strings"
 	"time"
 
@@ -348,6 +349,8 @@ func mapParcelToOrderDetail(p parcelsdomain.Parcel) application.OrderDetailResul
 			City:         p.PickupAddress.City,
 			PostalCode:   p.PickupAddress.PostalCode,
 			ZoneID:       p.OriginZoneID,
+			Latitude:     p.PickupAddress.Latitude,
+			Longitude:    p.PickupAddress.Longitude,
 		},
 		Dropoff: application.OrderAddressSnapshot{
 			Name:         p.RecipientName,
@@ -356,6 +359,8 @@ func mapParcelToOrderDetail(p parcelsdomain.Parcel) application.OrderDetailResul
 			City:         p.DropoffAddress.City,
 			PostalCode:   p.DropoffAddress.PostalCode,
 			ZoneID:       p.DestinationZoneID,
+			Latitude:     p.DropoffAddress.Latitude,
+			Longitude:    p.DropoffAddress.Longitude,
 		},
 		Parcel: application.OrderParcelSnapshot{
 			WeightKG:    p.Weight.ActualKg,
@@ -505,6 +510,15 @@ func extractAddress(m map[string]any, prefix string) (parcelsapp.AddressDTO, err
 
 	instructions := getString("instructions")
 
+	lat, err := extractOptionalCoord(m, prefix, "latitude", "lat")
+	if err != nil {
+		return parcelsapp.AddressDTO{}, err
+	}
+	lng, err := extractOptionalCoord(m, prefix, "longitude", "lng", "lon")
+	if err != nil {
+		return parcelsapp.AddressDTO{}, err
+	}
+
 	return parcelsapp.AddressDTO{
 		ContactName:  contactName,
 		ContactPhone: contactPhone,
@@ -514,5 +528,60 @@ func extractAddress(m map[string]any, prefix string) (parcelsapp.AddressDTO, err
 		PostalCode:   postalCode,
 		ZoneID:       zoneID,
 		Instructions: instructions,
+		Latitude:     lat,
+		Longitude:    lng,
 	}, nil
+}
+
+func extractOptionalCoord(m map[string]any, prefix string, keys ...string) (*float64, error) {
+	lookup := func(src map[string]any) (any, bool) {
+		for _, k := range keys {
+			if v, ok := src[k]; ok && v != nil {
+				return v, true
+			}
+		}
+		return nil, false
+	}
+
+	raw, found := lookup(m)
+	if !found {
+		if nested, ok := m["address"].(map[string]any); ok {
+			raw, found = lookup(nested)
+		}
+	}
+	if !found {
+		return nil, nil
+	}
+
+	var val float64
+	switch v := raw.(type) {
+	case float64:
+		val = v
+	case float32:
+		val = float64(v)
+	case int:
+		val = float64(v)
+	case int64:
+		val = float64(v)
+	case string:
+		trimmed := strings.TrimSpace(v)
+		if trimmed == "" {
+			return nil, nil
+		}
+		parsed, err := strconv.ParseFloat(trimmed, 64)
+		if err != nil {
+			return nil, application.ValidationError{
+				Field: prefix + "." + keys[0],
+				Issue: fmt.Sprintf("%s must be a valid number", keys[0]),
+			}
+		}
+		val = parsed
+	default:
+		return nil, application.ValidationError{
+			Field: prefix + "." + keys[0],
+			Issue: fmt.Sprintf("%s must be a valid number", keys[0]),
+		}
+	}
+
+	return &val, nil
 }

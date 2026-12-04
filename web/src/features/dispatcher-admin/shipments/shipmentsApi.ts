@@ -30,6 +30,8 @@ export interface ParcelAddress {
   state?: string;
   postal_code: string;
   zone_id: string;
+  latitude?: number;
+  longitude?: number;
 }
 
 export interface ParcelSummary {

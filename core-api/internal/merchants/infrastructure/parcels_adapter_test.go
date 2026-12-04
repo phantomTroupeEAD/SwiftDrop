@@ -967,3 +967,32 @@ func TestParcelsBookingAdapter_GetForMerchant(t *testing.T) {
 		}
 	})
 }
+
+func TestParcelsBookingAdapter_PreservesCoordinates(t *testing.T) {
+	adapter, _, _, _ := setupTestAdapter(t)
+	merchantID := "0192e2b3-7c8a-7890-a123-000000000001"
+	idemKey := "0192e2b3-7c8a-7890-a123-000000000123"
+	hash := "b1b2c3d4e5f60718293a4b5c6d7e8f90a1b2c3d4e5f60718293a4b5c6d7e8f90"
+
+	req := validTestOrderRequest()
+	req.Pickup["latitude"] = 6.9271
+	req.Pickup["longitude"] = 79.8612
+	req.Dropoff["latitude"] = 7.2906
+	req.Dropoff["longitude"] = 80.6337
+
+	res, _, err := adapter.CreateForMerchant(context.Background(), merchantID, idemKey, hash, req)
+	if err != nil {
+		t.Fatalf("CreateForMerchant with coordinates failed: %v", err)
+	}
+
+	detail, err := adapter.GetForMerchant(context.Background(), merchantID, res.ParcelID)
+	if err != nil {
+		t.Fatalf("GetForMerchant failed: %v", err)
+	}
+	if detail.Pickup.Latitude == nil || *detail.Pickup.Latitude != 6.9271 || detail.Pickup.Longitude == nil || *detail.Pickup.Longitude != 79.8612 {
+		t.Fatalf("expected pickup coords (6.9271, 79.8612), got (%v, %v)", detail.Pickup.Latitude, detail.Pickup.Longitude)
+	}
+	if detail.Dropoff.Latitude == nil || *detail.Dropoff.Latitude != 7.2906 || detail.Dropoff.Longitude == nil || *detail.Dropoff.Longitude != 80.6337 {
+		t.Fatalf("expected dropoff coords (7.2906, 80.6337), got (%v, %v)", detail.Dropoff.Latitude, detail.Dropoff.Longitude)
+	}
+}

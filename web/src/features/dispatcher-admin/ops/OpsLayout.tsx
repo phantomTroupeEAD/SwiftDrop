@@ -1,16 +1,29 @@
-import React, { useCallback, useEffect, useRef } from 'react';
+import React, { useCallback, useEffect, useRef, useState } from 'react';
 import { Link, Navigate, Outlet, useLocation, useNavigate } from 'react-router-dom';
-import { LogOut, Menu, Package } from 'lucide-react';
+import { useQuery } from '@tanstack/react-query';
+import { ChevronRight, LogOut, Menu, Moon, Search, Sun } from 'lucide-react';
+import { useDarkTheme } from '@/shared/components/ThemeToggle';
 import { useAuth } from '@/app/providers/AuthContext';
 import { Badge } from '@/shared/components/ui/badge';
 import { Button } from '@/shared/components/ui/button';
+import {
+  Dialog,
+  DialogContent,
+  DialogDescription,
+  DialogHeader,
+  DialogTitle,
+} from '@/shared/components/ui/dialog';
 import { NotificationBell } from '@/shared/components/NotificationBell';
-import { DropdownMenu, DropdownMenuContent, DropdownMenuItem, DropdownMenuTrigger } from '@/shared/components/ui/dropdown-menu';
+import { SwiftDropLoader } from '@/shared/components/vectors/SwiftDropLoader';
+import { SwiftDropLogoMark } from '@/shared/components/vectors/TransitVectors';
 import { cn } from '@/shared/lib/utils';
 import { UNAUTHORIZED_EVENT } from '../api';
 import { useBodyRole } from '../admin-console/useBodyRole';
 import { ForbiddenPage } from './OpsPages';
-import { homePathFor, isOpsRole, itemForPath, navFor, type OpsGroup, type OpsNavItem } from './opsNav';
+import { OpsCommandPalette } from './OpsCommandPalette';
+import { getBoard } from '../dispatch/dispatchApi';
+import { listMerchants } from '../merchants/merchantsApi';
+import { homePathFor, isOpsRole, itemForPath, navFor, type OpsGroup, type OpsNavItem, type OpsRole } from './opsNav';
 import { useSessionKeepAlive } from './useSessionKeepAlive';
 
 // Ops workspace shell for ADMIN and DISPATCHER (route /ops/*). `data-role` applies the role's
@@ -18,12 +31,141 @@ import { useSessionKeepAlive } from './useSessionKeepAlive';
 // Sessions: the access token stays in memory (AuthContext) and is renewed through the HttpOnly
 // refresh cookie before it expires; if the renewal fails the user goes back to sign-in.
 
-const GROUPS: OpsGroup[] = ['Operations', 'Administration'];
+const GROUPS: OpsGroup[] = ['Overview', 'Operations', 'Administration'];
+
+function OpsSidebarNav({
+  role,
+  items,
+  isActive,
+  onNavigate,
+  testIdPrefix,
+  ariaLabel,
+  navTestId,
+  badges,
+}: {
+  role: OpsRole;
+  items: OpsNavItem[];
+  isActive: (item: OpsNavItem) => boolean;
+  onNavigate?: () => void;
+  testIdPrefix: string;
+  ariaLabel: string;
+  navTestId?: string;
+  badges?: Partial<Record<string, number>>;
+}) {
+  return (
+    <>
+      <Link
+        to={homePathFor(role)}
+        onClick={onNavigate}
+        className="flex items-center gap-2.5 px-2 font-display text-lg font-semibold tracking-tight text-text"
+      >
+        <SwiftDropLogoMark className="border border-border" />
+        <span>SwiftDrop</span>
+      </Link>
+      <span className="mx-2 self-start rounded-full border border-border bg-surface-subtle px-2.5 py-0.5 text-xs font-medium text-text-muted">
+        {role === 'ADMIN' ? 'Admin' : 'Dispatcher'}
+      </span>
+      <nav aria-label={ariaLabel} data-testid={navTestId} className="grid gap-5">
+        {GROUPS.map((group) => {
+          const rows = items.filter((item) => item.group === group);
+          if (rows.length === 0) return null;
+          return (
+            <div key={group} className="grid gap-1">
+              {group !== 'Overview' && (
+                <p className="px-3 pb-1 text-xs font-medium tracking-wide text-text-subtle">{group}</p>
+              )}
+              {rows.map((item) => {
+                const active = isActive(item);
+                return (
+                  <Link
+                    key={item.id}
+                    to={item.path}
+                    onClick={onNavigate}
+                    aria-current={active ? 'page' : undefined}
+                    data-testid={`${testIdPrefix}-${item.id}`}
+                    className={cn(
+                      'tp-press flex min-h-10 items-center gap-2.5 rounded-md px-3 py-2 text-sm font-medium transition-colors',
+                      active
+                        ? 'bg-primary-tint font-semibold text-primary'
+                        : 'text-text-muted hover:bg-surface-subtle hover:text-text',
+                    )}
+                  >
+                    <item.icon size={16} strokeWidth={1.5} aria-hidden="true" />
+                    <span className="flex-1 truncate">{item.label}</span>
+                    {badges?.[item.id] ? (
+                      <Badge
+                        variant={item.id === 'failed-deliveries' || item.id === 'merchants' ? 'warning' : 'neutral'}
+                        showDot={false}
+                        className="font-mono text-xs tabular-nums"
+                      >
+                        {badges[item.id]}
+                      </Badge>
+                    ) : !item.built ? (
+                      <Badge variant="neutral" showDot={false}>
+                        Soon
+                      </Badge>
+                    ) : null}
+                  </Link>
+                );
+              })}
+            </div>
+          );
+        })}
+      </nav>
+    </>
+  );
+}
 
 export const OpsLayout: React.FC = () => {
   const { user, accessToken, isAuthenticated, isRestoringSession, refreshSession, logout } = useAuth();
   const navigate = useNavigate();
   const location = useLocation();
+  const [drawerOpen, setDrawerOpen] = useState(false);
+  const [paletteOpen, setPaletteOpen] = useState(false);
+  const [isDark, toggleTheme] = useDarkTheme();
+
+  const boardBadgeQuery = useQuery({
+    queryKey: ['ops-sidebar-badges', accessToken],
+    enabled: Boolean(accessToken && isAuthenticated && user && isOpsRole(user.role)),
+    staleTime: 30_000,
+    refetchInterval: 45_000,
+    retry: false,
+    queryFn: () => getBoard(accessToken),
+  });
+
+  const pendingMerchantsQuery = useQuery({
+    queryKey: ['ops-sidebar-pending-merchants', accessToken],
+    enabled: Boolean(accessToken && isAuthenticated && user?.role === 'ADMIN'),
+    staleTime: 30_000,
+    refetchInterval: 45_000,
+    retry: false,
+    queryFn: () => listMerchants(accessToken, 'PENDING', 1, 1),
+  });
+
+  const sidebarBadges: Partial<Record<string, number>> = {
+    dispatch: boardBadgeQuery.data?.parcels.length || undefined,
+    'failed-deliveries':
+      boardBadgeQuery.data?.parcels.filter((p) => p.status === 'ATTEMPT_FAILED').length || undefined,
+    merchants:
+      user?.role === 'ADMIN' ? pendingMerchantsQuery.data?.meta.total_items || undefined : undefined,
+  };
+
+  // Close mobile drawer on route navigation
+  useEffect(() => {
+    setDrawerOpen(false);
+  }, [location.pathname]);
+
+  // Global Cmd+K / Ctrl+K shortcut to open in-place Command Palette
+  useEffect(() => {
+    const onKeyDown = (e: KeyboardEvent) => {
+      if ((e.metaKey || e.ctrlKey) && e.key.toLowerCase() === 'k') {
+        e.preventDefault();
+        setPaletteOpen((prev) => !prev);
+      }
+    };
+    window.addEventListener('keydown', onKeyDown);
+    return () => window.removeEventListener('keydown', onKeyDown);
+  }, []);
 
   const endSession = useCallback(() => {
     void logout();
@@ -46,13 +188,13 @@ export const OpsLayout: React.FC = () => {
       });
     };
     window.addEventListener(UNAUTHORIZED_EVENT, onUnauthorized);
-    return () => window.removeEventListener(UNAUTHORIZED_EVENT, onUnauthorized);
+    return () => window.removeEventListener('UNAUTHORIZED_EVENT', onUnauthorized);
   }, [refreshSession]);
 
   if (isRestoringSession) {
     return (
-      <div data-role="PUBLIC" className="grid min-h-screen place-items-center bg-canvas text-sm text-text-muted">
-        <p role="status">Restoring your session…</p>
+      <div data-role="PUBLIC">
+        <SwiftDropLoader label="Restoring your session…" />
       </div>
     );
   }
@@ -67,100 +209,144 @@ export const OpsLayout: React.FC = () => {
 
   return (
     <div data-role={role} className="flex min-h-screen bg-canvas text-sm text-text">
-      <aside className="hidden w-60 shrink-0 flex-col gap-6 bg-chrome px-3 py-5 text-chrome-foreground lg:flex">
-        <Link to={homePathFor(role)} className="flex items-center gap-2.5 px-2 font-display text-lg font-bold tracking-tight text-chrome-foreground">
-          <span className="grid size-8 place-items-center rounded-sm bg-chrome-foreground text-primary">
-            <Package size={17} strokeWidth={2} aria-hidden="true" />
-          </span>
-          SwiftDrop
-        </Link>
-        <span className="mx-2 self-start rounded-sm border border-chrome-line px-2 py-1 font-mono text-xs font-medium uppercase tracking-[0.08em] text-chrome-accent">
-          {role === 'ADMIN' ? 'Admin' : 'Dispatcher'}
-        </span>
-        <nav aria-label="Ops menu" data-testid="ops-sidebar" className="grid gap-5">
-          {GROUPS.map((group) => {
-            const rows = items.filter((item) => item.group === group);
-            if (rows.length === 0) return null;
-            return (
-              <div key={group} className="grid gap-1">
-                <p className="px-3 pb-1 font-mono text-xs font-medium uppercase tracking-[0.08em] text-chrome-muted">{group}</p>
-                {rows.map((item) => {
-                  const active = isActive(item);
-                  return (
-                    <Link
-                      key={item.id}
-                      to={item.path}
-                      aria-current={active ? 'page' : undefined}
-                      data-testid={`ops-nav-${item.id}`}
-                      className={cn(
-                        'flex min-h-10 items-center gap-2.5 rounded-sm px-3 py-2 text-sm font-medium transition-colors touch:min-h-[44px]',
-                        active ? 'bg-canvas text-text' : 'text-chrome-muted hover:bg-chrome-hover hover:text-chrome-foreground',
-                      )}
-                    >
-                      <item.icon size={15} strokeWidth={2} aria-hidden="true" />
-                      <span className="flex-1">{item.label}</span>
-                      {!item.built && (
-                        <Badge variant="neutral" showDot={false}>
-                          Soon
-                        </Badge>
-                      )}
-                    </Link>
-                  );
-                })}
-              </div>
-            );
-          })}
-        </nav>
+      <aside className="hidden w-60 shrink-0 flex-col gap-5 border-r border-border bg-surface px-3 py-5 text-text lg:sticky lg:top-0 lg:flex lg:h-screen lg:overflow-y-auto">
+        <OpsSidebarNav
+          role={role}
+          items={items}
+          isActive={isActive}
+          testIdPrefix="ops-nav"
+          ariaLabel="Ops menu"
+          navTestId="ops-sidebar"
+          badges={sidebarBadges}
+        />
       </aside>
 
+      <Dialog open={drawerOpen} onOpenChange={setDrawerOpen}>
+        <DialogContent
+          className="fixed inset-y-0 left-0 top-0 flex h-full w-72 max-w-xs translate-x-0 translate-y-0 flex-col gap-5 overflow-y-auto rounded-none rounded-r-lg border-y-0 border-l-0 border-r border-border bg-surface p-4 text-text"
+          data-testid="ops-mobile-drawer"
+        >
+          <DialogHeader className="sr-only">
+            <DialogTitle>Operations navigation</DialogTitle>
+            <DialogDescription>Switch between operations and administration screens.</DialogDescription>
+          </DialogHeader>
+          <OpsSidebarNav
+            role={role}
+            items={items}
+            isActive={isActive}
+            onNavigate={() => setDrawerOpen(false)}
+            testIdPrefix="ops-menu"
+            ariaLabel="Mobile ops menu"
+            badges={sidebarBadges}
+          />
+        </DialogContent>
+      </Dialog>
+
       <div className="flex min-w-0 flex-1 flex-col">
-        <header className="border-b border-border bg-surface">
+        <header className="sticky top-0 z-20 border-b border-border bg-surface">
           <div className="flex w-full flex-wrap items-center justify-between gap-3 px-4 py-3 sm:px-8 lg:px-10">
             <div className="flex items-center gap-3">
               <div className="lg:hidden">
-                <DropdownMenu>
-                  <DropdownMenuTrigger asChild>
-                    <Button type="button" variant="outline" data-testid="ops-menu-btn" aria-label="Open menu">
-                      <Menu aria-hidden="true" /> Menu
-                    </Button>
-                  </DropdownMenuTrigger>
-                  <DropdownMenuContent align="start" className="w-64">
-                    {items.map((item) => (
-                      <DropdownMenuItem key={item.id} asChild>
-                        <Link to={item.path} aria-current={isActive(item) ? 'page' : undefined} data-testid={`ops-menu-${item.id}`}>
-                          <item.icon size={15} strokeWidth={2} className="mr-2" aria-hidden="true" />
-                          {item.label}
-                        </Link>
-                      </DropdownMenuItem>
-                    ))}
-                  </DropdownMenuContent>
-                </DropdownMenu>
+                <Button
+                  type="button"
+                  variant="outline"
+                  className="tp-press min-h-11"
+                  onClick={() => setDrawerOpen(true)}
+                  data-testid="ops-menu-btn"
+                  aria-label="Open menu"
+                >
+                  <Menu size={16} strokeWidth={1.5} aria-hidden="true" />
+                  <span>Menu</span>
+                </Button>
               </div>
-              <Link to={homePathFor(role)} className="flex items-center gap-2 font-display text-base font-bold tracking-tight lg:hidden">
-                <Package size={20} strokeWidth={2} className="text-primary" aria-hidden="true" />
-                SwiftDrop
+              <Link
+                to={homePathFor(role)}
+                className="flex items-center gap-2 font-display text-base font-semibold tracking-tight lg:hidden"
+              >
+                <SwiftDropLogoMark className="size-7" />
+                <span>SwiftDrop</span>
               </Link>
+              <nav aria-label="Breadcrumb" className="hidden items-center gap-1.5 text-xs text-text-muted sm:flex">
+                <span>Ops</span>
+                <ChevronRight size={14} strokeWidth={1.5} aria-hidden="true" />
+                <span className="font-medium text-text">{current?.label ?? 'Workspace'}</span>
+              </nav>
               <Badge variant="secondary" data-testid="ops-role-badge">
                 {role === 'ADMIN' ? 'Admin' : 'Dispatcher'}
               </Badge>
             </div>
-            <div className="flex items-center gap-3">
+            <div className="flex items-center gap-2 sm:gap-3">
+              <Button
+                type="button"
+                variant="outline"
+                size="sm"
+                className="tp-press hidden min-h-9 gap-2 text-text-muted md:inline-flex"
+                onClick={() => setPaletteOpen(true)}
+                aria-label="Quick search and jump"
+                data-testid="ops-quick-lookup"
+              >
+                <Search size={14} strokeWidth={1.5} aria-hidden="true" />
+                <span>Quick jump</span>
+                <kbd className="rounded-sm border border-border bg-surface-subtle px-1.5 py-0.5 font-mono text-xs tabular-nums text-text-muted">
+                  ⌘K
+                </kbd>
+              </Button>
+              <Button
+                type="button"
+                variant="outline"
+                size="icon"
+                className="tp-press min-h-11 min-w-11 sm:min-h-9 sm:min-w-9"
+                onClick={toggleTheme}
+                aria-label={isDark ? 'Switch to light theme' : 'Switch to dark theme'}
+                title={isDark ? 'Switch to light theme' : 'Switch to dark theme'}
+                data-testid="ops-theme-toggle"
+              >
+                <span className="relative grid size-4 place-items-center" aria-hidden="true">
+                  <Sun
+                    size={16}
+                    strokeWidth={1.5}
+                    className={
+                      isDark
+                        ? 'rotate-0 scale-100 opacity-100 transition-[transform,opacity] duration-200'
+                        : 'absolute -rotate-90 scale-0 opacity-0 transition-[transform,opacity] duration-200'
+                    }
+                  />
+                  <Moon
+                    size={16}
+                    strokeWidth={1.5}
+                    className={
+                      !isDark
+                        ? 'rotate-0 scale-100 opacity-100 transition-[transform,opacity] duration-200'
+                        : 'absolute rotate-90 scale-0 opacity-0 transition-[transform,opacity] duration-200'
+                    }
+                  />
+                </span>
+              </Button>
               <NotificationBell />
-              <div className="text-right leading-tight">
+              <div className="hidden text-right leading-tight sm:block">
                 <div className="font-medium">{user.display_name || user.email}</div>
                 {user.display_name && <div className="text-xs text-text-muted">{user.email}</div>}
               </div>
-              <Button type="button" variant="outline" onClick={endSession} data-testid="ops-signout-btn">
-                <LogOut aria-hidden="true" /> Sign out
+              <Button
+                type="button"
+                variant="outline"
+                className="tp-press min-h-11 sm:min-h-9"
+                onClick={endSession}
+                data-testid="ops-signout-btn"
+              >
+                <LogOut size={15} strokeWidth={1.5} aria-hidden="true" />
+                <span className="hidden sm:inline">Sign out</span>
               </Button>
             </div>
           </div>
         </header>
 
         <main className="min-w-0 flex-1 px-4 py-5 sm:px-8 sm:py-8 lg:px-10">
-          <div className="mx-auto grid w-full max-w-[1600px] grid-cols-1 gap-5">{blocked ? <ForbiddenPage /> : <Outlet />}</div>
+          <div className="tp-fade-up mx-auto grid w-full min-w-0 max-w-screen-2xl gap-5">{blocked ? <ForbiddenPage /> : <Outlet />}</div>
         </main>
       </div>
+
+      <OpsCommandPalette open={paletteOpen} onOpenChange={setPaletteOpen} items={items} />
     </div>
   );
 };

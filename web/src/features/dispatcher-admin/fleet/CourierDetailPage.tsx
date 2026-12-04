@@ -1,6 +1,7 @@
 import React, { useCallback, useEffect, useMemo, useState } from 'react';
 import { Link } from 'react-router-dom';
-import { ArrowLeft, ChevronLeft, ChevronRight, Package, RefreshCw, Search } from 'lucide-react';
+import { ArrowLeft, ChevronLeft, ChevronRight, RefreshCw, Search } from 'lucide-react';
+import { EmptyStateVector } from '@/shared/components/vectors/TransitVectors';
 import { Badge } from '@/shared/components/ui/badge';
 import { Button } from '@/shared/components/ui/button';
 import { Card, CardContent, CardDescription, CardHeader, CardTitle } from '@/shared/components/ui/card';
@@ -264,7 +265,7 @@ export const CourierDetailPage: React.FC<CourierDetailPageProps> = ({ token, cou
             </div>
           ) : items.length === 0 ? (
             <div className="flex flex-col items-center gap-2 rounded-md border border-border bg-surface-subtle px-4 py-10 text-center" data-testid="courier-packages-empty">
-              <Package size={24} className="text-text-muted" aria-hidden="true" />
+              <EmptyStateVector variant={category === 'ALL' && !appliedQuery ? 'no-parcels' : 'no-route-match'} />
               <CardTitle>No packages found</CardTitle>
               <CardDescription>
                 {category === 'ALL' && !appliedQuery

@@ -355,13 +355,20 @@ export function AssistantChat({
     launcher.current?.focus();
   }
 
+  const roleContextLabel =
+    role === 'MERCHANT'
+      ? 'Merchant Portal'
+      : role === 'CUSTOMER'
+        ? 'Customer Portal'
+        : 'Public Tracking';
+
   return (
     <>
       <Button
         ref={launcher}
         type="button"
         variant="default"
-        className="fixed bottom-5 right-4 z-40 min-h-11 rounded-full border border-border px-4 transition-all duration-150 active:scale-95 sm:right-6"
+        className="fixed bottom-5 right-4 z-30 min-h-11 rounded-full border border-border px-4 tp-press sm:right-6"
         aria-expanded={open}
         aria-controls={open ? 'assistant-chat' : undefined}
         data-testid="assistant-open-btn"
@@ -382,21 +389,26 @@ export function AssistantChat({
           onKeyDown={event => {
             if (event.key === 'Escape') close();
           }}
-          className="fixed inset-x-3 bottom-20 z-50 flex max-h-[min(38rem,calc(100dvh-6rem))] flex-col overflow-hidden rounded-lg border border-border bg-surface sm:left-auto sm:right-6 sm:w-[26rem]"
+          className="fixed inset-0 z-50 flex flex-col overflow-hidden bg-surface tp-fade-up sm:inset-auto sm:bottom-20 sm:right-6 sm:h-[38rem] sm:max-h-[calc(100dvh-6rem)] sm:w-[400px] sm:rounded-lg sm:border sm:border-border"
         >
-          {/* Apple Cupertino Styled Topbar Header */}
-          <header className="flex shrink-0 items-center justify-between border-b border-border bg-surface px-4 py-3">
-            <div className="flex items-center gap-2.5">
+          {/* Transit Precision Topbar Header */}
+          <header className="flex shrink-0 items-center justify-between gap-2 border-b border-border bg-surface px-4 py-3">
+            <div className="flex min-w-0 items-center gap-2.5">
               <span className="grid size-8 shrink-0 place-items-center rounded-full bg-primary-tint text-primary">
                 <Sparkles className="size-4" aria-hidden="true" />
               </span>
-              <div>
-                <h2 id="assistant-chat-title" className="text-sm font-semibold tracking-tight text-foreground leading-none">
-                  SwiftDrop Assistant
-                </h2>
-                <div className="flex items-center gap-1.5 mt-1">
-                  <span className="size-1.5 rounded-full bg-status-success-ink shrink-0" aria-hidden="true" />
-                  <span className="text-xs font-medium text-text-muted">Live Tariff & Tracking</span>
+              <div className="min-w-0">
+                <div className="flex items-center gap-2">
+                  <h2 id="assistant-chat-title" className="truncate font-display text-sm font-semibold tracking-tight text-foreground leading-none">
+                    SwiftDrop Assistant
+                  </h2>
+                  <Badge variant="neutral" className="shrink-0 text-xs">
+                    {roleContextLabel}
+                  </Badge>
+                </div>
+                <div className="mt-1 flex items-center gap-1.5">
+                  <span className="size-1.5 shrink-0 rounded-full bg-status-success-ink" aria-hidden="true" />
+                  <span className="text-xs font-medium text-text-muted">Live Tariff &amp; Tracking</span>
                 </div>
               </div>
             </div>
@@ -404,7 +416,7 @@ export function AssistantChat({
               variant="ghost"
               size="icon"
               type="button"
-              className="size-8 rounded-sm text-text-muted hover:text-foreground"
+              className="size-9 shrink-0 rounded-sm text-text-muted hover:text-foreground tp-press"
               aria-label="Close assistant"
               onClick={close}
             >

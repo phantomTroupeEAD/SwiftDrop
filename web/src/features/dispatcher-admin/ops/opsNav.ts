@@ -2,6 +2,7 @@ import {
   BarChart3,
   ClipboardList,
   History,
+  LayoutDashboard,
   MapPin,
   Package,
   PackageX,
@@ -20,7 +21,7 @@ import type { Role } from '@/shared/types/auth';
 // still enforces every permission on every request.
 
 export type OpsRole = 'ADMIN' | 'DISPATCHER';
-export type OpsGroup = 'Operations' | 'Administration';
+export type OpsGroup = 'Overview' | 'Operations' | 'Administration';
 
 export interface OpsNavItem {
   id: string;
@@ -44,7 +45,7 @@ export const OPS_NAV: OpsNavItem[] = [
     path: '/ops/dispatch',
     label: 'Dispatch board',
     title: 'Dispatch board',
-    description: 'Pick a zone, see waiting parcels and couriers, assign or reassign.',
+    description: 'Assign waiting parcels, balance courier loads, and handle exceptions',
     icon: ClipboardList,
     group: 'Operations',
     roles: BOTH,
@@ -53,9 +54,9 @@ export const OPS_NAV: OpsNavItem[] = [
   {
     id: 'shipments',
     path: '/ops/shipments',
-    label: 'All Shipments',
-    title: 'All Shipments',
-    description: 'Browse, filter, and inspect all system parcels across statuses and zones.',
+    label: 'Shipments',
+    title: 'Shipments',
+    description: 'Browse, search, and export all parcels across statuses and zones',
     icon: Package,
     group: 'Operations',
     roles: BOTH,
@@ -66,7 +67,7 @@ export const OPS_NAV: OpsNavItem[] = [
     path: '/ops/couriers',
     label: 'Fleet',
     title: 'Fleet',
-    description: 'Couriers, shifts and capacity, and adding a courier.',
+    description: 'Couriers, shifts, capacity, and adding new drivers',
     icon: Truck,
     group: 'Operations',
     roles: BOTH,
@@ -77,7 +78,7 @@ export const OPS_NAV: OpsNavItem[] = [
     path: '/ops/failed-deliveries',
     label: 'Failed deliveries',
     title: 'Failed deliveries',
-    description: 'Failed attempts, and scheduling a retry.',
+    description: 'Review failed attempts and schedule retries',
     icon: PackageX,
     group: 'Operations',
     roles: BOTH,
@@ -88,7 +89,7 @@ export const OPS_NAV: OpsNavItem[] = [
     path: '/ops/merchants',
     label: 'Merchants',
     title: 'Merchants',
-    description: 'Every merchant account and its status. Open one to approve, reject, suspend, reinstate or disable it.',
+    description: 'Merchant accounts and application status',
     icon: Store,
     group: 'Operations',
     roles: ADMIN_ONLY,
@@ -99,7 +100,7 @@ export const OPS_NAV: OpsNavItem[] = [
     path: '/ops/reports',
     label: 'Reports',
     title: 'Reports',
-    description: 'Deliveries per day and success rate for a date range.',
+    description: 'Deliveries per day and success rate for a date range',
     icon: BarChart3,
     group: 'Operations',
     roles: BOTH,
@@ -110,10 +111,21 @@ export const OPS_NAV: OpsNavItem[] = [
     path: '/ops/tracking',
     label: 'Parcel tracking',
     title: 'Parcel tracking',
-    description: 'Look up any parcel by tracking number to inspect its operational timeline.',
+    description: 'Look up any parcel by tracking number to inspect its operational timeline',
     icon: Search,
     group: 'Operations',
     roles: BOTH,
+    built: true,
+  },
+  {
+    id: 'overview',
+    path: '/ops/overview',
+    label: 'Dashboard',
+    title: 'Admin dashboard',
+    description: 'Pending approvals, network setup, and recent system changes',
+    icon: LayoutDashboard,
+    group: 'Overview',
+    roles: ADMIN_ONLY,
     built: true,
   },
   {
@@ -121,7 +133,7 @@ export const OPS_NAV: OpsNavItem[] = [
     path: '/ops/users',
     label: 'Users and roles',
     title: 'Users and roles',
-    description: 'Find an account, change its role, or suspend it.',
+    description: 'Find an account, change its role, or suspend access',
     icon: Users,
     group: 'Administration',
     roles: ADMIN_ONLY,
@@ -132,7 +144,7 @@ export const OPS_NAV: OpsNavItem[] = [
     path: '/ops/zones',
     label: 'Delivery zones',
     title: 'Delivery zones',
-    description: 'Create zones, set their postal code prefixes, and switch them on or off.',
+    description: 'Create zones, set postal prefixes, and switch them on or off',
     icon: MapPin,
     group: 'Administration',
     roles: ADMIN_ONLY,
@@ -143,7 +155,7 @@ export const OPS_NAV: OpsNavItem[] = [
     path: '/ops/pricing',
     label: 'Pricing rules',
     title: 'Pricing rules',
-    description: 'Delivery charges between zones.',
+    description: 'Delivery charges between zones',
     icon: Receipt,
     group: 'Administration',
     roles: ADMIN_ONLY,
@@ -154,7 +166,7 @@ export const OPS_NAV: OpsNavItem[] = [
     path: '/ops/settings',
     label: 'System settings',
     title: 'System settings',
-    description: 'Values the platform reads at run time.',
+    description: 'Platform defaults and operational limits',
     icon: SlidersHorizontal,
     group: 'Administration',
     roles: ADMIN_ONLY,
@@ -165,7 +177,7 @@ export const OPS_NAV: OpsNavItem[] = [
     path: '/ops/audit',
     label: 'Audit log',
     title: 'Audit log',
-    description: 'Every recorded change. Read only.',
+    description: 'Every recorded change, read only',
     icon: History,
     group: 'Administration',
     roles: ADMIN_ONLY,
@@ -189,5 +201,5 @@ export function itemForPath(pathname: string): OpsNavItem | undefined {
 
 /** Where /ops sends each role first. */
 export function homePathFor(role: OpsRole): string {
-  return role === 'ADMIN' ? '/ops/zones' : '/ops/dispatch';
+  return role === 'ADMIN' ? '/ops/overview' : '/ops/dispatch';
 }
