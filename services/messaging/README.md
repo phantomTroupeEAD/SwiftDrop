@@ -12,6 +12,25 @@ The **SwiftDrop Messaging Service** provides the asynchronous integration backbo
 - **Reconciliation Engine (`cmd/reconcile`):** Scheduled audit, expired worker lease recovery, retention purges, and dead-letter queue (DLQ) replay.
 - **Developer Tools (`cmd/devemit`, `cmd/fake-receiver`):** Local CLI tools for emitting canonical test events and receiving/verifying HMAC webhook signatures.
 
+### Event-Driven Relay, Worker & DLQ Architecture
+
+```mermaid
+flowchart LR
+    PG[("PostgreSQL 16<br/>outbox_events")] -->|Polls Pending<br/>(Singleton replicas:1)| Relay["Outbox Relay<br/>(cmd/relay :8082)"]
+    Relay -->|Publisher Confirms| EX[["RabbitMQ Topic Exchange<br/>swiftdrop.events.topic"]]
+    EX --> Q1["q.notifications.worker"]
+    EX --> Q2["q.webhooks.dispatcher"]
+    EX --> Q3["q.inapp.notifications"]
+    EX --> Q4["q.tracking.updates"]
+    Q1 & Q2 & Q3 --> Worker["Event Worker (KEDA-Scaled)<br/>(cmd/worker :8083)"]
+    Worker -->|Deduplicate| Dedup[("processed_events")]
+    Worker -->|SMTP / STARTTLS| SMTP["Mailpit / SMTP"]
+    Worker -->|SSRF-Safe + HMAC-SHA256| Hook["Merchant Webhook Endpoint"]
+    Worker -->|Insert Inbox| InApp[("user_notifications")]
+    Worker -.->|Poison / Exhausted| DLQ[["swiftdrop.dlq<br/>(30d TTL)"]]
+    Rec["Reconciler CLI<br/>(cmd/reconcile)"] -.->|Audit & Replay| DLQ
+```
+
 ---
 
 ## 2. Business Invariants & Rules
@@ -155,7 +174,7 @@ Zero-downtime key rotation is supported via versioned keys (Decision D3):
 
 ## 8. Known Limitations & Domain Boundaries
 
-1. **Merchant Tenant UUID Alignment (Decision D25):** The seeded merchant account in `core-api` has `tenant_id = 'mrc_01HMERCHANTTENANT00001'`. The merchant delivery history endpoints require a valid UUID. Until Member 1 migrates merchant tenant IDs to UUIDs, seeded tokens will receive `403 TENANT_NOT_MERCHANT_UUID`.
+1. **Merchant Tenant UUID Alignment (Decision D25):** Canonical local merchant tenant UUIDs are aligned via migration `20261117000001_seed_canonical_merchant` (`018f4a7c-1004-7000-9000-000000000004`). Any legacy non-UUID tenant token is rejected with `403 TENANT_NOT_MERCHANT_UUID`.
 2. **Authoritative Table Isolation (Decision D9):** The Messaging service does not own or modify `parcels`, `couriers`, or `parcel_addresses`. Any status inquiries must be made through published event streams or Member 02/03 public APIs.
 3. **Relay Strict Singleton:** The Outbox Relay must remain a single replica (`replicas: 1`) to preserve strict aggregate sequence ordering and prevent concurrent lease locks.
 

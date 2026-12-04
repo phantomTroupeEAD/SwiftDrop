@@ -1,8 +1,8 @@
 # SwiftDrop — Module Specifications & Initial Workload Drafts
 
-> **Branch:** `docs/module-spec-reviews`  
-> **Purpose:** Centralized draft hub for all 10 members to author, review, and align their module specifications prior to Team Meeting 2.  
-> **Status:** Reconciled Team Baseline & Master Audit Completed
+> **Status:** Archived Design Baseline — Graduated to Co-Located Living Docs  
+> **Live Authority:** For current implementation details, API contracts, and the 26 timestamped SQL migrations, see the root [`README.md`](../../README.md), [`core-api/migrations/README.md`](../../core-api/migrations/README.md), and each module's co-located `README.md` and `API.md`.  
+> **Purpose:** Historical draft hub used by all 10 members to author, review, and align module specifications prior to Team Meeting 2.
 
 ---
 

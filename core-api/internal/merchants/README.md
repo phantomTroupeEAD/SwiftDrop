@@ -66,7 +66,27 @@ stateDiagram-v2
 5. **Secret Encryption at Rest:** Signing secrets are encrypted with AES-256-GCM (`nonce || ciphertext || tag`) before persisting to `webhook_endpoints.secret_ciphertext`. Minimum ciphertext length (`nonceSize + tagSize`) is strictly validated.
 6. **Active Limits:** Maximum of 10 live webhook endpoints per merchant tenant.
 
-### 2.5 B2B Order Ingestion & Idempotency
+### 2.5 B2B Order Ingestion & Webhook Dispatch Architecture
+
+```mermaid
+sequenceDiagram
+    autonumber
+    actor Merchant as B2B Merchant System
+    participant HTTP as merchants/transport
+    participant App as merchants/application
+    participant PG as PostgreSQL (merchants, parcels, outbox_events)
+    participant Worker as Messaging Event Worker
+
+    Merchant->>HTTP: POST /api/v1/merchant/orders (X-API-Key + Idempotency-Key)
+    HTTP->>App: Constant-time HMAC-SHA256 Key Verify + Scope Check (parcels:create)
+    App->>PG: Atomic Booking (parcels + parcel_status_history + outbox_events + idempotency_keys)
+    HTTP-->>Merchant: 201 Created (SD-YYYYMMDD-XXXXXX)
+
+    Note over PG,Worker: Async Outbox Relay -> RabbitMQ -> Event Worker
+    Worker->>PG: Query merchant_webhook_targets view (decrypt AES-256-GCM secret)
+    Worker->>Merchant: POST <SSRF-validated HTTPS URL> (X-SwiftDrop-Signature: HMAC-SHA256)
+```
+
 - Requires `Idempotency-Key` header formatted as a UUID.
 - Request body is hashed with SHA-256. Subsequent requests with the same idempotency key and matching hash return the cached result with `Idempotent-Replay: true`. Reusing an idempotency key with a mismatched payload returns `409 IDEMPOTENCY_KEY_PAYLOAD_MISMATCH`.
 - Rejects requests presenting both `X-API-Key` and `Authorization: Bearer` with `400 AMBIGUOUS_CREDENTIALS`.

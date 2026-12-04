@@ -4,7 +4,6 @@
 [![FastAPI](https://img.shields.io/badge/FastAPI-0.111+-009688.svg)](https://fastapi.tiangolo.com/)
 [![MCP](https://img.shields.io/badge/FastMCP-Standard-orange.svg)](https://modelcontextprotocol.io/)
 [![Docker](https://img.shields.io/badge/docker-ready-blue.svg)](https://www.docker.com/)
-[![License: MIT](https://img.shields.io/badge/License-MIT-yellow.svg)](../../LICENSE)
 
 The **SwiftDrop AI Delivery Assistant** (`services/ai-assistant`) is an independently deployable microservice providing natural language parcel tracking, instant shipping fee quotations, active delivery overviews, and 1-click booking navigation for the SwiftDrop courier platform. 
 
@@ -51,9 +50,10 @@ flowchart TD
         Cursor["Antigravity / Claude / Cursor (MCP)"]
     end
 
-    subgraph TransportLayer["Transport Layer (src/api)"]
-        ChatRouter["ChatRouter (POST /chat)"]
-        HealthRouter["HealthRouter (/health)"]
+    subgraph TransportLayer["Transport Layer (src/api & src/mcp)"]
+        ChatRouter["ChatRouter (POST /chat & /chat/stream SSE)"]
+        MCPRouter["FastMCP Server (STDIO & SSE :8002)"]
+        HealthRouter["HealthRouter (/health/live, /health/ready)"]
         Middlewares["Auth, RateLimit, SecurityHeaders, CorrelationId"]
     end
 
@@ -75,7 +75,8 @@ flowchart TD
     end
 
     Portal --> Middlewares
-    Cursor --> Middlewares
+    Cursor --> MCPRouter
+    MCPRouter --> ChatService
     Middlewares --> ChatRouter
     Middlewares --> HealthRouter
     ChatRouter --> ChatService
@@ -137,12 +138,12 @@ Configure `~/.gemini/config/mcp_config.json`:
 {
   "mcpServers": {
     "swiftdrop-local": {
-      "command": "E:\\Projects\\SwiftDrop\\services\\ai-assistant\\.venv\\Scripts\\python.exe",
+      "command": "<path-to-repo>/services/ai-assistant/.venv/bin/python",
       "args": [
-        "E:\\Projects\\SwiftDrop\\services\\ai-assistant\\src\\mcp\\server.py"
+        "<path-to-repo>/services/ai-assistant/src/mcp/server.py"
       ],
       "env": {
-        "PYTHONPATH": "E:\\Projects\\SwiftDrop\\services\\ai-assistant",
+        "PYTHONPATH": "<path-to-repo>/services/ai-assistant",
         "CORE_API_URL": "http://localhost:8080",
         "TRACKING_API_URL": "http://localhost:8081",
         "MOCK_LLM_MODE": "true",

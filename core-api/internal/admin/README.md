@@ -17,6 +17,27 @@ The admin module holds the back-office configuration that other modules read:
 
 Zones carry **no money**. Fees, including any per-zone charge, belong to Member 2's pricing rules.
 
+### Atomic Zone / Setting Mutation & Audit Flow
+
+```mermaid
+sequenceDiagram
+    autonumber
+    actor Admin as Admin Console (/ops/*)
+    participant HTTP as admin/transport
+    participant App as admin/application
+    participant PG as PostgreSQL (delivery_zones, system_settings, audit_logs)
+
+    Admin->>HTTP: POST / PATCH /api/v1/admin/zones (or /settings)
+    HTTP->>HTTP: Verify Bearer JWT + Role ADMIN
+    HTTP->>App: Execute Use Case (validate reason, version, prefix rules)
+    App->>PG: BEGIN TX + pg_advisory_xact_lock(7700001)
+    App->>PG: Verify no overlapping prefixes & matching version
+    App->>PG: Persist zone/setting change (version + 1)
+    App->>PG: INSERT redacted append-only audit_logs row
+    App->>PG: COMMIT TX (or full rollback if audit fails)
+    HTTP-->>Admin: 200 OK / 201 Created (or 409 CONFLICT)
+```
+
 ---
 
 ## 2. Business invariants

@@ -118,25 +118,38 @@ All primary authentication screens (`src/features/auth/LoginPage.tsx`, `src/feat
 - Fully preserved test IDs (`login-email-input`, `login-password-input`, `login-submit-btn`, `login-theme-preview-link`, `register-submit-btn`).
 - Cleanly verified via `npm run lint:ui` with zero design governance violations.
 
-## Implementation checkpoint — 5 November 2026
+## December 2026 Portal UX & Reliability Refinements
 
-The sections below include the target architecture and planned commands. The checked-in app currently implements a login page, five prototype role dashboards, and an isolated design preview studio (`/design-preview`). Actual scripts in `package.json` are `dev`, `build`, and `preview`; lint, unit and E2E scripts/tooling have not been installed. TanStack Query is described below but is not yet a dependency.
+- **Unified Authentication (`LoginPage.tsx`):** Consolidated Google Sign-In into a single clean flow (live Google OIDC button when `VITE_GOOGLE_CLIENT_ID` is configured, or a clean dev mock sign-in dialog when unconfigured—eliminating duplicate Google buttons).
+- **Admin Console (`/ops/overview`, `/ops/zones`, `/ops/pricing`, `/ops/merchants`, `/ops/users`, `/ops/settings`, `/ops/audit`):** Refined sticky sidebar layout, scrollable data containers, search & filter controls across all high-row tables (>7 rows), and server/client pagination aligned with `design.md`.
+- **Dispatcher Board (`/ops/dispatch`):** Added dedicated scrollable courier roster panel, refined top search bar readability, and streamlined batch/reschedule modals.
+- **Courier Field PWA (`CourierDashboard.tsx` & `src/features/courier/`):** Fixed stale `isOnline` closure on reconnect so queued IndexedDB proof-of-delivery and failed-attempt records auto-sync immediately on `window` `online` events.
 
+### Frontend Architecture & Request Flow
 
-[`test-ids.md`](test-ids.md) records all implemented customer/merchant prototype selectors, registers the visual preview studio selectors, and reserves canonical IDs for future integrated features. Input labels in the customer prototype and preview studio are properly associated with their controls via `htmlFor`/`id`.
+```mermaid
+flowchart LR
+    Routes["React Router v6<br/>(6 [data-role] Portals)"] --> Guards["RequireAuth · RoleGuard · GuestOnly"]
+    Guards --> Features["Feature Modules<br/>(auth · customer-merchant · merchant ·<br/>courier · dispatcher-admin · notifications)"]
+    Features --> UI["Frozen UI Substrate<br/>(@/shared/components/ui/* · design.md)<br/>Enforced by npm run lint:ui"]
+    Features --> Client["Central API Client + TanStack Query<br/>(In-Memory JWT · HttpOnly Refresh · Idempotency-Key)"]
+    Features -.->|Courier Offline| IDB[("IndexedDB Offline Queue<br/>Auto-Sync on online")]
+    Client -->|"/api/v1/*"| GW["Traefik Gateway / Vite Proxy"]
+    GW --> Core["Core API (:8080)"]
+    GW --> Track["Tracking API SSE (:8081)"]
+    GW --> AI["AI Assistant SSE (:8000)"]
+```
 
-Current customer/merchant content is under `src/features/dashboards/`, rather than the planned `customer-merchant/` structure. Customer pricing is locally calculated example data, booking and receipt actions only show alerts, tracking is static, CSV browsing is a placeholder, and the merchant key is a fixed example. These behaviours do not meet production pricing, tracking, booking or one-time-secret requirements. API integration and the four-step wizard are the next feature slice; see [`API.md`](API.md) for the integration checkpoint.
+---
 
-Foundation verification: `npm run build` passed (`tsc && vite build`). All selector literals are documented, form labels are connected, and the diff contains no whitespace errors. No unit/E2E suite was executed because the corresponding scripts/dependencies are not present.
-
-> **Application Type:** Single-Page Application (SPA)  
-> **Tech Stack:** React 18+, Vite 5+, TypeScript (strict mode), Tailwind CSS, TanStack Query v5, React Router v6  
+> **Application Type:** Single-Page Application (SPA) + Offline Courier PWA  
+> **Tech Stack:** React 18, Vite 5, TypeScript (strict), Tailwind CSS, TanStack Query v5, Zustand, React Router v6, shadcn/ui (Radix)  
 > **Primary Ownership:**  
-> - **Member 6:** Customer & Merchant Portal (`src/features/customer-merchant/`)  
-> - **Member 7:** Dispatcher Board & Admin Backoffice (`src/features/dispatcher-admin/`)  
-> - **Shared:** Application Shell, Auth & Design System (`src/app/`, `src/shared/`)  
-> **Container Port:** `3000` (Nginx Alpine reverse proxy)  
-> **API Contracts:** Detailed in co-located [`web/API.md`](./API.md)
+> - **Member 6:** Customer & Merchant Portals (`src/features/customer-merchant/`, `src/features/merchant/`)  
+> - **Member 7:** Dispatcher Board, Courier PWA & Admin Console (`src/features/dispatcher-admin/`, `src/features/courier/`)  
+> - **Shared:** Application Shell, Auth & Frozen Design System (`src/app/`, `src/shared/`)  
+> **Container Port:** `3000` (Nginx Alpine)  
+> **API Contracts:** Co-located [`web/API.md`](./API.md) · **Design Spec:** [`web/design.md`](./design.md) · **Test IDs:** [`web/test-ids.md`](./test-ids.md)
 
 ---
 

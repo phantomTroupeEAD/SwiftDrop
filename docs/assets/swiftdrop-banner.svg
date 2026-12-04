@@ -1,0 +1,110 @@
+<svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 1280 340" width="1280" height="340" fill="none" role="img" aria-label="SwiftDrop — Enterprise Parcel Delivery and Courier Management Platform">
+  <defs>
+    <linearGradient id="banner-bg" x1="0" y1="0" x2="1280" y2="340" gradientUnits="userSpaceOnUse">
+      <stop offset="0%" stop-color="#070B14" />
+      <stop offset="55%" stop-color="#0B1120" />
+      <stop offset="100%" stop-color="#0F172A" />
+    </linearGradient>
+    <radialGradient id="glow-left" cx="180" cy="170" r="260" gradientUnits="userSpaceOnUse">
+      <stop offset="0%" stop-color="#38BDF8" stop-opacity="0.18" />
+      <stop offset="100%" stop-color="#38BDF8" stop-opacity="0" />
+    </radialGradient>
+    <radialGradient id="glow-right" cx="1060" cy="150" r="300" gradientUnits="userSpaceOnUse">
+      <stop offset="0%" stop-color="#0EA5E9" stop-opacity="0.14" />
+      <stop offset="100%" stop-color="#0EA5E9" stop-opacity="0" />
+    </radialGradient>
+    <linearGradient id="wing-grad" x1="0" y1="0" x2="1" y2="1">
+      <stop offset="0%" stop-color="#7DD3FC" />
+      <stop offset="100%" stop-color="#0EA5E9" />
+    </linearGradient>
+    <linearGradient id="route-grad" x1="820" y1="240" x2="1210" y2="85" gradientUnits="userSpaceOnUse">
+      <stop offset="0%" stop-color="#38BDF8" stop-opacity="0.25" />
+      <stop offset="50%" stop-color="#38BDF8" stop-opacity="0.9" />
+      <stop offset="100%" stop-color="#34D399" stop-opacity="0.95" />
+    </linearGradient>
+    <pattern id="subtle-grid" width="40" height="40" patternUnits="userSpaceOnUse">
+      <path d="M 40 0 L 0 0 0 40" fill="none" stroke="#1E293B" stroke-width="0.8" stroke-opacity="0.45" />
+    </pattern>
+  </defs>
+
+  <!-- Base container -->
+  <rect x="1" y="1" width="1278" height="338" rx="20" fill="url(#banner-bg)" stroke="#1E293B" stroke-width="2" />
+  <rect x="2" y="2" width="1276" height="336" rx="19" fill="url(#subtle-grid)" />
+  <rect x="2" y="2" width="1276" height="336" rx="19" fill="url(#glow-left)" />
+  <rect x="2" y="2" width="1276" height="336" rx="19" fill="url(#glow-right)" />
+
+  <!-- Top accent hairline -->
+  <line x1="64" y1="2" x2="460" y2="2" stroke="#38BDF8" stroke-width="2" stroke-opacity="0.7" />
+
+  <!-- Official SwiftDrop Emblem (scaled 3.2x from canonical 32x32 mark) -->
+  <g transform="translate(72, 102)">
+    <rect x="0" y="0" width="116" height="116" rx="28" fill="#0B1120" stroke="#38BDF8" stroke-opacity="0.35" stroke-width="2" />
+    <g transform="translate(10, 10) scale(3)">
+      <path d="M9.5 9.5H23.5L19.5 14.5H13.5L11 17.5L7 12.5C6.3 11.6 7 9.5 9.5 9.5Z" fill="url(#wing-grad)" />
+      <path d="M22.5 22.5H8.5L12.5 17.5H18.5L21 14.5L25 19.5C25.7 20.4 25 22.5 22.5 22.5Z" fill="#F8FAFC" />
+    </g>
+  </g>
+
+  <!-- Brand Wordmark & Tagline -->
+  <g transform="translate(216, 114)">
+    <text x="0" y="38" fill="#F8FAFC" font-family="-apple-system, BlinkMacSystemFont, 'Segoe UI', Inter, Helvetica, Arial, sans-serif" font-size="52" font-weight="800" letter-spacing="-1.2">
+      Swift<tspan fill="#38BDF8">Drop</tspan>
+    </text>
+    <text x="2" y="72" fill="#94A3B8" font-family="-apple-system, BlinkMacSystemFont, 'Segoe UI', Inter, Helvetica, Arial, sans-serif" font-size="19" font-weight="500" letter-spacing="0.2">
+      Enterprise Parcel Delivery &amp; Courier Management Platform
+    </text>
+
+    <!-- Architecture Pillar Pills -->
+    <g transform="translate(0, 96)">
+      <rect x="0" y="0" width="152" height="30" rx="15" fill="#0F172A" stroke="#334155" stroke-width="1" />
+      <circle cx="15" cy="15" r="4" fill="#38BDF8" />
+      <text x="27" y="19.5" fill="#E2E8F0" font-family="-apple-system, BlinkMacSystemFont, 'Segoe UI', Inter, sans-serif" font-size="12" font-weight="600">Go Modular Monolith</text>
+
+      <rect x="162" y="0" width="144" height="30" rx="15" fill="#0F172A" stroke="#334155" stroke-width="1" />
+      <circle cx="177" cy="15" r="4" fill="#34D399" />
+      <text x="189" y="19.5" fill="#E2E8F0" font-family="-apple-system, BlinkMacSystemFont, 'Segoe UI', Inter, sans-serif" font-size="12" font-weight="600">Real-Time SSE Feed</text>
+
+      <rect x="316" y="0" width="152" height="30" rx="15" fill="#0F172A" stroke="#334155" stroke-width="1" />
+      <circle cx="331" cy="15" r="4" fill="#F59E0B" />
+      <text x="343" y="19.5" fill="#E2E8F0" font-family="-apple-system, BlinkMacSystemFont, 'Segoe UI', Inter, sans-serif" font-size="12" font-weight="600">Transactional Outbox</text>
+
+      <rect x="478" y="0" width="146" height="30" rx="15" fill="#0F172A" stroke="#334155" stroke-width="1" />
+      <circle cx="493" cy="15" r="4" fill="#A78BFA" />
+      <text x="505" y="19.5" fill="#E2E8F0" font-family="-apple-system, BlinkMacSystemFont, 'Segoe UI', Inter, sans-serif" font-size="12" font-weight="600">Sandboxed MCP AI</text>
+    </g>
+  </g>
+
+  <!-- Right-side Telemetry & Parcel Lifecycle Vector Graphic -->
+  <g transform="translate(860, 48)">
+    <!-- Telemetry card frame -->
+    <rect x="0" y="0" width="356" height="244" rx="16" fill="#0B1120" fill-opacity="0.88" stroke="#1E293B" stroke-width="1.5" />
+    <text x="20" y="30" fill="#64748B" font-family="ui-monospace, SFMono-Regular, Menlo, Monaco, Consolas, monospace" font-size="11" font-weight="600" letter-spacing="1.2">LIVE PARCEL TELEMETRY</text>
+    <circle cx="326" cy="26" r="4.5" fill="#34D399" />
+    <circle cx="326" cy="26" r="9" fill="#34D399" fill-opacity="0.2" />
+
+    <!-- Curved transit route -->
+    <path d="M 32 186 C 92 186, 100 128, 166 128 C 232 128, 240 82, 316 82" stroke="url(#route-grad)" stroke-width="3" stroke-linecap="round" fill="none" />
+    <path d="M 32 186 C 92 186, 100 128, 166 128 C 232 128, 240 82, 316 82" stroke="#38BDF8" stroke-opacity="0.3" stroke-width="8" stroke-linecap="round" fill="none" />
+
+    <!-- Milestone nodes -->
+    <!-- 1: Created -->
+    <circle cx="32" cy="186" r="6" fill="#0F172A" stroke="#38BDF8" stroke-width="2.5" />
+    <text x="24" y="210" fill="#94A3B8" font-family="ui-monospace, SFMono-Regular, Menlo, monospace" font-size="10">BOOKED</text>
+
+    <!-- 2: Dispatched -->
+    <circle cx="118" cy="148" r="6" fill="#0F172A" stroke="#38BDF8" stroke-width="2.5" />
+    <text x="88" y="172" fill="#94A3B8" font-family="ui-monospace, SFMono-Regular, Menlo, monospace" font-size="10">DISPATCHED</text>
+
+    <!-- 3: Out for delivery -->
+    <circle cx="222" cy="112" r="6" fill="#38BDF8" stroke="#E0F2FE" stroke-width="2" />
+    <text x="184" y="138" fill="#E0F2FE" font-family="ui-monospace, SFMono-Regular, Menlo, monospace" font-size="10" font-weight="600">OUT FOR DELIVERY</text>
+
+    <!-- 4: Delivered -->
+    <circle cx="316" cy="82" r="7" fill="#34D399" stroke="#D1FAE5" stroke-width="2" />
+    <text x="274" y="64" fill="#34D399" font-family="ui-monospace, SFMono-Regular, Menlo, monospace" font-size="10" font-weight="700">DELIVERED</text>
+
+    <!-- Bottom status strip -->
+    <line x1="20" y1="220" x2="336" y2="220" stroke="#1E293B" stroke-width="1" />
+    <text x="20" y="236" fill="#64748B" font-family="ui-monospace, SFMono-Regular, Menlo, monospace" font-size="10">PostgreSQL 16 · RabbitMQ · Redis · Traefik · K3s</text>
+  </g>
+</svg>

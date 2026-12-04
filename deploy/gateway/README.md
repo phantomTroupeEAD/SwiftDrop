@@ -12,37 +12,15 @@
 
 The SwiftDrop Gateway is a **lean edge proxy and Ingress controller**. Fronted by Cloudflare DNS and edge proxy, it provides a single hardened network entrypoint, terminating TLS, restoring real client IPs, enforcing edge rate limits and CORS, and dispatching incoming HTTP traffic to backend cluster services.
 
-```
-Incoming Request (Internet: Browsers, Couriers, Merchant API Clients)
-       │
-       ▼
-┌────────────────────────────────────────────────────────┐
-│ Cloudflare DNS & Edge Proxy (WAF, DDoS Shield, SSL)   │
-└──────────────────────────┬─────────────────────────────┘
-                           │ (HTTPS Port 443)
-                           ▼
-┌────────────────────────────────────────────────────────┐
-│ Ubuntu VPS Firewall (UFW: Ports 80 & 443 Cloudflare)  │
-└──────────────────────────┬─────────────────────────────┘
-                           │
-                           ▼
-┌────────────────────────────────────────────────────────┐
-│ Traefik Ingress Controller / API Gateway               │
-│  ├── Real Client IP Restoration (`trustedIPs`)         │
-│  ├── TLS Termination & Ingress Routing                 │
-│  ├── Strip identity headers, security headers, CORS    │
-│  ├── Per-visitor rate limits & open-stream caps        │
-│  └── Body limits (1 MB JSON, 10 MB proof photo)        │
-└──────┬───────────────────┬───────────────────┬─────────┘
-       │                   │                   │
-       ▼                   ▼                   ▼
-┌──────────────┐   ┌──────────────┐   ┌─────────────────┐
-│ Core API     │   │ Tracking API │   │ AI Assistant    │
-│ (:8080)      │   │ (:8081)      │   │ (:8000)         │
-│ • JWT / RBAC │   │ • SSE Stream │   │ • MCP Sandbox   │
-│ • API Keys   │   │ • Sanitized  │   │                 │
-│ • Mutex / DB │   │   Milestones │   │                 │
-└──────────────┘   └──────────────┘   └─────────────────┘
+```mermaid
+flowchart TD
+    Clients["Internet Clients<br/>(Browsers · Courier PWA · B2B Merchant API)"] --> CF["Cloudflare DNS & Edge Proxy<br/>(WAF · DDoS Shield · Edge TLS)"]
+    CF -->|HTTPS :443| UFW["VPS Firewall (UFW)<br/>(Allow Cloudflare CIDRs Only)"]
+    UFW --> GW["Traefik v3 API Gateway / Ingress<br/>(Real-IP Trust · Strip Identity Headers ·<br/>CORS · Rate Limits · Body Caps)"]
+    GW -->|"/api/v1/tracking/* & SSE"| TRK["Tracking API (:8081)<br/>Unbuffered SSE · 15s Ping"]
+    GW -->|"/api/v1/ai/* & /mcp"| AI["AI Assistant (:8000 / :8002)<br/>Sandboxed MCP & SSE Chat"]
+    GW -->|"/api/v1/*"| CORE["Core API (:8080)<br/>JWT / RBAC / API Keys"]
+    GW -->|"/*"| WEB["Web SPA (:3000)<br/>Nginx + SPA CSP"]
 ```
 
 ---
@@ -141,7 +119,7 @@ As documented in [ADR-002](../../docs/architecture/adr-002-kubernetes-hosting.md
    kubectl apply -f deploy/gateway/traefik/kubernetes/middlewares.yaml
    kubectl apply -f deploy/gateway/traefik/kubernetes/ingressroutes.yaml
    ```
-   Prerequisites: namespace `swiftdrop`; TLS Secret `traefik-origin-tls` (Cloudflare Origin CA, ADR-002); ClusterIP Services `core-api:8080`, `tracking-api:8081`, `ai-assistant:8000` and `:8002`, `web:3000`. Only `ai-assistant` has a manifest in `deploy/kubernetes/` today.
+   Prerequisites: namespace `swiftdrop`; TLS Secret `traefik-origin-tls` (Cloudflare Origin CA, ADR-002); ClusterIP Services `core-api:8080`, `tracking-api:8081`, `ai-assistant:8000` and `:8002`, `web:3000` (all defined in `deploy/kubernetes/` and validated by `Compose & Kubernetes Manifest Validation` in CI).
 5. **Host:** one host, paths choose the service. `swiftdrop.example.com` in `ingressroutes.yaml` is a placeholder until the production domain is fixed. ADR-002's per-service subdomain diagram predates this choice and should be updated to match.
 
 ### 6.1 Verification status
