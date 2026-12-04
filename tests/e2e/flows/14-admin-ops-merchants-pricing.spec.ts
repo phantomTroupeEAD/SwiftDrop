@@ -333,7 +333,7 @@ test.describe('Flow 14: Admin Ops — Merchants, Pricing & Users Pagination', ()
     const addRuleBtn = page.locator('[data-testid="pricing-add-btn"]');
     const canWrite = await addRuleBtn.isVisible({ timeout: 3000 }).catch(() => false);
     if (!canWrite) {
-      await expect(page.locator('[data-testid="pricing-readonly-banner"]')).toContainText(/Read only/i);
+      await expect(page.locator('[data-testid="pricing-readonly-banner"]')).toContainText(/Read-?only/i);
       await expect(page.locator('[data-testid="pricing-edit-btn"]')).toHaveCount(0);
       await expect(page.locator('[data-testid="pricing-deactivate-btn"]')).toHaveCount(0);
       await expect(page.locator('[data-testid="pricing-row"]').first()).toBeVisible();
