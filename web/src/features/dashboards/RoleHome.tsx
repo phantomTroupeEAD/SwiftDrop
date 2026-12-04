@@ -23,10 +23,10 @@ import { Table, TableBody, TableCell, TableHead, TableHeader, TableRow } from '@
 import { EmptyStateVector } from '@/shared/components/vectors/TransitVectors';
 import { errorMessage, PortalError, portalRequest } from '@/features/customer-merchant/portal/api';
 import { PortalFooter, PortalHeader, PortalStatus } from '@/features/customer-merchant/portal/PortalLayout';
-import { MerchantProfileBanner } from '@/features/customer-merchant/portal/MerchantProfileBanner';
 import { AssistantChat } from '@/features/customer-merchant/portal/AssistantChat';
 import { OrderDetailDialog } from '@/features/customer-merchant/portal/OrderDetailDialog';
 import { CustomerParcelDetailDialog } from '@/features/customer-merchant/portal/CustomerParcelDetailDialog';
+import { MerchantHome } from '@/features/merchant/MerchantHome';
 
 type Shipment = {
   id?: string;
@@ -590,11 +590,12 @@ function ShipmentOverview({ merchant, token }: { merchant: boolean; token: strin
 export function RoleHome() {
   const { user, accessToken } = useAuth();
   if (!user || (user.role !== 'CUSTOMER' && user.role !== 'MERCHANT')) return null;
-  const merchant = user.role === 'MERCHANT';
+  if (user.role === 'MERCHANT') return <MerchantHome />;
+  const merchant = false;
 
   return (
     <div data-role={user.role} className="flex min-h-screen flex-col bg-canvas text-text transition-colors duration-150">
-      <PortalHeader profile={user.role === 'MERCHANT' ? 'merchant' : 'customer'} />
+      <PortalHeader profile="customer" />
       <main className="mx-auto w-full max-w-screen-2xl flex-1 px-4 pb-16 pt-10 sm:px-8 lg:px-12" id="main-content">
         <section
           className="portal-hero relative mb-8 overflow-hidden rounded-lg border border-chrome-line bg-chrome p-7 text-chrome-foreground sm:p-10 tp-fade-up"
@@ -647,25 +648,18 @@ export function RoleHome() {
         </section>
 
         <div className="grid items-start gap-6 lg:grid-cols-3">
-          <div className={merchant ? 'min-w-0 space-y-6 lg:col-span-2' : 'min-w-0 space-y-6 lg:col-span-3'}>
-            {(user.role === 'CUSTOMER' || user.role === 'MERCHANT') && accessToken && (
+          <div className="min-w-0 space-y-6 lg:col-span-3">
+            {accessToken && (
               <ShipmentOverview
                 key={`${user.id}:${user.role}:${user.tenant_id ?? ''}`}
-                merchant={user.role === 'MERCHANT'}
+                merchant={false}
                 token={accessToken}
               />
             )}
           </div>
-          {merchant && (
-            <aside className="min-w-0 space-y-6">
-              {user.role === 'MERCHANT' && accessToken && (
-                <MerchantProfileBanner key={accessToken} token={accessToken} />
-              )}
-            </aside>
-          )}
         </div>
       </main>
-      <PortalFooter profile={user.role === 'MERCHANT' ? 'merchant' : 'customer'} />
+      <PortalFooter profile="customer" />
       {accessToken && <AssistantChat key={`${user.id}:${user.role}`} token={accessToken} role={user.role} />}
     </div>
   );

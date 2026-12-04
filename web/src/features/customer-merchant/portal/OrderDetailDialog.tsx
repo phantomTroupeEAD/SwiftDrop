@@ -1,14 +1,27 @@
 import { useEffect, useState } from 'react';
 import { Link } from 'react-router-dom';
-import { AlertCircle, CheckCircle2, ExternalLink, MapPin, Package, RefreshCw, Truck } from 'lucide-react';
+import {
+  AlertCircle,
+  Check,
+  CheckCircle2,
+  Copy,
+  ExternalLink,
+  MapPin,
+  Package,
+  Printer,
+  RefreshCw,
+  Truck,
+} from 'lucide-react';
 import { Badge } from '@/shared/components/ui/badge';
 import { Button } from '@/shared/components/ui/button';
 import { Dialog, DialogContent, DialogDescription, DialogTitle } from '@/shared/components/ui/dialog';
 import { Separator } from '@/shared/components/ui/separator';
 import { Skeleton } from '@/shared/components/ui/skeleton';
-import { errorMessage, portalRequest, statusLabel } from './api';
+import { errorMessage, formatZoneName, portalRequest, statusLabel } from './api';
 import { ProofPhotoPreview } from './ProofPhotoPreview';
 import { googleMapsPinUrl, hasCoordinates } from '@/shared/lib/google-maps';
+import { copyOrderTrackingUrl } from '@/features/merchant/merchantApi';
+import { WaybillLabelSheet } from '@/features/merchant/WaybillLabelSheet';
 
 type OrderAddressSnapshot = {
   name: string;
@@ -79,15 +92,15 @@ function formatMoney(currency: string, amountMinor: number): string {
 
 function AddressBlock({ label, address }: { label: string; address: OrderAddressSnapshot }) {
   return (
-    <div className="space-y-2 rounded-sm border border-border bg-surface-subtle p-3.5 text-sm">
+    <div className="space-y-2 rounded-lg border border-border bg-surface-subtle p-3.5 text-sm">
       <div className="flex items-center justify-between gap-2">
         <span className="inline-flex items-center gap-1.5 text-xs font-semibold text-text-muted">
-          <MapPin className="h-3.5 w-3.5" aria-hidden="true" />
+          <MapPin className="size-3.5" strokeWidth={1.5} aria-hidden="true" />
           {label}
         </span>
         {address.zone_id && (
-          <Badge variant="neutral" className="font-mono text-xs">
-            {address.zone_id}
+          <Badge variant="neutral" className="text-xs">
+            {formatZoneName(address.zone_id)}
           </Badge>
         )}
       </div>
@@ -100,7 +113,7 @@ function AddressBlock({ label, address }: { label: string; address: OrderAddress
           <p className="text-xs text-text-muted">{address.address_lines.join(', ')}</p>
         )}
         <p className="text-xs text-text-muted">
-          {[address.city, address.postal_code].filter(Boolean).join(' · ') || '—'}
+          {[address.city, address.postal_code].filter(Boolean).join(', ') || '—'}
         </p>
         {hasCoordinates(address.latitude, address.longitude) && (
           <a
@@ -109,8 +122,10 @@ function AddressBlock({ label, address }: { label: string; address: OrderAddress
             rel="noreferrer"
             className="inline-flex items-center gap-1 pt-0.5 font-mono text-xs tabular-nums text-primary hover:underline"
           >
-            <span>View pin ({address.latitude!.toFixed(5)}, {address.longitude!.toFixed(5)})</span>
-            <ExternalLink className="h-3 w-3" aria-hidden="true" />
+            <span>
+              View pin ({address.latitude!.toFixed(5)}, {address.longitude!.toFixed(5)})
+            </span>
+            <ExternalLink className="size-3" strokeWidth={1.5} aria-hidden="true" />
           </a>
         )}
       </div>
@@ -133,6 +148,8 @@ export function OrderDetailDialog({
   const [error, setError] = useState('');
   const [loading, setLoading] = useState(true);
   const [attempt, setAttempt] = useState(0);
+  const [copiedLink, setCopiedLink] = useState(false);
+  const [showLabel, setShowLabel] = useState(false);
 
   useEffect(() => {
     const controller = new AbortController();
@@ -142,10 +159,10 @@ export function OrderDetailDialog({
       token,
       signal: controller.signal,
     })
-      .then(result => {
+      .then((result) => {
         if (!controller.signal.aborted) setDetail(result);
       })
-      .catch(cause => {
+      .catch((cause) => {
         if (!controller.signal.aborted) setError(errorMessage(cause));
       })
       .finally(() => {
@@ -157,195 +174,227 @@ export function OrderDetailDialog({
   const statusKey = detail?.status?.toUpperCase() ?? '';
 
   return (
-    <Dialog open onOpenChange={open => { if (!open) onClose(); }}>
-      <DialogContent
-        className="flex max-h-dvh w-full max-w-2xl flex-col overflow-hidden p-0"
-        data-testid="merchant-order-detail-dialog"
-      >
-        <div className="flex flex-wrap items-start justify-between gap-3 border-b border-border px-6 py-4 pr-12">
-          <div className="space-y-1">
-            <DialogTitle className="font-mono text-lg tabular-nums">
-              {detail?.tracking_number || trackingNumber}
-            </DialogTitle>
-            <DialogDescription className="text-xs text-text-muted">
-              {detail
-                ? [
-                    detail.merchant_reference ? `Ref: ${detail.merchant_reference}` : 'No merchant reference',
-                    detail.service_level || 'STANDARD',
-                  ].join(' · ')
-                : 'Loading order details…'}
-            </DialogDescription>
-          </div>
-          {detail && (
-            <Badge variant={statusBadgeVariant[statusKey] ?? 'neutral'}>
-              {statusLabel(detail.status)}
-            </Badge>
-          )}
-        </div>
-
-        <div className="min-h-0 flex-1 overflow-y-auto px-6 py-4">
-        {loading ? (
-          <div className="space-y-4" role="status" aria-label="Loading order details">
-            <div className="grid gap-3 sm:grid-cols-2">
-              <Skeleton className="h-28 w-full" />
-              <Skeleton className="h-28 w-full" />
+    <>
+      <Dialog open onOpenChange={(open) => { if (!open) onClose(); }}>
+        <DialogContent
+          className="flex max-h-dvh w-full max-w-2xl flex-col overflow-hidden p-0"
+          data-testid="merchant-order-detail-dialog"
+        >
+          <div className="flex flex-wrap items-start justify-between gap-3 border-b border-border px-6 py-4 pr-12">
+            <div className="space-y-1">
+              <DialogTitle className="font-mono text-lg tabular-nums">
+                {detail?.tracking_number || trackingNumber}
+              </DialogTitle>
+              <DialogDescription className="text-xs text-text-muted">
+                {detail
+                  ? detail.merchant_reference
+                    ? `Order ref ${detail.merchant_reference}, ${detail.service_level || 'Standard'}`
+                    : `${detail.service_level || 'Standard'} delivery`
+                  : 'Loading order details'}
+              </DialogDescription>
             </div>
-            <Skeleton className="h-20 w-full" />
+            {detail && (
+              <Badge variant={statusBadgeVariant[statusKey] ?? 'neutral'}>
+                {statusLabel(detail.status)}
+              </Badge>
+            )}
           </div>
-        ) : error ? (
-          <div className="space-y-3">
-            <div
-              role="alert"
-              className="flex items-start gap-2.5 rounded-sm border border-status-error-border bg-status-error-bg px-3.5 py-3 text-sm text-status-error-ink"
-            >
-              <AlertCircle className="mt-0.5 h-4 w-4 shrink-0" aria-hidden="true" />
-              <span>{error}</span>
-            </div>
-            <Button variant="outline" type="button" onClick={() => setAttempt(c => c + 1)}>
-              <RefreshCw className="mr-2 h-4 w-4" aria-hidden="true" />
-              Retry
-            </Button>
-          </div>
-        ) : detail ? (
-          <div className="space-y-5">
-            <div className="grid gap-3 sm:grid-cols-2">
-              <AddressBlock label="Pickup" address={detail.pickup} />
-              <AddressBlock label="Dropoff" address={detail.dropoff} />
-            </div>
 
-            <Separator />
+          <div className="min-h-0 flex-1 overflow-y-auto px-6 py-4">
+            {loading ? (
+              <div className="space-y-4" role="status" aria-label="Loading order details">
+                <div className="grid gap-3 sm:grid-cols-2">
+                  <Skeleton className="h-28 w-full" />
+                  <Skeleton className="h-28 w-full" />
+                </div>
+                <Skeleton className="h-20 w-full" />
+              </div>
+            ) : error ? (
+              <div className="space-y-3">
+                <div
+                  role="alert"
+                  className="flex items-start gap-2.5 rounded-lg border border-status-error-border bg-status-error-bg px-3.5 py-3 text-sm text-status-error-ink"
+                >
+                  <AlertCircle className="mt-0.5 size-4 shrink-0" strokeWidth={1.5} aria-hidden="true" />
+                  <span>{error}</span>
+                </div>
+                <Button variant="outline" type="button" onClick={() => setAttempt((c) => c + 1)}>
+                  <RefreshCw className="mr-2 size-4" strokeWidth={1.5} aria-hidden="true" />
+                  Retry
+                </Button>
+              </div>
+            ) : detail ? (
+              <div className="space-y-5">
+                <div className="grid gap-3 sm:grid-cols-2">
+                  <AddressBlock label="Pickup" address={detail.pickup} />
+                  <AddressBlock label="Delivery" address={detail.dropoff} />
+                </div>
 
-            <div className="space-y-2">
-              <h3 className="inline-flex items-center gap-1.5 text-xs font-semibold text-text-muted">
-                <Package className="h-3.5 w-3.5" aria-hidden="true" />
-                Parcel &amp; fee
-              </h3>
-              <dl className="grid gap-3 rounded-sm border border-border bg-surface-subtle p-3.5 text-sm sm:grid-cols-3">
-                <div>
-                  <dt className="text-xs text-text-muted">Weight</dt>
-                  <dd className="mt-0.5 font-mono tabular-nums text-text">{detail.parcel.weight_kg} kg</dd>
+                <Separator />
+
+                <div className="space-y-2">
+                  <h3 className="inline-flex items-center gap-1.5 text-xs font-semibold text-text-muted">
+                    <Package className="size-3.5" strokeWidth={1.5} aria-hidden="true" />
+                    Parcel and fee
+                  </h3>
+                  <dl className="grid gap-3 rounded-lg border border-border bg-surface-subtle p-3.5 text-sm sm:grid-cols-3">
+                    <div>
+                      <dt className="text-xs text-text-muted">Weight</dt>
+                      <dd className="mt-0.5 font-mono tabular-nums text-text">
+                        {detail.parcel.weight_kg} kg
+                      </dd>
+                    </div>
+                    <div>
+                      <dt className="text-xs text-text-muted">Size (L×W×H)</dt>
+                      <dd className="mt-0.5 font-mono tabular-nums text-text">
+                        {detail.parcel.length_cm} × {detail.parcel.width_cm} × {detail.parcel.height_cm} cm
+                      </dd>
+                    </div>
+                    <div>
+                      <dt className="text-xs text-text-muted">Delivery fee</dt>
+                      <dd className="mt-0.5 font-mono font-semibold tabular-nums text-text">
+                        {formatMoney(detail.fee.currency, detail.fee.amount_minor)}
+                      </dd>
+                    </div>
+                    {detail.parcel.description && (
+                      <div className="sm:col-span-3">
+                        <dt className="text-xs text-text-muted">Item</dt>
+                        <dd className="mt-0.5 text-text">{detail.parcel.description}</dd>
+                      </div>
+                    )}
+                  </dl>
                 </div>
-                <div>
-                  <dt className="text-xs text-text-muted">Dimensions (L×W×H)</dt>
-                  <dd className="mt-0.5 font-mono tabular-nums text-text">
-                    {detail.parcel.length_cm} × {detail.parcel.width_cm} × {detail.parcel.height_cm} cm
-                  </dd>
-                </div>
-                <div>
-                  <dt className="text-xs text-text-muted">Delivery fee</dt>
-                  <dd className="mt-0.5 font-mono font-semibold tabular-nums text-text">
-                    {formatMoney(detail.fee.currency, detail.fee.amount_minor)}
-                  </dd>
-                </div>
-                {detail.parcel.description && (
-                  <div className="sm:col-span-3">
-                    <dt className="text-xs text-text-muted">Description</dt>
-                    <dd className="mt-0.5 text-text">{detail.parcel.description}</dd>
-                  </div>
+
+                {detail.courier && (
+                  <>
+                    <Separator />
+                    <div className="space-y-2">
+                      <h3 className="inline-flex items-center gap-1.5 text-xs font-semibold text-text-muted">
+                        <Truck className="size-3.5" strokeWidth={1.5} aria-hidden="true" />
+                        Assigned courier
+                      </h3>
+                      <dl className="grid gap-3 rounded-lg border border-border bg-surface-subtle p-3.5 text-sm sm:grid-cols-2">
+                        <div>
+                          <dt className="text-xs text-text-muted">Courier</dt>
+                          <dd className="mt-0.5 font-medium text-text">{detail.courier.name}</dd>
+                        </div>
+                        <div>
+                          <dt className="text-xs text-text-muted">Vehicle</dt>
+                          <dd className="mt-0.5 text-text">{detail.courier.vehicle_type}</dd>
+                        </div>
+                      </dl>
+                    </div>
+                  </>
                 )}
-              </dl>
-            </div>
 
-            <Separator />
-
-            <div className="space-y-2">
-              <h3 className="inline-flex items-center gap-1.5 text-xs font-semibold text-text-muted">
-                <Truck className="h-3.5 w-3.5" aria-hidden="true" />
-                Courier &amp; delivery
-              </h3>
-              {detail.courier ? (
-                <dl className="grid gap-3 rounded-sm border border-border bg-surface-subtle p-3.5 text-sm sm:grid-cols-3">
-                  <div>
-                    <dt className="text-xs text-text-muted">Assigned courier</dt>
-                    <dd className="mt-0.5 font-medium text-text">{detail.courier.name}</dd>
-                  </div>
-                  <div>
-                    <dt className="text-xs text-text-muted">Vehicle</dt>
-                    <dd className="mt-0.5">
-                      <Badge variant="neutral" className="font-mono text-xs">
-                        {detail.courier.vehicle_type}
-                      </Badge>
-                    </dd>
-                  </div>
-                  <div>
-                    <dt className="text-xs text-text-muted">Assigned at</dt>
-                    <dd className="mt-0.5 font-mono text-xs tabular-nums text-text">
-                      {new Date(detail.courier.assigned_at).toLocaleString('en-LK')}
-                    </dd>
-                  </div>
-                  {detail.delivery && (
-                    <>
-                      <div>
-                        <dt className="inline-flex items-center gap-1 text-xs text-text-muted">
-                          <CheckCircle2 className="h-3 w-3 text-status-success-ink" aria-hidden="true" />
-                          Received by
-                        </dt>
-                        <dd className="mt-0.5 font-medium text-text">
-                          {detail.delivery.received_by_name || '—'}
-                        </dd>
-                      </div>
-                      <div>
-                        <dt className="text-xs text-text-muted">Proof type</dt>
-                        <dd className="mt-0.5 font-mono text-xs text-text">
-                          {detail.delivery.proof_type || '—'}
-                        </dd>
-                      </div>
-                      <div>
-                        <dt className="text-xs text-text-muted">Delivered at</dt>
-                        <dd className="mt-0.5 font-mono text-xs tabular-nums text-text">
-                          {new Date(detail.delivery.delivered_at).toLocaleString('en-LK')}
-                        </dd>
-                      </div>
-                      {detail.delivery.proof_url && (
-                        <div className="sm:col-span-3 pt-1">
+                {detail.delivery && (
+                  <>
+                    <Separator />
+                    <div className="space-y-2">
+                      <h3 className="inline-flex items-center gap-1.5 text-xs font-semibold text-text-muted">
+                        <CheckCircle2 className="size-3.5 text-status-success-ink" strokeWidth={1.5} aria-hidden="true" />
+                        Proof of delivery
+                      </h3>
+                      <div className="space-y-3 rounded-lg border border-border bg-surface-subtle p-3.5 text-sm">
+                        <div className="grid gap-3 sm:grid-cols-2">
+                          <div>
+                            <p className="text-xs text-text-muted">Received by</p>
+                            <p className="mt-0.5 font-medium text-text">
+                              {detail.delivery.received_by_name || '—'}
+                            </p>
+                          </div>
+                          <div>
+                            <p className="text-xs text-text-muted">Delivered at</p>
+                            <p className="mt-0.5 font-mono text-xs tabular-nums text-text">
+                              {new Date(detail.delivery.delivered_at).toLocaleString('en-LK')}
+                            </p>
+                          </div>
+                        </div>
+                        {detail.delivery.proof_url && (
                           <ProofPhotoPreview
                             proofUrl={detail.delivery.proof_url}
                             proofType={detail.delivery.proof_type}
                             trackingNumber={detail.tracking_number}
                             token={token}
                           />
-                        </div>
+                        )}
+                      </div>
+                    </div>
+                  </>
+                )}
+
+                <div className="flex flex-wrap items-center justify-between gap-2 pt-2">
+                  <div className="flex flex-wrap items-center gap-2">
+                    <Button
+                      type="button"
+                      size="sm"
+                      className="gap-1.5 rounded-full px-4 tp-press"
+                      onClick={() => setShowLabel(true)}
+                      data-testid="merchant-order-print-label-btn"
+                    >
+                      <Printer className="size-3.5" strokeWidth={1.5} aria-hidden="true" />
+                      Print QR label
+                    </Button>
+                    <Button
+                      type="button"
+                      variant="outline"
+                      size="sm"
+                      className="gap-1.5 rounded-full px-4 tp-press"
+                      onClick={() => {
+                        void copyOrderTrackingUrl(detail.tracking_number).then(() => {
+                          setCopiedLink(true);
+                          setTimeout(() => setCopiedLink(false), 1500);
+                        });
+                      }}
+                    >
+                      {copiedLink ? (
+                        <Check className="size-3.5 text-status-success-ink" strokeWidth={1.5} aria-hidden="true" />
+                      ) : (
+                        <Copy className="size-3.5" strokeWidth={1.5} aria-hidden="true" />
                       )}
-                    </>
-                  )}
-                </dl>
-              ) : (
-                <p className="rounded-sm border border-border bg-surface-subtle px-3.5 py-2.5 text-xs text-text-muted">
-                  {statusKey === 'CREATED'
-                    ? 'Awaiting courier assignment.'
-                    : 'Courier details are unavailable for this order status.'}
-                </p>
-              )}
-            </div>
-
-            <dl className="grid gap-2 text-xs text-text-muted sm:grid-cols-2">
-              <div>
-                <dt className="inline font-medium">Parcel ID: </dt>
-                <dd className="inline font-mono tabular-nums">{detail.parcel_id}</dd>
+                      {copiedLink ? 'Link copied' : 'Copy tracking link'}
+                    </Button>
+                    <Button asChild variant="ghost" size="sm" className="rounded-full px-3">
+                      <Link to={`/portal/tracking/${encodeURIComponent(detail.tracking_number)}`}>
+                        Open tracking
+                      </Link>
+                    </Button>
+                  </div>
+                  <Button type="button" variant="outline" size="sm" onClick={onClose}>
+                    Close
+                  </Button>
+                </div>
               </div>
-              <div>
-                <dt className="inline font-medium">Created: </dt>
-                <dd className="inline font-mono tabular-nums">
-                  {new Date(detail.created_at).toLocaleString('en-LK')}
-                </dd>
-              </div>
-            </dl>
+            ) : null}
           </div>
-        ) : null}
-        </div>
+        </DialogContent>
+      </Dialog>
 
-        <div className="flex flex-wrap items-center justify-end gap-2 border-t border-border px-6 py-4">
-          <Button asChild>
-            <Link to={`/portal/tracking/${encodeURIComponent(detail?.tracking_number || trackingNumber)}`}>
-              Track shipment
-              <ExternalLink className="ml-2 h-3.5 w-3.5" aria-hidden="true" />
-            </Link>
-          </Button>
-          <Button variant="outline" type="button" onClick={onClose}>
-            Close
-          </Button>
-        </div>
-      </DialogContent>
-    </Dialog>
+      {showLabel && detail && (
+        <WaybillLabelSheet
+          labels={[
+            {
+              parcelId: detail.parcel_id,
+              trackingNumber: detail.tracking_number,
+              merchantReference: detail.merchant_reference,
+              serviceLevel: detail.service_level,
+              feeFormatted: formatMoney(detail.fee.currency, detail.fee.amount_minor),
+              pickupName: detail.pickup.name,
+              pickupPhone: detail.pickup.phone,
+              pickupCity: detail.pickup.city,
+              pickupPostal: detail.pickup.postal_code,
+              dropoffName: detail.dropoff.name,
+              dropoffPhone: detail.dropoff.phone,
+              dropoffAddress: detail.dropoff.address_lines?.join(', '),
+              dropoffCity: detail.dropoff.city,
+              dropoffPostal: detail.dropoff.postal_code,
+              dropoffZoneId: detail.dropoff.zone_id,
+              weightKg: detail.parcel.weight_kg,
+            },
+          ]}
+          onClose={() => setShowLabel(false)}
+        />
+      )}
+    </>
   );
 }

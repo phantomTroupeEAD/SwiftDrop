@@ -16,6 +16,8 @@ import type { Role } from '@/shared/types/auth';
 import { BookingPage } from '@/features/customer-merchant/portal/BookingPage';
 import { MerchantApplication, MerchantPage } from '@/features/customer-merchant/portal/MerchantPage';
 import { MerchantDocs } from '@/features/customer-merchant/portal/MerchantDocs';
+import { MerchantCreateOrderPage } from '@/features/merchant/MerchantCreateOrderPage';
+import { MerchantImportPage } from '@/features/merchant/MerchantImportPage';
 import { TrackingPage } from '@/features/customer-merchant/portal/TrackingPage';
 import { DesignSystemPage } from '@/features/design-system/DesignSystemPage';
 import { NotificationsPage } from '@/features/notifications/NotificationsPage';
@@ -91,6 +93,8 @@ export const AppRoutes: React.FC = () => {
       <Route path="/customer/book" element={<CustomerBookingAlias />} />
       <Route path="/portal/merchants/apply" element={<ProtectedRoute role="CUSTOMER"><MerchantApplication /></ProtectedRoute>} />
       <Route path="/portal/merchants/orders" element={<ProtectedRoute role="MERCHANT"><MerchantPage key="orders" section="orders" /></ProtectedRoute>} />
+      <Route path="/portal/merchants/new" element={<ProtectedRoute role="MERCHANT"><MerchantCreateOrderPage /></ProtectedRoute>} />
+      <Route path="/portal/merchants/import" element={<ProtectedRoute role="MERCHANT"><MerchantImportPage /></ProtectedRoute>} />
       <Route path="/portal/merchants/api-keys" element={<ProtectedRoute role="MERCHANT"><MerchantPage key="api-keys" section="api-keys" /></ProtectedRoute>} />
       <Route path="/portal/merchants/webhooks" element={<ProtectedRoute role="MERCHANT"><MerchantPage key="webhooks" section="webhooks" /></ProtectedRoute>} />
       <Route path="/portal/merchants/docs" element={<ProtectedRoute role="MERCHANT"><MerchantDocs /></ProtectedRoute>} />

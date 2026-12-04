@@ -93,14 +93,14 @@ export function PortalHeader({ profile, applicationStatus }: { profile: PortalPr
             <NavLink to="/portal/merchants/orders" className={linkCls} onClick={closeMobile}>
               Orders
             </NavLink>
+            <NavLink to="/portal/merchants/new" className={linkCls} onClick={closeMobile}>
+              Create order
+            </NavLink>
+            <NavLink to="/portal/merchants/import" className={linkCls} onClick={closeMobile}>
+              Upload CSV
+            </NavLink>
             <NavLink to="/portal/merchants/api-keys" className={linkCls} onClick={closeMobile}>
-              API keys
-            </NavLink>
-            <NavLink to="/portal/merchants/webhooks" className={linkCls} onClick={closeMobile}>
-              Webhooks
-            </NavLink>
-            <NavLink to="/portal/merchants/docs" className={linkCls} onClick={closeMobile}>
-              API docs
+              Developers
             </NavLink>
           </>
         )}

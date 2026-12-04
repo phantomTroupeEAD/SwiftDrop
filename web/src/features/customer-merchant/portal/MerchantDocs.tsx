@@ -33,7 +33,7 @@ import {
   AccordionTrigger,
   AccordionContent,
 } from '@/shared/components/ui/accordion';
-import { PortalLayout } from './PortalLayout';
+import { MerchantDevelopersLayout } from '@/features/merchant/MerchantDevelopersLayout';
 
 interface CodeBlockProps {
   code: string;
@@ -231,7 +231,10 @@ def verify_webhook_signature(payload_bytes, received_signature, secret):
 "ORD-2026-1003","Colombo Tech Stores","+94770000004","42, Galle Road","Colombo","LK-11","Anoma Perera","+94719876543","5, Temple Road","Kurunegala","LK-61","3.20","40.0","30.0","20.0","Home Appliances - Electric Kettle"`;
 
   return (
-    <PortalLayout title="API & integration guide" profile="merchant">
+    <MerchantDevelopersLayout
+      title="API docs"
+      subtitle="Code examples for connecting your store or ERP to SwiftDrop"
+    >
       <div
         className="grid gap-6 lg:grid-cols-[220px_1fr] lg:items-start"
         data-testid="merchant-docs-container"
@@ -912,6 +915,6 @@ def verify_webhook_signature(payload_bytes, received_signature, secret):
           </Card>
         </div>
       </div>
-    </PortalLayout>
+    </MerchantDevelopersLayout>
   );
 };
