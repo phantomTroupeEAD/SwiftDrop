@@ -147,6 +147,10 @@ func buildInAppNotifications(
 	}
 	metaBytes, _ := json.Marshal(metaMap)
 
+	// Canonical parcel lifecycle events come from the Parcel aggregate transition and carry
+	// new_status/tracking_number. Secondary sub-events (dispatch, delivery run) do not.
+	isCanonical := p.NewStatus != "" || p.TrackingNumber != ""
+
 	switch env.EventType {
 	case "parcel.booked.v1":
 		if senderID != nil && *senderID != "" {
@@ -175,7 +179,9 @@ func buildInAppNotifications(
 				CreatedAt:   now,
 			})
 		}
-		if senderID != nil && *senderID != "" {
+		// The dispatch sub-event (carries courier_id, no new_status/tracking_number) only notifies the
+		// courier; the canonical parcels transition event notifies the sender, so skip it here to avoid duplicates.
+		if isCanonical && senderID != nil && *senderID != "" {
 			notifs = append(notifs, delivery.InAppNotification{
 				UserID:      *senderID,
 				TenantID:    merchantID,
@@ -217,6 +223,10 @@ func buildInAppNotifications(
 		}
 
 	case "parcel.out_for_delivery.v1":
+		// Delivery-run sub-events omit new_status/tracking_number; the canonical parcels transition event notifies the sender.
+		if !isCanonical {
+			break
+		}
 		if senderID != nil && *senderID != "" {
 			notifs = append(notifs, delivery.InAppNotification{
 				UserID:      *senderID,

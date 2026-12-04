@@ -48,8 +48,8 @@ func TestWorkQueuesDefinitions(t *testing.T) {
 	inAppKeys, ok := queueMap[QueueInAppNotifications]
 	if !ok {
 		t.Errorf("missing %s", QueueInAppNotifications)
-	} else if len(inAppKeys) != 1 || inAppKeys[0] != "parcel.#" {
-		t.Errorf("expected parcel.# for in-app notifications queue, got %v", inAppKeys)
+	} else if len(inAppKeys) != 3 || inAppKeys[0] != "parcel.#" || inAppKeys[1] != "courier.#" || inAppKeys[2] != "merchant.#" {
+		t.Errorf("expected parcel.#, courier.#, merchant.# for in-app notifications queue, got %v", inAppKeys)
 	}
 }
 
