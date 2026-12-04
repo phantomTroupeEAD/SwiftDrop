@@ -1,0 +1,19 @@
+{
+  "name": "SwiftDrop Courier",
+  "short_name": "SwiftDrop",
+  "description": "Mobile-first courier field app for doorstep delivery, QR waybill scanning, and proof of delivery.",
+  "start_url": "/courier/dashboard",
+  "scope": "/",
+  "display": "standalone",
+  "orientation": "portrait",
+  "background_color": "#0b1120",
+  "theme_color": "#ea580c",
+  "icons": [
+    {
+      "src": "/swiftdrop-logo.svg",
+      "sizes": "any",
+      "type": "image/svg+xml",
+      "purpose": "any maskable"
+    }
+  ]
+}

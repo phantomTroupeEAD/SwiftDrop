@@ -28,7 +28,20 @@ The customer and merchant dashboards share the navigation header with their port
 - **Configuration (`web/.env.example`):** Set `VITE_GOOGLE_MAPS_API_KEY` to enable interactive Google Maps pin pickers and Places Autocomplete (`country: lk`). When unset, `LocationPicker` (`src/shared/components/LocationPicker.tsx`) is gracefully hidden and all address fields remain manual.
 - **Customer Booking (`BookingPage.tsx`):** Optional `LocationPicker` on both Pickup and Drop-off. Places Autocomplete fills `address_line1`, `city`, `postal_code`, `latitude`, and `longitude`; dragging the pin or pasting a Google Maps link sets `latitude`/`longitude` and only fills empty text fields. Full Google Maps URLs are parsed client-side (`src/shared/lib/google-maps.ts`); short links (`maps.app.goo.gl`, `goo.gl/maps/*`) resolve via `POST /api/v1/locations/resolve-map-link`.
 - **Merchant CSV Import & Docs (`MerchantOrderImport.tsx`, `MerchantDocs.tsx`):** Supports optional `pickup_postal_code`, `pickup_latitude`, `pickup_longitude`, `pickup_map_link`, `dropoff_postal_code`, `dropoff_latitude`, `dropoff_longitude`, and `dropoff_map_link` columns, resolving map links during CSV preview with automatic fallback to postal code.
-- **Courier & Detail Views (`CourierDashboard.tsx`, `CustomerParcelDetailDialog.tsx`, `OrderDetailDialog.tsx`, `ShipmentJourneyDialog.tsx`, `ParcelLookupPanel.tsx`):** Courier tasks show `Directions (Exact pin)` when exact coordinates exist, or both `Directions (Address)` and `Town area` (fallback centroid). Customer, merchant, and ops parcel detail views display a `View pin` link when coordinates are present.
+- **Courier & Detail Views (`CourierDashboard.tsx`, `features/courier/*`, `CustomerParcelDetailDialog.tsx`, `OrderDetailDialog.tsx`, `ShipmentJourneyDialog.tsx`, `ParcelLookupPanel.tsx`):** Courier tasks show `Directions (Exact pin)` when exact coordinates exist, or both `Directions (Address)` and `Town area` (fallback centroid). Customer, merchant, and ops parcel detail views display a `View pin` link when coordinates are present.
+
+## Courier Field PWA (`src/features/courier/` & `CourierDashboard.tsx`)
+
+The Courier Portal (`/courier/dashboard`, `[data-role="COURIER"]`) is a mobile-first Field PWA built strictly on `@/shared/components/ui/` primitives and `design.md` tokens (`48–56px` gloved touch targets, high-contrast typographic stop cards, zero decorative images on stop cards):
+- **Modular Architecture (`src/features/courier/`):**
+  - `courierApi.ts`: React Query hooks for `GET/POST /api/v1/courier/shift`, `GET /api/v1/courier/parcels`, `POST /api/v1/courier/parcels/{id}/start-run`, `POST /api/v1/courier/runs/start-batch`, delivery attempt history, and QR payload extraction (`extractTrackingFromQr`).
+  - `courierStore.ts`: Persisted Zustand preferences (`swiftdrop-courier-prefs`) for active tab, search/status/zone filters, sort mode, Sunlight Contrast Boost, onboarding dismissal, and today's field activity log.
+  - `offlineQueue.ts`: IndexedDB (`swiftdrop-courier-offline-v1`) store for queuing Proof of Delivery and Failure reports offline and auto-flushing on `online` reconnect.
+  - `CourierShell.tsx`: Sticky 56px field header (shift pill, online/offline indicator, sync trigger) + fixed 4-tab thumb-zone bottom navigation (`Stops`, `Scan`, `Activity`, `Shift`) with safe-area inset support and PWA `manifest.webmanifest`.
+  - `StopsTab.tsx` & `StopCard.tsx`: High-volume search, status pills, dynamic zone filter, priority/zone/postal-code/oldest sorting, "Select all assigned" batch start, 1-tap `Call` & `Navigate`, `Start delivery`, `Deliver`, `Failed`, and attempt history.
+  - `QrScannerTab.tsx`: Live camera QR waybill scanner (`jsqr`) with corner-bracket reticle and manual tracking fallback.
+  - `PodDeliverySheet.tsx` & `ReportFailureSheet.tsx`: Full-screen mobile bottom sheets with 1-tap `"Same as recipient"`, JPEG-compressed camera photo capture + DPR-calibrated signature pad, 7 quick-tap failure reason tiles, and 3/3 terminal attempt warnings.
+  - `ActivityTab.tsx` & `ShiftTab.tsx`: Pending offline sync queue, today's activity log, `Start/End shift` with Poka-Yoke confirmation when active `OUT_FOR_DELIVERY` stops remain, Sunlight Contrast Boost toggle, and First-Day Field Guide.
 
 ## Member 6 frontend
 
