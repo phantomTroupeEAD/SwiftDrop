@@ -167,6 +167,15 @@ func (uc *TransitionParcelStatusUseCase) ExecuteTx(ctx context.Context, tx *sql.
 	}
 
 	// 8. Write the appropriate event through the transactional outbox abstraction.
+	// Note: ASSIGNED -> CREATED (dispatcher unassignment before pickup) is initiated by
+	// CancelAssignmentUseCase, which emits courier.unassigned.v1 in the same DB transaction.
+	if historyEntry.FromStatus != nil && *historyEntry.FromStatus == domain.StatusAssigned && cmd.TargetStatus == domain.StatusCreated {
+		return TransitionParcelStatusResult{
+			Parcel:        parcel,
+			StatusHistory: historyEntry,
+		}, nil
+	}
+
 	eventType := EventTypeForStatus(cmd.TargetStatus)
 	if eventType == "" {
 		return TransitionParcelStatusResult{}, fmt.Errorf("unsupported event type for target status %s", cmd.TargetStatus)

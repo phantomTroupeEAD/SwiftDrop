@@ -98,6 +98,12 @@ func TestValidateTransition(t *testing.T) {
 
 		// ASSIGNED transitions
 		{
+			name:    "ASSIGNED to CREATED (unassign before pickup)",
+			from:    StatusAssigned,
+			to:      StatusCreated,
+			wantErr: nil,
+		},
+		{
 			name:    "ASSIGNED to PICKED_UP",
 			from:    StatusAssigned,
 			to:      StatusPickedUp,
@@ -153,6 +159,20 @@ func TestValidateTransition(t *testing.T) {
 		},
 
 		// ATTEMPT_FAILED transitions
+		{
+			name:         "ATTEMPT_FAILED to ASSIGNED with 1 attempt",
+			from:         StatusAttemptFailed,
+			to:           StatusAssigned,
+			attemptCount: 1,
+			wantErr:      nil,
+		},
+		{
+			name:         "ATTEMPT_FAILED to ASSIGNED with 3 attempts (exceeded)",
+			from:         StatusAttemptFailed,
+			to:           StatusAssigned,
+			attemptCount: 3,
+			wantErr:      ErrMaxDeliveryAttemptsExceeded,
+		},
 		{
 			name:         "ATTEMPT_FAILED to OUT_FOR_DELIVERY with 1 attempt",
 			from:         StatusAttemptFailed,

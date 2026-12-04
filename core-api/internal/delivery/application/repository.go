@@ -42,6 +42,11 @@ type CourierManifestItemDTO struct {
 	RecipientPhone       string    `json:"recipient_phone"`
 	DeliveryStreet       string    `json:"delivery_street"`
 	DeliveryCity         string    `json:"delivery_city"`
+	DeliveryPostalCode   string    `json:"delivery_postal_code"`
+	DeliveryLatitude     *float64  `json:"delivery_latitude,omitempty"`
+	DeliveryLongitude    *float64  `json:"delivery_longitude,omitempty"`
+	FallbackLatitude     *float64  `json:"fallback_latitude,omitempty"`
+	FallbackLongitude    *float64  `json:"fallback_longitude,omitempty"`
 	WeightKg             float64   `json:"weight_kg"`
 	HandlingInstructions string    `json:"handling_instructions"`
 	AttemptCount         int       `json:"attempt_count"`

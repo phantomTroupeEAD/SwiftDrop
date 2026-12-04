@@ -295,6 +295,18 @@ func TestAuthService_Register(t *testing.T) {
 		if !result.IsNewUser {
 			t.Error("Expected IsNewUser to be true")
 		}
+		if result.AccessToken == "" {
+			t.Error("Expected AccessToken to be issued on registration")
+		}
+		if result.TokenType != "Bearer" {
+			t.Errorf("Expected TokenType Bearer, got %q", result.TokenType)
+		}
+		if result.ExpiresIn <= 0 {
+			t.Errorf("Expected positive ExpiresIn, got %d", result.ExpiresIn)
+		}
+		if result.RefreshToken == "" {
+			t.Error("Expected RefreshToken to be issued on registration")
+		}
 		// users.id is a UUID column in PostgreSQL: a prefixed ID such as "usr_<hex>" is rejected.
 		if _, err := uuid.Parse(result.User.ID); err != nil {
 			t.Errorf("Expected user ID to be a UUID, got %q", result.User.ID)

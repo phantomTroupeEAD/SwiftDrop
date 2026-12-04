@@ -75,6 +75,36 @@ func (c *S3StorageClient) UploadProofPhoto(ctx context.Context, key string, data
 	return cleanKey, nil
 }
 
+// OpenProofPhoto fetches a stored proof image from S3/R2 using AWS SigV4 authentication.
+func (c *S3StorageClient) OpenProofPhoto(ctx context.Context, key string) (io.ReadCloser, string, error) {
+	cleanKey := strings.TrimLeft(key, "/")
+	if cleanKey == "" || strings.Contains(cleanKey, "..") {
+		return nil, "", fmt.Errorf("invalid storage key: %q", key)
+	}
+
+	reqURL := c.buildURL(cleanKey)
+	req, err := http.NewRequestWithContext(ctx, http.MethodGet, reqURL, nil)
+	if err != nil {
+		return nil, "", fmt.Errorf("failed to create download request: %w", err)
+	}
+	c.signV4Header(req, time.Now().UTC())
+
+	resp, err := c.httpClient.Do(req)
+	if err != nil {
+		return nil, "", fmt.Errorf("failed to download proof from object storage: %w", err)
+	}
+	if resp.StatusCode != http.StatusOK {
+		_ = resp.Body.Close()
+		return nil, "", fmt.Errorf("object storage download failed with status %d", resp.StatusCode)
+	}
+
+	contentType := resp.Header.Get("Content-Type")
+	if contentType == "" {
+		contentType = "image/jpeg"
+	}
+	return resp.Body, contentType, nil
+}
+
 // GeneratePresignedURL generates a presigned URL or public CDN URL with the specified TTL.
 func (c *S3StorageClient) GeneratePresignedURL(ctx context.Context, key string, ttl time.Duration) (string, error) {
 	select {

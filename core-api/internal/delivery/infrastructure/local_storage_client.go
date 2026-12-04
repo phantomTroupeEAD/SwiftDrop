@@ -4,6 +4,7 @@ import (
 	"context"
 	"fmt"
 	"io"
+	"mime"
 	"os"
 	"path/filepath"
 	"strings"
@@ -82,4 +83,30 @@ func (c *LocalStorageClient) GeneratePresignedURL(ctx context.Context, key strin
 
 	cleanKey := strings.TrimLeft(filepath.ToSlash(filepath.Clean(key)), "/")
 	return fmt.Sprintf("%s/%s", c.baseURL, cleanKey), nil
+}
+
+// OpenProofPhoto opens a stored proof photo from local disk with path-traversal protection.
+func (c *LocalStorageClient) OpenProofPhoto(ctx context.Context, key string) (io.ReadCloser, string, error) {
+	select {
+	case <-ctx.Done():
+		return nil, "", ctx.Err()
+	default:
+	}
+
+	cleanKey := filepath.Clean(strings.TrimLeft(key, "/\\"))
+	if cleanKey == "." || cleanKey == "" || strings.Contains(cleanKey, "..") || filepath.IsAbs(cleanKey) {
+		return nil, "", fmt.Errorf("invalid storage key: %q", key)
+	}
+
+	fullPath := filepath.Join(c.baseDir, cleanKey)
+	file, err := os.Open(fullPath)
+	if err != nil {
+		return nil, "", err
+	}
+
+	contentType := mime.TypeByExtension(filepath.Ext(cleanKey))
+	if contentType == "" {
+		contentType = "image/jpeg"
+	}
+	return file, contentType, nil
 }

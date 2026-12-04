@@ -33,3 +33,20 @@ export async function setZoneStatus(token: string | null, id: string, input: Zon
   const res = await request<{ data: Zone }>(token, 'PATCH', `${BASE}/${encodeURIComponent(id)}/status`, input);
   return res.data;
 }
+
+/** Public postal code coverage check (GET /api/v1/zones?postal_code=XXXXX). Returns null when uncovered. */
+export async function lookupZoneByPostalCode(postalCode: string): Promise<{ id: string; code: string; name: string } | null> {
+  try {
+    const res = await request<{ data: { id: string; code: string; name: string } }>(
+      null,
+      'GET',
+      `/api/v1/zones?postal_code=${encodeURIComponent(postalCode)}`,
+    );
+    return res.data;
+  } catch (err) {
+    if (err instanceof ApiError && (err.status === 404 || err.code === 'ZONE_NOT_FOUND')) {
+      return null;
+    }
+    throw err;
+  }
+}

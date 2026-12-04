@@ -82,6 +82,10 @@ type RegisterCustomerCommand struct {
 
 // RegisterResult is returned on successful account creation.
 type RegisterResult struct {
+	AccessToken   string
+	TokenType     string
+	ExpiresIn     int
+	RefreshToken  string
 	User          *domain.User
 	IsNewUser     bool
 	RequiresPhone bool // true when the account was created via Google and phone is not yet set

@@ -1,11 +1,12 @@
 import React, { useCallback, useEffect, useState } from 'react';
-import { BarChart3, RefreshCw } from 'lucide-react';
+import { Download, RefreshCw } from 'lucide-react';
 import { Button } from '@/shared/components/ui/button';
 import { Card, CardContent, CardDescription, CardHeader, CardTitle } from '@/shared/components/ui/card';
 import { Input } from '@/shared/components/ui/input';
 import { Label } from '@/shared/components/ui/label';
 import { Skeleton } from '@/shared/components/ui/skeleton';
 import { Table, TableBody, TableCell, TableHead, TableHeader, TableRow } from '@/shared/components/ui/table';
+import { EmptyStateVector } from '@/shared/components/vectors/TransitVectors';
 import { ApiError } from '../api';
 import { Banner, Busy, FieldError, FieldHint } from '../admin-console/ui';
 import { colomboDate, getDeliveryReport, type DeliveryReport } from './reportsApi';
@@ -48,7 +49,7 @@ function Stat({ label, value, testId }: { label: string; value: string; testId: 
   return (
     <div className="grid gap-1 rounded-md border border-border bg-surface-subtle p-4">
       <span className="text-xs text-text-muted">{label}</span>
-      <span className="font-mono text-2xl font-bold tabular-nums" data-testid={testId}>
+      <span className="font-mono text-2xl font-semibold tabular-nums" data-testid={testId}>
         {value}
       </span>
     </div>
@@ -105,7 +106,7 @@ export const ReportsPanel: React.FC<ReportsPanelProps> = ({ token }) => {
       <CardHeader className="flex-row flex-wrap items-start justify-between gap-3 space-y-0">
         <div className="grid gap-1.5">
           <CardTitle id="reports-title">Deliveries per day</CardTitle>
-          <CardDescription>Delivered, failed and returned parcels for a period. Days are Sri Lanka days and both ends are included.</CardDescription>
+          <CardDescription>Delivered, failed, and returned parcels for a date range (Sri Lanka time)</CardDescription>
         </div>
         <Button
           type="button"
@@ -177,9 +178,35 @@ export const ReportsPanel: React.FC<ReportsPanelProps> = ({ token }) => {
             <Button type="button" variant="outline" onClick={() => preset(7)} disabled={loading} data-testid="reports-last-7-btn">
               Last 7 days
             </Button>
+            <Button type="button" variant="outline" onClick={() => preset(14)} disabled={loading}>
+              Last 14 days
+            </Button>
             <Button type="button" variant="outline" onClick={() => preset(30)} disabled={loading} data-testid="reports-last-30-btn">
               Last 30 days
             </Button>
+            {report && report.days.length > 0 && (
+              <Button
+                type="button"
+                variant="outline"
+                className="ml-auto gap-1.5"
+                onClick={() => {
+                  const lines = [
+                    'date,delivered,failed,returned',
+                    ...report.days.map((d) => `${d.date},${d.delivered},${d.failed},${d.returned}`),
+                  ];
+                  const blob = new Blob([lines.join('\r\n')], { type: 'text/csv;charset=utf-8;' });
+                  const url = URL.createObjectURL(blob);
+                  const a = document.createElement('a');
+                  a.href = url;
+                  a.download = `swiftdrop-report-${report.from}-to-${report.to}.csv`;
+                  a.click();
+                  URL.revokeObjectURL(url);
+                }}
+              >
+                <Download className="size-3.5" strokeWidth={1.5} aria-hidden="true" />
+                Export CSV
+              </Button>
+            )}
           </div>
         </form>
 
@@ -231,14 +258,61 @@ export const ReportsPanel: React.FC<ReportsPanelProps> = ({ token }) => {
               {report.days.length === 0 ? (
                 <div
                   data-testid="reports-empty"
-                  className="flex flex-col items-center gap-2 rounded-md border border-border bg-surface-subtle px-4 py-12 text-center"
+                  className="flex flex-col items-center gap-2 rounded-md border border-border bg-surface-subtle px-4 py-10 text-center"
                 >
-                  <BarChart3 size={24} strokeWidth={2} className="text-text-muted" aria-hidden="true" />
+                  <EmptyStateVector variant="no-parcels" />
                   <CardTitle>No deliveries in this period</CardTitle>
                   <CardDescription>Nothing was delivered, failed or returned between {report.from} and {report.to}. Try a wider period.</CardDescription>
                 </div>
               ) : (
-                <Table aria-label="Deliveries per day" data-testid="reports-table" className="min-w-max">
+                <>
+                  <div className="grid gap-3 rounded-md border border-border bg-surface-subtle p-4" role="region" aria-label="Daily delivery breakdown chart">
+                    <div className="flex flex-wrap items-center justify-between gap-2">
+                      <span className="text-xs font-medium text-text">Daily volume</span>
+                      <div className="flex flex-wrap items-center gap-4 text-xs text-text-muted">
+                        <span className="inline-flex items-center gap-1.5">
+                          <span className="size-2.5 rounded-xs bg-primary" aria-hidden="true" />
+                          Delivered
+                        </span>
+                        <span className="inline-flex items-center gap-1.5">
+                          <span className="size-2.5 rounded-full border border-status-warning-border bg-status-warning-ink" aria-hidden="true" />
+                          Failed
+                        </span>
+                        <span className="inline-flex items-center gap-1.5">
+                          <span className="size-2.5 rotate-45 bg-status-error-ink" aria-hidden="true" />
+                          Returned
+                        </span>
+                      </div>
+                    </div>
+                    {(() => {
+                      const maxTotal = Math.max(1, ...report.days.map((d) => d.delivered + d.failed + d.returned));
+                      return (
+                        <div className="grid gap-2">
+                          {report.days.map((d) => {
+                            const total = d.delivered + d.failed + d.returned;
+                            const delW = Math.round((d.delivered / maxTotal) * 100);
+                            const failW = Math.round((d.failed / maxTotal) * 100);
+                            const retW = Math.round((d.returned / maxTotal) * 100);
+                            return (
+                              <div key={d.date} className="grid grid-cols-[6.5rem_1fr_3.5rem] items-center gap-3">
+                                <span className="truncate font-mono text-xs tabular-nums text-text-muted">
+                                  {d.date}
+                                </span>
+                                <div className="flex h-3 w-full overflow-hidden rounded-sm bg-surface" title={`${prettyDay(d.date)}: ${d.delivered} delivered, ${d.failed} failed, ${d.returned} returned`}>
+                                  {d.delivered > 0 && <div className="h-full bg-primary" style={{ width: `${delW}%` }} />}
+                                  {d.failed > 0 && <div className="h-full bg-status-warning-ink" style={{ width: `${failW}%` }} />}
+                                  {d.returned > 0 && <div className="h-full bg-status-error-ink" style={{ width: `${retW}%` }} />}
+                                </div>
+                                <span className="text-right font-mono text-xs tabular-nums text-text">{total}</span>
+                              </div>
+                            );
+                          })}
+                        </div>
+                      );
+                    })()}
+                  </div>
+
+                  <Table aria-label="Deliveries per day" data-testid="reports-table" className="min-w-max">
                   <TableHeader>
                     <TableRow>
                       <TableHead>Day</TableHead>
@@ -258,6 +332,7 @@ export const ReportsPanel: React.FC<ReportsPanelProps> = ({ token }) => {
                     ))}
                   </TableBody>
                 </Table>
+                </>
               )}
 
               <p className="text-xs text-text-muted" data-testid="reports-period">

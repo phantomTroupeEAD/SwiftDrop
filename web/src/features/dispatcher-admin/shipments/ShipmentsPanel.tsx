@@ -1,28 +1,23 @@
 import React, { useCallback, useEffect, useState } from 'react';
 import {
   ArrowRight,
-  CheckCircle2,
   ChevronLeft,
   ChevronRight,
-  Clock,
+  Download,
   Eye,
-  MapPin,
-  Package,
   RefreshCw,
-  SearchX,
-  Tag,
+  Search,
+  X,
 } from 'lucide-react';
+import { EmptyStateVector } from '@/shared/components/vectors/TransitVectors';
+import { useAuth } from '@/app/providers/AuthContext';
 import { Badge } from '@/shared/components/ui/badge';
 import { Button } from '@/shared/components/ui/button';
 import { Card, CardContent, CardDescription, CardHeader, CardTitle } from '@/shared/components/ui/card';
-import {
-  Dialog,
-  DialogContent,
-  DialogDescription,
-  DialogHeader,
-  DialogTitle,
-} from '@/shared/components/ui/dialog';
+import { Input } from '@/shared/components/ui/input';
 import { Label } from '@/shared/components/ui/label';
+import { NativeSelect } from '@/shared/components/ui/native-select';
+import { UnassignParcelModal } from '../dispatch/UnassignParcelModal';
 import {
   Select,
   SelectContent,
@@ -46,9 +41,14 @@ import {
   getParcelTracking,
   type AuthenticatedTracking,
 } from '../tracking/trackingApi';
+import { ShipmentJourneyDialog } from './ShipmentJourneyDialog';
 import {
+  getDeliveryHistory,
   getParcelHistory,
+  getParcelParticipants,
   listShipments,
+  type DeliveryHistoryData,
+  type ParcelParticipants,
   type ParcelSummary,
   type ShipmentsData,
 } from './shipmentsApi';
@@ -68,12 +68,12 @@ const STATUS_FILTERS: Array<{ id: string; label: string }> = [
   { id: 'CANCELLED', label: 'Cancelled' },
 ];
 
-const STATUS_VARIANT: Record<string, 'success' | 'neutral' | 'warning' | 'error'> = {
+const STATUS_VARIANT: Record<string, 'active' | 'success' | 'neutral' | 'warning' | 'error'> = {
   DELIVERED: 'success',
-  OUT_FOR_DELIVERY: 'neutral',
-  IN_TRANSIT: 'neutral',
-  PICKED_UP: 'neutral',
-  ASSIGNED: 'neutral',
+  OUT_FOR_DELIVERY: 'active',
+  IN_TRANSIT: 'active',
+  PICKED_UP: 'active',
+  ASSIGNED: 'active',
   CREATED: 'neutral',
   ATTEMPT_FAILED: 'warning',
   RETURNED: 'error',
@@ -97,12 +97,14 @@ interface ShipmentsPanelProps {
   onNotice?: (message: string) => void;
 }
 
-export const ShipmentsPanel: React.FC<ShipmentsPanelProps> = ({ token }) => {
+export const ShipmentsPanel: React.FC<ShipmentsPanelProps> = ({ token, onNotice }) => {
+  const { user } = useAuth();
   const [zones, setZones] = useState<ZoneOption[]>([]);
   const [selectedZone, setSelectedZone] = useState<string>(ANY_ZONE);
   const [selectedStatus, setSelectedStatus] = useState<string>('ALL');
+  const [search, setSearch] = useState<string>('');
   const [page, setPage] = useState<number>(1);
-  const pageSize = 20;
+  const [pageSize, setPageSize] = useState<number>(20);
 
   const [loading, setLoading] = useState<boolean>(true);
   const [refreshing, setRefreshing] = useState<boolean>(false);
@@ -114,6 +116,10 @@ export const ShipmentsPanel: React.FC<ShipmentsPanelProps> = ({ token }) => {
   const [journeyLoading, setJourneyLoading] = useState<boolean>(false);
   const [journeyError, setJourneyError] = useState<ApiError | null>(null);
   const [journeyData, setJourneyData] = useState<AuthenticatedTracking | null>(null);
+  const [journeyParticipants, setJourneyParticipants] = useState<ParcelParticipants | null>(null);
+  const [journeyParticipantsError, setJourneyParticipantsError] = useState<string | null>(null);
+  const [journeyDelivery, setJourneyDelivery] = useState<DeliveryHistoryData | null>(null);
+  const [unassignTarget, setUnassignTarget] = useState<ParcelSummary | null>(null);
 
   // Load zone options once on mount
   useEffect(() => {
@@ -171,16 +177,33 @@ export const ShipmentsPanel: React.FC<ShipmentsPanelProps> = ({ token }) => {
     setJourneyLoading(true);
     setJourneyError(null);
     setJourneyData(null);
+    setJourneyParticipants(null);
+    setJourneyParticipantsError(null);
+    setJourneyDelivery(null);
 
     try {
-      try {
-        const tracking = await getParcelTracking(token, parcel.tracking_number);
-        setJourneyData(tracking);
-        return;
-      } catch {
-        // Fallback to Core API authoritative parcel status history (/api/v1/parcels/{id}/history)
-        const histData = await getParcelHistory(token, parcel.id);
-        const mappedTracking: AuthenticatedTracking = {
+      const [histRes, partRes, delRes] = await Promise.allSettled([
+        getParcelHistory(token, parcel.id),
+        getParcelParticipants(token, parcel.id),
+        getDeliveryHistory(token, parcel.id),
+      ]);
+
+      const resolvedParticipants = partRes.status === 'fulfilled' ? partRes.value : null;
+      setJourneyParticipants(resolvedParticipants);
+      if (partRes.status === 'rejected') {
+        const reason = partRes.reason;
+        setJourneyParticipantsError(
+          reason instanceof ApiError
+            ? `Participant details unavailable (${reason.status || reason.code}): ${reason.message}`
+            : 'Participant details could not be loaded.',
+        );
+      }
+      setJourneyDelivery(delRes.status === 'fulfilled' ? delRes.value : null);
+
+      if (histRes.status === 'fulfilled') {
+        const histData = histRes.value;
+        const actorNames = resolvedParticipants?.actor_names ?? {};
+        setJourneyData({
           tracking_number: histData.tracking_number,
           parcel_id: histData.parcel_id,
           status: histData.status,
@@ -190,18 +213,24 @@ export const ShipmentsPanel: React.FC<ShipmentsPanelProps> = ({ token }) => {
             postal_code: parcel.dropoff?.postal_code ?? '',
             zone_id: parcel.destination_zone_id ?? '',
           },
-          milestones: histData.history.map((h) => ({
-            status: h.to_status,
-            description:
-              h.reason ||
-              (h.from_status
-                ? `Transitioned from ${h.from_status} to ${h.to_status}`
-                : 'Shipment created and registered in system'),
-            actor_role: h.actor_role || h.actor_type,
-            timestamp: h.occurred_at,
-          })),
-        };
-        setJourneyData(mappedTracking);
+          milestones: histData.history.map((h) => {
+            const actorName = h.actor_id ? actorNames[h.actor_id] : undefined;
+            const roleLabel = h.actor_role || h.actor_type;
+            return {
+              status: h.to_status,
+              description:
+                h.reason ||
+                (h.from_status
+                  ? `Transitioned from ${h.from_status} to ${h.to_status}`
+                  : 'Shipment created and registered in system'),
+              actor_role: actorName ? `${actorName} (${roleLabel})` : roleLabel,
+              timestamp: h.occurred_at,
+            };
+          }),
+        });
+      } else {
+        const tracking = await getParcelTracking(token, parcel.tracking_number);
+        setJourneyData(tracking);
       }
     } catch (err) {
       setJourneyError(
@@ -217,13 +246,16 @@ export const ShipmentsPanel: React.FC<ShipmentsPanelProps> = ({ token }) => {
   const handleCloseJourney = () => {
     setViewingParcel(null);
     setJourneyData(null);
+    setJourneyParticipants(null);
+    setJourneyParticipantsError(null);
+    setJourneyDelivery(null);
     setJourneyError(null);
   };
 
   const totalPages = data ? Math.max(1, Math.ceil(data.total / pageSize)) : 1;
 
   return (
-    <div className="space-y-6" data-role="DISPATCHER">
+    <div className="min-w-0 space-y-6">
       {error && (
         <Banner
           tone="err"
@@ -242,9 +274,28 @@ export const ShipmentsPanel: React.FC<ShipmentsPanelProps> = ({ token }) => {
         </Banner>
       )}
 
-      {/* Filters Card */}
-      <Card>
-        <CardContent className="pt-6 space-y-4">
+      {/* Unified Shipments Card */}
+      <Card className="min-w-0 rounded-xl border-border">
+        <CardHeader className="space-y-4 border-b border-border-subtle pb-4">
+          <div className="flex flex-wrap items-center justify-between gap-3">
+            <div>
+              <CardTitle className="text-base font-semibold">Parcels</CardTitle>
+              <CardDescription>
+                {data
+                  ? `Showing ${data.items.length === 0 ? 0 : (page - 1) * pageSize + 1} to ${Math.min(
+                      page * pageSize,
+                      data.total,
+                    )} of ${data.total} parcels`
+                  : 'Loading shipments...'}
+              </CardDescription>
+            </div>
+            {refreshing && (
+              <span className="text-xs text-text-muted flex items-center gap-1.5">
+                <Busy label="Updating shipments..." />
+              </span>
+            )}
+          </div>
+
           <div className="flex flex-col gap-4 lg:flex-row lg:items-center lg:justify-between">
             {/* Status Tabs */}
             <div className="flex flex-wrap items-center gap-1.5" role="tablist" aria-label="Shipment status filter">
@@ -272,8 +323,30 @@ export const ShipmentsPanel: React.FC<ShipmentsPanelProps> = ({ token }) => {
               })}
             </div>
 
-            {/* Zone Filter & Refresh */}
-            <div className="flex items-center gap-2">
+            {/* Zone Filter, Page Size, Export & Refresh */}
+            <div className="flex flex-wrap items-center gap-2">
+              <div className="relative w-full sm:w-56">
+                <Search className="pointer-events-none absolute left-3 top-1/2 size-4 -translate-y-1/2 text-text-subtle" strokeWidth={1.5} />
+                <Input
+                  value={search}
+                  onChange={(e) => setSearch(e.target.value)}
+                  placeholder="Filter by tracking # or city"
+                  className="h-9 pl-9 pr-8 text-xs"
+                  aria-label="Filter shipments"
+                />
+                {search && (
+                  <Button
+                    type="button"
+                    variant="ghost"
+                    size="icon"
+                    onClick={() => setSearch('')}
+                    className="absolute right-1 top-1/2 size-7 -translate-y-1/2 rounded-full"
+                    aria-label="Clear search"
+                  >
+                    <X className="size-3.5" strokeWidth={1.5} />
+                  </Button>
+                )}
+              </div>
               <Label htmlFor="zone-select" className="text-xs font-medium text-text-muted whitespace-nowrap">
                 Zone:
               </Label>
@@ -284,7 +357,7 @@ export const ShipmentsPanel: React.FC<ShipmentsPanelProps> = ({ token }) => {
                   setPage(1);
                 }}
               >
-                <SelectTrigger id="zone-select" className="h-9 text-xs touch:min-h-[44px] min-w-[150px]">
+                <SelectTrigger id="zone-select" className="h-9 text-xs min-w-36">
                   <SelectValue placeholder="All zones" />
                 </SelectTrigger>
                 <SelectContent>
@@ -296,42 +369,69 @@ export const ShipmentsPanel: React.FC<ShipmentsPanelProps> = ({ token }) => {
                   ))}
                 </SelectContent>
               </Select>
+              <NativeSelect
+                aria-label="Rows per page"
+                value={String(pageSize)}
+                onChange={(e) => {
+                  setPageSize(Number(e.target.value));
+                  setPage(1);
+                }}
+                className="h-9 min-h-0 w-auto text-xs"
+              >
+                <option value="20">20 / page</option>
+                <option value="50">50 / page</option>
+                <option value="100">100 / page</option>
+              </NativeSelect>
+              {data && data.items.length > 0 && (
+                <Button
+                  type="button"
+                  variant="outline"
+                  size="sm"
+                  className="gap-1.5"
+                  onClick={() => {
+                    const headers = ['tracking_number', 'status', 'origin_zone', 'destination_zone', 'dropoff_city', 'weight_kg', 'created_at'];
+                    const esc = (v: string) => `"${v.replace(/"/g, '""')}"`;
+                    const lines = [
+                      headers.join(','),
+                      ...data.items.map((p) =>
+                        [
+                          p.tracking_number,
+                          p.status,
+                          p.origin_zone_id ?? '',
+                          p.destination_zone_id ?? '',
+                          p.dropoff?.city ?? '',
+                          String(p.weight?.actual_kg ?? ''),
+                          p.created_at,
+                        ]
+                          .map(esc)
+                          .join(','),
+                      ),
+                    ];
+                    const blob = new Blob([lines.join('\r\n')], { type: 'text/csv;charset=utf-8;' });
+                    const url = URL.createObjectURL(blob);
+                    const a = document.createElement('a');
+                    a.href = url;
+                    a.download = 'swiftdrop-shipments.csv';
+                    a.click();
+                    URL.revokeObjectURL(url);
+                  }}
+                >
+                  <Download size={14} strokeWidth={1.5} aria-hidden="true" />
+                  <span className="hidden sm:inline">Export CSV</span>
+                </Button>
+              )}
               <Button
                 variant="outline"
                 size="sm"
                 onClick={() => void loadShipments(true)}
                 disabled={loading || refreshing}
-                className="flex items-center gap-1.5 touch:min-h-[44px]"
+                className="flex items-center gap-1.5"
                 aria-label="Refresh shipments"
               >
-                <RefreshCw size={14} className={refreshing ? 'animate-spin' : ''} aria-hidden="true" />
+                <RefreshCw size={14} strokeWidth={1.5} className={refreshing ? 'animate-spin' : ''} aria-hidden="true" />
                 <span className="hidden sm:inline">Refresh</span>
               </Button>
             </div>
-          </div>
-        </CardContent>
-      </Card>
-
-      {/* Parcels Table Card */}
-      <Card>
-        <CardHeader className="pb-3">
-          <div className="flex items-center justify-between">
-            <div>
-              <CardTitle className="text-base font-semibold">Parcels</CardTitle>
-              <CardDescription>
-                {data
-                  ? `Showing ${data.items.length === 0 ? 0 : (page - 1) * pageSize + 1} to ${Math.min(
-                      page * pageSize,
-                      data.total,
-                    )} of ${data.total} parcels`
-                  : 'Loading shipments...'}
-              </CardDescription>
-            </div>
-            {refreshing && (
-              <span className="text-xs text-text-muted flex items-center gap-1.5">
-                <Busy label="Updating shipments..." />
-              </span>
-            )}
           </div>
         </CardHeader>
         <CardContent className="p-0">
@@ -344,12 +444,10 @@ export const ShipmentsPanel: React.FC<ShipmentsPanelProps> = ({ token }) => {
               <Skeleton className="h-10 w-full" />
             </div>
           ) : !data || data.items.length === 0 ? (
-            <div className="p-12 text-center">
-              <div className="mx-auto flex h-12 w-12 items-center justify-center rounded-full bg-surface-subtle text-text-muted">
-                <SearchX size={24} aria-hidden="true" />
-              </div>
-              <h3 className="mt-3 text-sm font-semibold text-text">No shipments found</h3>
-              <p className="mt-1 text-sm text-text-muted">
+            <div className="flex flex-col items-center gap-2 p-10 text-center">
+              <EmptyStateVector variant={selectedStatus !== 'ALL' || selectedZone !== ANY_ZONE ? 'no-route-match' : 'no-parcels'} />
+              <h3 className="mt-2 text-sm font-semibold text-text">No shipments found</h3>
+              <p className="mt-1 max-w-md text-sm text-text-muted">
                 {selectedStatus !== 'ALL' || selectedZone !== ANY_ZONE
                   ? 'No parcels match the current status and zone filters. Try selecting a different filter.'
                   : 'No parcels have been created in the system yet.'}
@@ -360,27 +458,35 @@ export const ShipmentsPanel: React.FC<ShipmentsPanelProps> = ({ token }) => {
               <Table>
                 <TableHeader>
                   <TableRow>
-                    <TableHead>Tracking #</TableHead>
-                    <TableHead>Status</TableHead>
-                    <TableHead>Route (Origin &rarr; Destination)</TableHead>
-                    <TableHead>Recipient</TableHead>
-                    <TableHead>Service & Fee</TableHead>
-                    <TableHead>Created</TableHead>
-                    <TableHead className="text-right">Action</TableHead>
+                    <TableHead className="px-3">Tracking #</TableHead>
+                    <TableHead className="px-3">Status</TableHead>
+                    <TableHead className="px-3">Route</TableHead>
+                    <TableHead className="px-3">Recipient</TableHead>
+                    <TableHead className="px-3">Fee</TableHead>
+                    <TableHead className="px-3">Created</TableHead>
+                    <TableHead className="px-3 text-right">Action</TableHead>
                   </TableRow>
                 </TableHeader>
                 <TableBody>
-                  {data.items.map((parcel) => (
+                  {data.items
+                    .filter((parcel) => {
+                      const q = search.trim().toLowerCase();
+                      if (!q) return true;
+                      return `${parcel.tracking_number} ${parcel.dropoff?.contact_name ?? ''} ${parcel.dropoff?.city ?? ''} ${parcel.destination_zone_id ?? ''}`
+                        .toLowerCase()
+                        .includes(q);
+                    })
+                    .map((parcel) => (
                     <TableRow key={parcel.id}>
-                      <TableCell className="font-mono text-xs font-semibold tabular-nums text-text">
+                      <TableCell className="px-3 font-mono text-xs font-semibold tabular-nums text-text">
                         {parcel.tracking_number}
                       </TableCell>
-                      <TableCell>
+                      <TableCell className="px-3">
                         <Badge variant={STATUS_VARIANT[parcel.status] ?? 'neutral'}>
                           {humanizeStatus(parcel.status)}
                         </Badge>
                       </TableCell>
-                      <TableCell>
+                      <TableCell className="px-3">
                         <div className="text-xs space-y-0.5">
                           <div className="flex items-center gap-1 text-text font-medium">
                             <span>{parcel.origin_zone_id}</span>
@@ -394,13 +500,13 @@ export const ShipmentsPanel: React.FC<ShipmentsPanelProps> = ({ token }) => {
                           </div>
                         </div>
                       </TableCell>
-                      <TableCell>
+                      <TableCell className="px-3">
                         <div className="text-xs space-y-0.5">
                           <div className="font-medium text-text">{parcel.recipient_name}</div>
                           <div className="text-text-muted tabular-nums">{parcel.recipient_phone}</div>
                         </div>
                       </TableCell>
-                      <TableCell>
+                      <TableCell className="px-3">
                         <div className="text-xs space-y-0.5">
                           <div className="font-medium text-text">{parcel.service_level}</div>
                           <div className="text-text-muted tabular-nums">
@@ -408,19 +514,32 @@ export const ShipmentsPanel: React.FC<ShipmentsPanelProps> = ({ token }) => {
                           </div>
                         </div>
                       </TableCell>
-                      <TableCell className="text-xs text-text-muted whitespace-nowrap tabular-nums">
+                      <TableCell className="px-3 text-xs text-text-muted whitespace-nowrap tabular-nums">
                         {formatWhen(parcel.created_at)}
                       </TableCell>
-                      <TableCell className="text-right">
-                        <Button
-                          variant="outline"
-                          size="sm"
-                          className="touch:min-h-[44px] text-xs flex items-center gap-1.5 ml-auto"
-                          onClick={() => void handleOpenJourney(parcel)}
-                        >
-                          <Eye size={14} aria-hidden="true" />
-                          <span>View Journey</span>
-                        </Button>
+                      <TableCell className="px-3 text-right">
+                        <div className="flex items-center justify-end gap-1.5">
+                          {parcel.status === 'ASSIGNED' && (
+                            <Button
+                              variant="outline"
+                              size="sm"
+                              className="touch:min-h-[44px] text-xs"
+                              onClick={() => setUnassignTarget(parcel)}
+                              data-testid="shipments-unassign-btn"
+                            >
+                              Unassign
+                            </Button>
+                          )}
+                          <Button
+                            variant="outline"
+                            size="sm"
+                            className="touch:min-h-[44px] text-xs flex items-center gap-1.5"
+                            onClick={() => void handleOpenJourney(parcel)}
+                          >
+                            <Eye size={14} aria-hidden="true" />
+                            <span>Journey</span>
+                          </Button>
+                        </div>
                       </TableCell>
                     </TableRow>
                   ))}
@@ -463,135 +582,33 @@ export const ShipmentsPanel: React.FC<ShipmentsPanelProps> = ({ token }) => {
         </CardContent>
       </Card>
 
-      {/* Milestone Journey Dialog */}
-      <Dialog open={!!viewingParcel} onOpenChange={(open) => !open && handleCloseJourney()}>
-        <DialogContent className="max-w-2xl max-h-[85vh] overflow-y-auto">
-          <DialogHeader>
-            <div className="flex items-center gap-2">
-              <DialogTitle className="text-lg font-bold">
-                Shipment Journey
-              </DialogTitle>
-              {viewingParcel && (
-                <Badge variant={STATUS_VARIANT[viewingParcel.status] ?? 'neutral'}>
-                  {humanizeStatus(viewingParcel.status)}
-                </Badge>
-              )}
-            </div>
-            <DialogDescription className="font-mono text-xs tabular-nums text-text-muted">
-              {viewingParcel?.tracking_number}
-            </DialogDescription>
-          </DialogHeader>
+      <ShipmentJourneyDialog
+        parcel={viewingParcel}
+        zones={zones}
+        isAdmin={user?.role === 'ADMIN'}
+        loading={journeyLoading}
+        error={journeyError}
+        tracking={journeyData}
+        participants={journeyParticipants}
+        participantsError={journeyParticipantsError}
+        deliveryHistory={journeyDelivery}
+        onRetry={() => viewingParcel && void handleOpenJourney(viewingParcel)}
+        onClose={handleCloseJourney}
+      />
 
-          {journeyLoading ? (
-            <div className="py-8 text-center space-y-3">
-              <Busy label="Loading tracking timeline..." />
-            </div>
-          ) : journeyError ? (
-            <Banner
-              tone="err"
-              action={
-                <Button
-                  variant="outline"
-                  size="sm"
-                  onClick={() => viewingParcel && void handleOpenJourney(viewingParcel)}
-                  className="touch:min-h-[44px] text-xs"
-                >
-                  Retry
-                </Button>
-              }
-            >
-              {journeyError.message}
-            </Banner>
-          ) : journeyData ? (
-            <div className="space-y-6 pt-2">
-              {/* Destination & Routing Overview */}
-              <div className="grid grid-cols-1 gap-3 sm:grid-cols-3">
-                <div className="rounded-md border border-border bg-surface-subtle p-3">
-                  <div className="flex items-center gap-1.5 text-xs font-medium text-text-muted">
-                    <MapPin size={14} aria-hidden="true" /> City
-                  </div>
-                  <div className="mt-1 text-sm font-semibold text-text">
-                    {journeyData.destination.city || 'Not specified'}
-                  </div>
-                </div>
-
-                <div className="rounded-md border border-border bg-surface-subtle p-3">
-                  <div className="flex items-center gap-1.5 text-xs font-medium text-text-muted">
-                    <Tag size={14} aria-hidden="true" /> Postal Code
-                  </div>
-                  <div className="mt-1 font-mono text-sm font-semibold tabular-nums text-text">
-                    {journeyData.destination.postal_code || '—'}
-                  </div>
-                </div>
-
-                <div className="rounded-md border border-border bg-surface-subtle p-3">
-                  <div className="flex items-center gap-1.5 text-xs font-medium text-text-muted">
-                    <Package size={14} aria-hidden="true" /> Routing Zone
-                  </div>
-                  <div className="mt-1 font-mono text-sm font-semibold tabular-nums text-text">
-                    {journeyData.destination.zone_id || '—'}
-                  </div>
-                </div>
-              </div>
-
-              {/* Milestones timeline */}
-              <div>
-                <h4 className="text-sm font-semibold text-text mb-3">Milestone Timeline</h4>
-                {journeyData.milestones.length === 0 ? (
-                  <p className="text-sm text-text-muted">No milestone history available for this shipment.</p>
-                ) : (
-                  <ol className="relative border-l border-border pl-6 space-y-6" aria-label="Tracking milestones">
-                    {journeyData.milestones.map((m, index) => {
-                      const isLatest = index === journeyData.milestones.length - 1;
-                      return (
-                        <li key={`${m.status}-${m.timestamp}-${index}`} className="relative">
-                          <span
-                            className={`absolute -left-[31px] mt-1 flex h-4 w-4 items-center justify-center rounded-full border border-border ${
-                              isLatest ? 'bg-primary text-primary-foreground' : 'bg-surface text-text-muted'
-                            }`}
-                            aria-hidden="true"
-                          >
-                            <CheckCircle2 size={10} strokeWidth={2.5} />
-                          </span>
-
-                          <div className="flex flex-wrap items-center justify-between gap-2">
-                            <div className="flex flex-wrap items-center gap-2">
-                              <span className="font-semibold text-xs text-text">
-                                {humanizeStatus(m.status)}
-                              </span>
-                              <Badge variant={STATUS_VARIANT[m.status] ?? 'neutral'}>
-                                {m.status}
-                              </Badge>
-                              {m.actor_role && (
-                                <span className="rounded bg-surface-subtle px-1.5 py-0.5 text-xs text-text-muted">
-                                  By {m.actor_role}
-                                </span>
-                              )}
-                              {m.reason_code && (
-                                <Badge variant="warning">
-                                  {m.reason_code}
-                                </Badge>
-                              )}
-                            </div>
-                            <div className="flex items-center gap-1 font-mono text-xs tabular-nums text-text-muted">
-                              <Clock size={12} aria-hidden="true" />
-                              {formatWhen(m.timestamp)}
-                            </div>
-                          </div>
-
-                          <p className="mt-1 text-xs text-text-muted">
-                            {m.description}
-                          </p>
-                        </li>
-                      );
-                    })}
-                  </ol>
-                )}
-              </div>
-            </div>
-          ) : null}
-        </DialogContent>
-      </Dialog>
+      {unassignTarget && (
+        <UnassignParcelModal
+          token={token}
+          parcelId={unassignTarget.id}
+          trackingNumber={unassignTarget.tracking_number}
+          onClose={() => setUnassignTarget(null)}
+          onDone={(msg) => {
+            setUnassignTarget(null);
+            onNotice?.(msg);
+            void loadShipments(false);
+          }}
+        />
+      )}
     </div>
   );
 };

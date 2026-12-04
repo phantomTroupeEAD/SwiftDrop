@@ -21,7 +21,7 @@ export interface CourierLoad {
 
 export interface CourierCreateInput {
   user_id: string;
-  employee_code: string;
+  employee_code?: string;
   vehicle_type: VehicleType;
   /** 0 means "use the vehicle's default capacity". */
   max_capacity: number;
@@ -77,8 +77,38 @@ export async function listCouriers(token: string | null, zoneId?: string): Promi
   return (res.data ?? []).map(normalizeCourier);
 }
 
+export async function overrideCourierShift(
+  token: string | null,
+  courierId: string,
+  targetStatus: 'ON_SHIFT' | 'OFF_SHIFT' | 'ON_BREAK',
+): Promise<{ courier_id: string; new_status: string }> {
+  const res = await request<{ data: { courier_id: string; new_status: string } }>(
+    token,
+    'POST',
+    '/api/v1/courier/shift',
+    { body: { courier_id: courierId, target_status: targetStatus } },
+  );
+  return res.data;
+}
+
 export async function registerCourier(token: string | null, input: CourierCreateInput): Promise<CourierProfile> {
   const res = await request<{ data: CourierProfile }>(token, 'POST', '/api/v1/dispatch/couriers', input);
+  return res.data;
+}
+
+export interface OnboardCourierInput {
+  email: string;
+  password: string;
+  display_name: string;
+  phone?: string;
+  employee_code?: string;
+  vehicle_type: VehicleType;
+  max_capacity: number;
+  current_zone_id: string;
+}
+
+export async function onboardCourier(token: string | null, input: OnboardCourierInput): Promise<CourierProfile> {
+  const res = await request<{ data: CourierProfile }>(token, 'POST', '/api/v1/dispatch/couriers/onboard', input);
   return res.data;
 }
 
@@ -105,4 +135,65 @@ export interface ZoneOption {
 export async function listZoneOptions(): Promise<ZoneOption[]> {
   const res = await request<{ data: ZoneOption[] | null }>(null, 'GET', '/api/v1/zones');
   return res.data ?? [];
+}
+
+export type CourierParcelCategory = 'ALL' | 'ASSIGNED' | 'DELIVERING' | 'DELIVERED' | 'CANCELLED';
+
+export interface CourierParcelItem {
+  parcel_id: string;
+  tracking_number: string;
+  parcel_status: string;
+  assignment_status: string;
+  category: Exclude<CourierParcelCategory, 'ALL'>;
+  recipient_name: string;
+  recipient_city: string;
+  weight_kg: number;
+  assigned_at: string;
+  ended_at?: string | null;
+  notes?: string;
+}
+
+export interface CourierParcelsSummary {
+  assigned: number;
+  delivering: number;
+  delivered: number;
+  cancelled: number;
+  total: number;
+}
+
+export interface CourierParcelsPage {
+  courier: {
+    courier_id: string;
+    name: string;
+    employee_code: string;
+    current_zone_id: string;
+    active_assignments: number;
+    max_capacity: number;
+    status: string;
+    vehicle_type: string;
+  };
+  summary: CourierParcelsSummary;
+  items: CourierParcelItem[];
+  page: number;
+  per_page: number;
+  total_items: number;
+}
+
+export async function getCourierParcels(
+  token: string | null,
+  courierId: string,
+  params: { category?: CourierParcelCategory; q?: string; page?: number; perPage?: number } = {},
+): Promise<CourierParcelsPage> {
+  const sp = new URLSearchParams();
+  if (params.category && params.category !== 'ALL') sp.set('category', params.category);
+  if (params.q?.trim()) sp.set('q', params.q.trim());
+  if (params.page) sp.set('page', String(params.page));
+  if (params.perPage) sp.set('per_page', String(params.perPage));
+  const qs = sp.toString();
+  const res = await request<{ data: CourierParcelsPage }>(
+    token,
+    'GET',
+    `/api/v1/dispatch/couriers/${encodeURIComponent(courierId)}/parcels${qs ? `?${qs}` : ''}`,
+  );
+  return res.data;
 }

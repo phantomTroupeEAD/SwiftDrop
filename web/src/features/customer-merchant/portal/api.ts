@@ -64,8 +64,22 @@ export async function portalRequest<T>(path: string, options: RequestOptions = {
 
   const envelope = await response.json().catch(() => null);
   if (!response.ok) {
-
-    throw new PortalError(friendlyApiError(response, envelope?.error?.code), response.status);
+    let serverMessage: string | undefined;
+    if (response.status >= 400 && response.status < 500 && envelope?.error) {
+      const details = Array.isArray(envelope.error.details)
+        ? envelope.error.details
+            .map((d: { field?: string; issue?: string }) =>
+              d?.issue ? (d.field ? `${d.field}: ${d.issue}` : d.issue) : '',
+            )
+            .filter(Boolean)
+            .join('; ')
+        : '';
+      if (details) serverMessage = details;
+      else if (typeof envelope.error.message === 'string' && envelope.error.message.trim()) {
+        serverMessage = envelope.error.message.trim();
+      }
+    }
+    throw new PortalError(friendlyApiError(response, envelope?.error?.code, serverMessage), response.status);
   }
   if (!envelope || !Object.prototype.hasOwnProperty.call(envelope, 'data')) {
     if (options.allowUnwrapped && envelope && typeof envelope === 'object') return envelope as T;
@@ -79,5 +93,63 @@ export function errorMessage(error: unknown) {
 }
 
 export function statusLabel(status: string) {
-  return status.toLowerCase().replace(/_/g, ' ');
+  const clean = status.toLowerCase().replace(/_/g, ' ').trim();
+  return clean ? clean.charAt(0).toUpperCase() + clean.slice(1) : '';
+}
+
+const ZONE_LABELS: Record<string, string> = {
+  ZONE_COLOMBO_01: 'Colombo Central',
+  ZONE_COLOMBO_02: 'Colombo South',
+  ZONE_COLOMBO_03: 'Colombo East',
+  ZONE_NEGOMBO_01: 'Negombo',
+  ZONE_KANDY_01: 'Kandy',
+  ZONE_GALLE_01: 'Galle',
+  ZONE_AMPARA_01: 'Ampara',
+  ZONE_ANURADHAPURA_01: 'Anuradhapura',
+  ZONE_BATTICALOA_01: 'Batticaloa',
+};
+
+export function formatZoneName(zoneId?: string): string {
+  if (!zoneId) return '';
+  if (ZONE_LABELS[zoneId]) return ZONE_LABELS[zoneId];
+  return zoneId
+    .replace(/^ZONE_/, '')
+    .replace(/_\d+$/, '')
+    .toLowerCase()
+    .replace(/_/g, ' ')
+    .replace(/\b\w/g, c => c.toUpperCase());
+}
+
+export function formatVehicleType(vehicle?: string): string {
+  if (!vehicle) return '';
+  const lower = vehicle.toLowerCase().replace(/_/g, ' ').trim();
+  return lower ? lower.charAt(0).toUpperCase() + lower.slice(1) : '';
+}
+
+const FAILURE_REASON_LABELS: Record<string, string> = {
+  RECIPIENT_UNAVAILABLE: 'Recipient was unavailable at the doorstep',
+  CUSTOMER_REQUESTED_RESCHEDULE: 'Customer requested a delivery reschedule',
+  ACCESS_RESTRICTED: 'Access to the delivery location was restricted',
+  INVALID_ADDRESS: 'Delivery address could not be located',
+  REFUSED_BY_RECIPIENT: 'Parcel was refused by the recipient',
+  DAMAGED_IN_TRANSIT: 'Parcel reported damaged in transit',
+};
+
+export function formatFailureReason(code?: string): string {
+  if (!code) return '';
+  const key = code.toUpperCase().trim();
+  if (key === 'OTHER') return '';
+  if (FAILURE_REASON_LABELS[key]) return FAILURE_REASON_LABELS[key];
+  return statusLabel(code);
+}
+
+export function formatWeightKg(kg: number): string {
+  if (!Number.isFinite(kg)) return '—';
+  return `${Number(kg.toFixed(2))} kg`;
+}
+
+export function extractTrackingNumber(text?: string | null): string | undefined {
+  if (!text) return undefined;
+  const match = text.toUpperCase().match(/\bSD-\d{8}-[A-Z0-9]{6}\b/);
+  return match?.[0];
 }

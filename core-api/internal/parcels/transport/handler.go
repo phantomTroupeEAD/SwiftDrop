@@ -26,11 +26,15 @@ const maxParcelBodyBytes int64 = 64 * 1024
 
 // Handler exposes HTTP REST handlers for the parcels module.
 type Handler struct {
-	bookUseCase        *application.BookParcelUseCase
-	getParcelUseCase   *application.GetParcelUseCase
-	getHistoryUseCase  *application.GetParcelHistoryUseCase
-	listParcelsUseCase *application.ListParcelsUseCase
-	merchantReader     application.MerchantReader
+	bookUseCase           *application.BookParcelUseCase
+	getParcelUseCase      *application.GetParcelUseCase
+	getHistoryUseCase     *application.GetParcelHistoryUseCase
+	listParcelsUseCase    *application.ListParcelsUseCase
+	merchantReader        application.MerchantReader
+	deliverySummaryReader application.DeliverySummaryReader
+	proofObjectReader     application.ProofObjectReader
+	postalCentroidReader  application.PostalCentroidReader
+	mapLinkClient         *http.Client
 }
 
 // NewHandler constructs a parcels HTTP Handler with required use cases and merchant reader ports.
@@ -64,6 +68,24 @@ func NewHandler(
 		listParcelsUseCase: listParcelsUseCase,
 		merchantReader:     merchantReader,
 	}, nil
+}
+
+// WithDeliverySummaryReader attaches an optional read-only courier & delivery proof summary reader.
+func (h *Handler) WithDeliverySummaryReader(reader application.DeliverySummaryReader) *Handler {
+	h.deliverySummaryReader = reader
+	return h
+}
+
+// WithProofObjectReader attaches an optional storage reader for streaming proof-of-delivery photos.
+func (h *Handler) WithProofObjectReader(reader application.ProofObjectReader) *Handler {
+	h.proofObjectReader = reader
+	return h
+}
+
+// WithPostalCentroidReader attaches an optional reader for nearest Sri Lankan postal-code lookup.
+func (h *Handler) WithPostalCentroidReader(reader application.PostalCentroidReader) *Handler {
+	h.postalCentroidReader = reader
+	return h
 }
 
 type httpErrorSpec struct {
@@ -198,7 +220,87 @@ func (h *Handler) GetParcel(w http.ResponseWriter, r *http.Request) {
 		return
 	}
 
-	_ = httpx.WriteData(w, http.StatusOK, NewParcelResponse(parcel))
+	resp := NewParcelResponse(parcel)
+	if h.deliverySummaryReader != nil {
+		if summary, sumErr := h.deliverySummaryReader.GetSummary(r.Context(), parcel.ID, parcel.Status); sumErr == nil {
+			resp.Courier = summary.Courier
+			resp.Delivery = summary.Delivery
+		}
+	}
+
+	_ = httpx.WriteData(w, http.StatusOK, resp)
+}
+
+// GetParcelProof godoc
+// @Summary      Download parcel proof-of-delivery photo
+// @Description  Streams the proof-of-delivery photo from object storage for an authorized customer, merchant, dispatcher, or admin.
+// @Tags         parcels
+// @Produce      image/jpeg
+// @Security     BearerAuth
+// @Param        id path string true "Parcel UUID"
+// @Success      200 {file} binary "Proof-of-delivery image"
+// @Failure      400 {object} httpx.ErrorEnvelope "Invalid parcel UUID"
+// @Failure      401 {object} httpx.ErrorEnvelope "Unauthorized"
+// @Failure      403 {object} httpx.ErrorEnvelope "Forbidden"
+// @Failure      404 {object} httpx.ErrorEnvelope "Parcel or proof photo not found"
+// @Router       /api/v1/parcels/{id}/proof [get]
+func (h *Handler) GetParcelProof(w http.ResponseWriter, r *http.Request) {
+	principal, errSpec := requireAuthenticatedPrincipal(r.Context())
+	if errSpec != nil {
+		writeErrorSpec(w, r, *errSpec)
+		return
+	}
+
+	parcel, err := h.getParcelUseCase.Execute(r.Context(), application.GetParcelQuery{
+		ParcelID: strings.TrimSpace(r.PathValue("id")),
+		Caller:   callerContextFromPrincipal(principal),
+	})
+	if err != nil {
+		writeParcelError(w, r, err)
+		return
+	}
+
+	if h.deliverySummaryReader == nil {
+		httpx.WriteError(w, r, http.StatusNotFound, "PROOF_NOT_FOUND", "Proof is not available.")
+		return
+	}
+
+	src, err := h.deliverySummaryReader.GetProofSource(r.Context(), parcel.ID)
+	if err != nil {
+		httpx.WriteError(w, r, http.StatusNotFound, "PROOF_NOT_FOUND", "Proof is not available.")
+		return
+	}
+
+	if len(src.InlineData) > 0 {
+		w.Header().Set("Content-Type", src.ContentType)
+		w.Header().Set("X-Content-Type-Options", "nosniff")
+		w.Header().Set("Content-Security-Policy", "sandbox")
+		w.Header().Set("Cache-Control", "private, max-age=300")
+		w.WriteHeader(http.StatusOK)
+		_, _ = w.Write(src.InlineData)
+		return
+	}
+
+	if h.proofObjectReader == nil || src.Key == "" {
+		httpx.WriteError(w, r, http.StatusNotFound, "PROOF_NOT_FOUND", "Proof photo is not available.")
+		return
+	}
+
+	rc, contentType, err := h.proofObjectReader.OpenProofPhoto(r.Context(), src.Key)
+	if err != nil {
+		httpx.WriteError(w, r, http.StatusNotFound, "PROOF_NOT_FOUND", "Proof photo is not available.")
+		return
+	}
+	defer rc.Close()
+
+	if contentType == "" {
+		contentType = "image/jpeg"
+	}
+	w.Header().Set("Content-Type", contentType)
+	w.Header().Set("X-Content-Type-Options", "nosniff")
+	w.Header().Set("Cache-Control", "private, max-age=300")
+	w.WriteHeader(http.StatusOK)
+	_, _ = io.Copy(w, rc)
 }
 
 // GetParcelReceipt returns the accepted booking price to authorized callers.
@@ -504,6 +606,8 @@ func toAddressDTO(a AddressRequest) application.AddressDTO {
 		PostalCode:   a.PostalCode,
 		ZoneID:       a.ZoneID,
 		Instructions: a.Instructions,
+		Latitude:     a.Latitude,
+		Longitude:    a.Longitude,
 	}
 }
 

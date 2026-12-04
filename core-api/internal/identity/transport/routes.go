@@ -42,8 +42,12 @@ func RegisterAdminRoutes(mux *http.ServeMux, adminHandler *AdminHandler, securit
 	// ── Admin Governance Endpoints (RoleAdmin Only) ──────────────────────────
 	// List users with role filtering & pagination
 	mux.Handle("GET /api/v1/admin/users", adminGuard(adminHandler.ListUsers))
+	// Create a new user account with an explicit role
+	mux.Handle("POST /api/v1/admin/users", adminGuard(adminHandler.CreateUser))
 	// Promote or reassign user role & merchant tenant ID
 	mux.Handle("PUT /api/v1/admin/users/{id}/role", adminGuard(adminHandler.UpdateRole))
 	// Suspend or reactivate user account
 	mux.Handle("PUT /api/v1/admin/users/{id}/status", adminGuard(adminHandler.UpdateStatus))
+	// Soft-delete user account
+	mux.Handle("DELETE /api/v1/admin/users/{id}", adminGuard(adminHandler.DeleteUser))
 }

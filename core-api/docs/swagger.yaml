@@ -156,6 +156,21 @@ definitions:
       version:
         type: integer
     type: object
+  github_com_swiftdrop_core-api_internal_dispatch_application.AssignmentResultDTO:
+    properties:
+      assigned_at:
+        type: string
+      assigned_by:
+        type: string
+      assignment_id:
+        type: string
+      courier_id:
+        type: string
+      parcel_id:
+        type: string
+      status:
+        type: string
+    type: object
   github_com_swiftdrop_core-api_internal_identity_domain.Role:
     enum:
     - ADMIN
@@ -174,10 +189,12 @@ definitions:
     enum:
     - ACTIVE
     - SUSPENDED
+    - DELETED
     type: string
     x-enum-varnames:
     - StatusActive
     - StatusSuspended
+    - StatusDeleted
   github_com_swiftdrop_core-api_internal_identity_transport.ErrorDetail:
     properties:
       field:
@@ -366,6 +383,66 @@ definitions:
       data:
         $ref: '#/definitions/internal_notifications_transport.UnreadCountResponse'
     type: object
+  internal_dispatch_transport.CourierProfileResponse:
+    properties:
+      created_at:
+        type: string
+      current_zone_id:
+        type: string
+      employee_code:
+        type: string
+      is_active:
+        type: boolean
+      max_capacity:
+        type: integer
+      status:
+        type: string
+      user_id:
+        type: string
+      vehicle_type:
+        type: string
+    type: object
+  internal_dispatch_transport.OnboardCourierRequest:
+    properties:
+      current_zone_id:
+        type: string
+      display_name:
+        type: string
+      email:
+        type: string
+      employee_code:
+        type: string
+      max_capacity:
+        type: integer
+      password:
+        type: string
+      phone:
+        type: string
+      vehicle_type:
+        type: string
+    type: object
+  internal_dispatch_transport.ReassignCourierRequest:
+    properties:
+      courier_id:
+        type: string
+      reason:
+        type: string
+    type: object
+  internal_identity_transport.CreateUserRequest:
+    properties:
+      display_name:
+        type: string
+      email:
+        type: string
+      password:
+        type: string
+      phone:
+        type: string
+      role:
+        $ref: '#/definitions/github_com_swiftdrop_core-api_internal_identity_domain.Role'
+      tenant_id:
+        type: string
+    type: object
   internal_identity_transport.ErrorDetail:
     properties:
       field:
@@ -479,8 +556,14 @@ definitions:
     type: object
   internal_identity_transport.RegisterDataDTO:
     properties:
+      access_token:
+        type: string
+      expires_in:
+        type: integer
       is_new_user:
         type: boolean
+      token_type:
+        type: string
       user:
         $ref: '#/definitions/internal_identity_transport.UserDTO'
     type: object
@@ -707,6 +790,10 @@ definitions:
         type: string
       instructions:
         type: string
+      latitude:
+        type: number
+      longitude:
+        type: number
       postal_code:
         type: string
       zone_id:
@@ -741,6 +828,11 @@ definitions:
         type: number
       width_cm:
         type: number
+    type: object
+  internal_parcels_transport.ResolveMapLinkRequest:
+    properties:
+      url:
+        type: string
     type: object
   internal_pricing_transport.CreateQuoteRequest:
     properties:
@@ -1431,6 +1523,84 @@ paths:
       summary: List users in the system
       tags:
       - admin
+    post:
+      consumes:
+      - application/json
+      description: Creates an active user account with an explicit role (e.g., DISPATCHER,
+        COURIER, ADMIN). Requires ADMIN role.
+      parameters:
+      - description: New user payload
+        in: body
+        name: body
+        required: true
+        schema:
+          $ref: '#/definitions/internal_identity_transport.CreateUserRequest'
+      produces:
+      - application/json
+      responses:
+        "201":
+          description: Created
+          schema:
+            $ref: '#/definitions/internal_identity_transport.UserProfileResponse'
+        "400":
+          description: Invalid email, phone, role, or weak password
+          schema:
+            $ref: '#/definitions/internal_identity_transport.ErrorEnvelope'
+        "401":
+          description: Unauthorized
+          schema:
+            $ref: '#/definitions/internal_identity_transport.ErrorEnvelope'
+        "403":
+          description: Forbidden - Admin only
+          schema:
+            $ref: '#/definitions/internal_identity_transport.ErrorEnvelope'
+        "409":
+          description: Email already registered
+          schema:
+            $ref: '#/definitions/internal_identity_transport.ErrorEnvelope'
+      security:
+      - BearerAuth: []
+      summary: Create user account
+      tags:
+      - admin
+  /api/v1/admin/users/{id}:
+    delete:
+      description: Marks a user account as soft-deleted so it cannot log in or appear
+        in any directory. Requires ADMIN role.
+      parameters:
+      - description: User ID
+        in: path
+        name: id
+        required: true
+        type: string
+      produces:
+      - application/json
+      responses:
+        "200":
+          description: OK
+          schema:
+            $ref: '#/definitions/internal_identity_transport.SingleDataEnvelope'
+        "400":
+          description: Invalid user ID or self-delete attempt
+          schema:
+            $ref: '#/definitions/internal_identity_transport.ErrorEnvelope'
+        "401":
+          description: Unauthorized
+          schema:
+            $ref: '#/definitions/internal_identity_transport.ErrorEnvelope'
+        "403":
+          description: Forbidden - Admin only
+          schema:
+            $ref: '#/definitions/internal_identity_transport.ErrorEnvelope'
+        "404":
+          description: User not found
+          schema:
+            $ref: '#/definitions/internal_identity_transport.ErrorEnvelope'
+      security:
+      - BearerAuth: []
+      summary: Soft-delete user account
+      tags:
+      - admin
   /api/v1/admin/users/{id}/role:
     put:
       consumes:
@@ -2005,7 +2175,8 @@ paths:
     post:
       consumes:
       - application/json
-      description: Verifies the 6-digit email OTP and registers a new customer profile.
+      description: Verifies the 6-digit email OTP, registers a new customer profile,
+        and issues an active session (access token + HttpOnly refresh cookie).
       parameters:
       - description: Registration payload
         in: body
@@ -2120,6 +2291,93 @@ paths:
       summary: Courier dashboard status
       tags:
       - admin
+  /api/v1/dispatch/assignments/{id}/reassign:
+    post:
+      consumes:
+      - application/json
+      description: Atomically cancels the active assignment (ASSIGNED only) and assigns
+        a new courier. Requires DISPATCHER or ADMIN role.
+      parameters:
+      - description: Parcel ID
+        in: path
+        name: id
+        required: true
+        type: string
+      - description: Reassignment payload
+        in: body
+        name: body
+        required: true
+        schema:
+          $ref: '#/definitions/internal_dispatch_transport.ReassignCourierRequest'
+      produces:
+      - application/json
+      responses:
+        "200":
+          description: OK
+          schema:
+            $ref: '#/definitions/github_com_swiftdrop_core-api_internal_dispatch_application.AssignmentResultDTO'
+        "400":
+          description: Invalid parcel or courier ID
+          schema:
+            $ref: '#/definitions/github_com_swiftdrop_core-api_internal_platform_httpx.ErrorEnvelope'
+        "403":
+          description: Forbidden
+          schema:
+            $ref: '#/definitions/github_com_swiftdrop_core-api_internal_platform_httpx.ErrorEnvelope'
+        "409":
+          description: Parcel already picked up or courier ineligible
+          schema:
+            $ref: '#/definitions/github_com_swiftdrop_core-api_internal_platform_httpx.ErrorEnvelope'
+        "422":
+          description: Validation failed
+          schema:
+            $ref: '#/definitions/github_com_swiftdrop_core-api_internal_platform_httpx.ErrorEnvelope'
+      security:
+      - BearerAuth: []
+      summary: Reassign parcel to another courier
+      tags:
+      - dispatch
+  /api/v1/dispatch/couriers/onboard:
+    post:
+      consumes:
+      - application/json
+      description: Creates a COURIER user account and registers their fleet profile
+        in one step. Requires DISPATCHER or ADMIN role.
+      parameters:
+      - description: Courier account and fleet payload
+        in: body
+        name: body
+        required: true
+        schema:
+          $ref: '#/definitions/internal_dispatch_transport.OnboardCourierRequest'
+      produces:
+      - application/json
+      responses:
+        "201":
+          description: Created
+          schema:
+            $ref: '#/definitions/internal_dispatch_transport.CourierProfileResponse'
+        "400":
+          description: Invalid email, phone, password, or zone
+          schema:
+            $ref: '#/definitions/github_com_swiftdrop_core-api_internal_platform_httpx.ErrorEnvelope'
+        "403":
+          description: Forbidden
+          schema:
+            $ref: '#/definitions/github_com_swiftdrop_core-api_internal_platform_httpx.ErrorEnvelope'
+        "409":
+          description: Email or employee code already exists
+          schema:
+            $ref: '#/definitions/github_com_swiftdrop_core-api_internal_platform_httpx.ErrorEnvelope'
+        "422":
+          description: Validation failed
+          schema:
+            $ref: '#/definitions/github_com_swiftdrop_core-api_internal_platform_httpx.ErrorEnvelope'
+      security:
+      - BearerAuth: []
+      summary: Onboard new courier
+      tags:
+      - dispatch
   /api/v1/health:
     get:
       description: Returns general operational status and storage engine info.
@@ -2135,6 +2393,91 @@ paths:
       summary: System health status
       tags:
       - system
+  /api/v1/locations/nearest-postal-code:
+    get:
+      description: Returns the closest Sri Lankan postal code centroid from postal_code_centroids
+        for the given latitude and longitude.
+      parameters:
+      - description: Latitude (-90 to 90)
+        in: query
+        name: lat
+        required: true
+        type: number
+      - description: Longitude (-180 to 180)
+        in: query
+        name: lng
+        required: true
+        type: number
+      produces:
+      - application/json
+      responses:
+        "200":
+          description: Nearest postal code and town
+          schema:
+            $ref: '#/definitions/github_com_swiftdrop_core-api_internal_platform_httpx.DataEnvelope'
+        "400":
+          description: Invalid lat/lng parameters
+          schema:
+            $ref: '#/definitions/github_com_swiftdrop_core-api_internal_platform_httpx.ErrorEnvelope'
+        "401":
+          description: Missing or invalid Bearer token
+          schema:
+            $ref: '#/definitions/github_com_swiftdrop_core-api_internal_platform_httpx.ErrorEnvelope'
+        "403":
+          description: Forbidden role
+          schema:
+            $ref: '#/definitions/github_com_swiftdrop_core-api_internal_platform_httpx.ErrorEnvelope'
+        "404":
+          description: No postal code centroid found
+          schema:
+            $ref: '#/definitions/github_com_swiftdrop_core-api_internal_platform_httpx.ErrorEnvelope'
+      security:
+      - BearerAuth: []
+      summary: Find nearest Sri Lankan postal code for coordinates
+      tags:
+      - parcels
+  /api/v1/locations/resolve-map-link:
+    post:
+      consumes:
+      - application/json
+      description: Validates the URL against a strict Google Maps host allow-list
+        with SSRF IP protection, follows up to 5 allow-listed redirects if needed,
+        and extracts latitude/longitude coordinates.
+      parameters:
+      - description: Google Maps URL payload
+        in: body
+        name: request
+        required: true
+        schema:
+          $ref: '#/definitions/internal_parcels_transport.ResolveMapLinkRequest'
+      produces:
+      - application/json
+      responses:
+        "200":
+          description: Resolved latitude and longitude
+          schema:
+            $ref: '#/definitions/github_com_swiftdrop_core-api_internal_platform_httpx.DataEnvelope'
+        "400":
+          description: Malformed JSON or invalid/disallowed URL
+          schema:
+            $ref: '#/definitions/github_com_swiftdrop_core-api_internal_platform_httpx.ErrorEnvelope'
+        "401":
+          description: Missing or invalid Bearer token
+          schema:
+            $ref: '#/definitions/github_com_swiftdrop_core-api_internal_platform_httpx.ErrorEnvelope'
+        "403":
+          description: Forbidden role
+          schema:
+            $ref: '#/definitions/github_com_swiftdrop_core-api_internal_platform_httpx.ErrorEnvelope'
+        "422":
+          description: Coordinates could not be extracted from the link
+          schema:
+            $ref: '#/definitions/github_com_swiftdrop_core-api_internal_platform_httpx.ErrorEnvelope'
+      security:
+      - BearerAuth: []
+      summary: Resolve a Google Maps link into latitude and longitude coordinates
+      tags:
+      - parcels
   /api/v1/merchant/orders:
     get:
       description: Returns orders submitted by the authenticated merchant tenant.
@@ -2189,6 +2532,82 @@ paths:
       security:
       - BearerAuth: []
       summary: Create a new parcel delivery order
+      tags:
+      - merchants
+  /api/v1/merchant/orders/{parcel_id}:
+    get:
+      description: Returns full pickup, dropoff, parcel, and fee details for a single
+        order owned by the authenticated merchant.
+      parameters:
+      - description: Parcel UUID
+        in: path
+        name: parcel_id
+        required: true
+        type: string
+      produces:
+      - application/json
+      responses:
+        "200":
+          description: OK
+          schema:
+            $ref: '#/definitions/github_com_swiftdrop_core-api_internal_platform_httpx.DataEnvelope'
+        "401":
+          description: Unauthorized
+          schema:
+            $ref: '#/definitions/github_com_swiftdrop_core-api_internal_platform_httpx.ErrorResponse'
+        "403":
+          description: Missing parcels:read scope
+          schema:
+            $ref: '#/definitions/github_com_swiftdrop_core-api_internal_platform_httpx.ErrorResponse'
+        "404":
+          description: Order not found
+          schema:
+            $ref: '#/definitions/github_com_swiftdrop_core-api_internal_platform_httpx.ErrorResponse'
+        "422":
+          description: Invalid parcel_id UUID
+          schema:
+            $ref: '#/definitions/github_com_swiftdrop_core-api_internal_platform_httpx.ErrorResponse'
+      security:
+      - BearerAuth: []
+      summary: Get a merchant parcel delivery order
+      tags:
+      - merchants
+  /api/v1/merchant/orders/{parcel_id}/proof:
+    get:
+      description: Streams the proof-of-delivery photo from object storage for an
+        order owned by the authenticated merchant.
+      parameters:
+      - description: Parcel UUID
+        in: path
+        name: parcel_id
+        required: true
+        type: string
+      produces:
+      - image/jpeg
+      responses:
+        "200":
+          description: Proof-of-delivery image
+          schema:
+            type: file
+        "401":
+          description: Unauthorized
+          schema:
+            $ref: '#/definitions/github_com_swiftdrop_core-api_internal_platform_httpx.ErrorResponse'
+        "403":
+          description: Missing parcels:read scope
+          schema:
+            $ref: '#/definitions/github_com_swiftdrop_core-api_internal_platform_httpx.ErrorResponse'
+        "404":
+          description: Order or proof photo not found
+          schema:
+            $ref: '#/definitions/github_com_swiftdrop_core-api_internal_platform_httpx.ErrorResponse'
+        "422":
+          description: Invalid parcel_id UUID
+          schema:
+            $ref: '#/definitions/github_com_swiftdrop_core-api_internal_platform_httpx.ErrorResponse'
+      security:
+      - BearerAuth: []
+      summary: Download merchant order proof-of-delivery photo
       tags:
       - merchants
   /api/v1/merchant/portal:
@@ -2845,6 +3264,44 @@ paths:
       security:
       - BearerAuth: []
       summary: Retrieve authorized chronological parcel status history
+      tags:
+      - parcels
+  /api/v1/parcels/{id}/proof:
+    get:
+      description: Streams the proof-of-delivery photo from object storage for an
+        authorized customer, merchant, dispatcher, or admin.
+      parameters:
+      - description: Parcel UUID
+        in: path
+        name: id
+        required: true
+        type: string
+      produces:
+      - image/jpeg
+      responses:
+        "200":
+          description: Proof-of-delivery image
+          schema:
+            type: file
+        "400":
+          description: Invalid parcel UUID
+          schema:
+            $ref: '#/definitions/github_com_swiftdrop_core-api_internal_platform_httpx.ErrorEnvelope'
+        "401":
+          description: Unauthorized
+          schema:
+            $ref: '#/definitions/github_com_swiftdrop_core-api_internal_platform_httpx.ErrorEnvelope'
+        "403":
+          description: Forbidden
+          schema:
+            $ref: '#/definitions/github_com_swiftdrop_core-api_internal_platform_httpx.ErrorEnvelope'
+        "404":
+          description: Parcel or proof photo not found
+          schema:
+            $ref: '#/definitions/github_com_swiftdrop_core-api_internal_platform_httpx.ErrorEnvelope'
+      security:
+      - BearerAuth: []
+      summary: Download parcel proof-of-delivery photo
       tags:
       - parcels
   /api/v1/pricing/quotes:

@@ -3,6 +3,7 @@ package domain
 import (
 	"encoding/json"
 	"errors"
+	"math"
 	"strings"
 	"testing"
 )
@@ -260,4 +261,70 @@ func TestAddress_JSONSerializationSnakeCase(t *testing.T) {
 	if _, exists := mNoInstr["instructions"]; exists {
 		t.Errorf("expected empty instructions to be omitted from JSON, got %s", string(rawNoInstr))
 	}
+	if _, exists := mNoInstr["latitude"]; exists {
+		t.Errorf("expected nil latitude to be omitted from JSON, got %s", string(rawNoInstr))
+	}
+	if _, exists := mNoInstr["longitude"]; exists {
+		t.Errorf("expected nil longitude to be omitted from JSON, got %s", string(rawNoInstr))
+	}
+}
+
+func TestAddressWithCoordinates_ValidationAndJSON(t *testing.T) {
+	base := validTestAddress()
+	lat, lng := 6.927079, 79.861243
+
+	withCoords, err := base.WithCoordinates(&lat, &lng)
+	if err != nil {
+		t.Fatalf("expected valid coordinates to succeed, got: %v", err)
+	}
+	if withCoords.Latitude == nil || *withCoords.Latitude != lat {
+		t.Fatalf("expected latitude %v, got %v", lat, withCoords.Latitude)
+	}
+	if withCoords.Longitude == nil || *withCoords.Longitude != lng {
+		t.Fatalf("expected longitude %v, got %v", lng, withCoords.Longitude)
+	}
+
+	raw, err := json.Marshal(withCoords)
+	if err != nil {
+		t.Fatalf("json.Marshal failed: %v", err)
+	}
+	var decoded Address
+	if err := json.Unmarshal(raw, &decoded); err != nil {
+		t.Fatalf("json.Unmarshal failed: %v", err)
+	}
+	if decoded.Latitude == nil || *decoded.Latitude != lat || decoded.Longitude == nil || *decoded.Longitude != lng {
+		t.Fatalf("JSON round-trip coordinates mismatch: got (%v, %v)", decoded.Latitude, decoded.Longitude)
+	}
+
+	badLat := 90.0001
+	badLng := 180.0001
+	nanVal := math.NaN()
+	infVal := math.Inf(1)
+
+	invalidCases := []struct {
+		name string
+		lat  *float64
+		lng  *float64
+	}{
+		{name: "only latitude", lat: &lat, lng: nil},
+		{name: "only longitude", lat: nil, lng: &lng},
+		{name: "latitude > 90", lat: &badLat, lng: &lng},
+		{name: "latitude < -90", lat: ptrFloat(-90.1), lng: &lng},
+		{name: "longitude > 180", lat: &lat, lng: &badLng},
+		{name: "longitude < -180", lat: &lat, lng: ptrFloat(-180.1)},
+		{name: "NaN latitude", lat: &nanVal, lng: &lng},
+		{name: "Inf longitude", lat: &lat, lng: &infVal},
+	}
+
+	for _, tc := range invalidCases {
+		t.Run(tc.name, func(t *testing.T) {
+			if _, err := base.WithCoordinates(tc.lat, tc.lng); !errors.Is(err, ErrInvalidAddress) {
+				t.Fatalf("expected ErrInvalidAddress for %s, got: %v", tc.name, err)
+			}
+		})
+	}
+}
+
+func ptrFloat(v float64) *float64 {
+	return &v
 }

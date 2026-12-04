@@ -372,11 +372,17 @@ func (b *PostgresParcelBooking) CreateForMerchant(
 	}
 
 	// Construct result
+	dropoffCity, _ := dropoffAddr["city"].(string)
 	result := application.OrderResult{
 		ParcelID:          parcelID,
 		TrackingNumber:    trackingNumber,
 		MerchantReference: req.MerchantReference,
 		Status:            "CREATED",
+		ServiceLevel:      serviceLevel,
+		RecipientName:     recipientName,
+		DropoffCity:       dropoffCity,
+		OriginZoneID:      originZone,
+		DestinationZoneID: destinationZone,
 		CreatedAt:         now.Format(time.RFC3339),
 	}
 	result.Fee.Currency = "LKR"
@@ -430,6 +436,11 @@ func (b *PostgresParcelBooking) ListForMerchant(ctx context.Context, merchantID 
 			tracking_number,
 			COALESCE(dropoff_address->>'merchant_reference', '') AS merchant_reference,
 			status,
+			service_level,
+			recipient_name,
+			COALESCE(dropoff_address->>'city', '') AS dropoff_city,
+			origin_zone_id,
+			destination_zone_id,
 			delivery_fee_cents,
 			currency,
 			created_at
@@ -457,6 +468,11 @@ func (b *PostgresParcelBooking) ListForMerchant(ctx context.Context, merchantID 
 			&res.TrackingNumber,
 			&res.MerchantReference,
 			&res.Status,
+			&res.ServiceLevel,
+			&res.RecipientName,
+			&res.DropoffCity,
+			&res.OriginZoneID,
+			&res.DestinationZoneID,
 			&feeCents,
 			&currency,
 			&createdAt,
@@ -475,6 +491,104 @@ func (b *PostgresParcelBooking) ListForMerchant(ctx context.Context, merchantID 
 	}
 
 	return results, nil
+}
+
+// GetForMerchant retrieves a single parcel order belonging to the given merchant from PostgreSQL.
+func (b *PostgresParcelBooking) GetForMerchant(ctx context.Context, merchantID, parcelID string) (application.OrderDetailResult, error) {
+	if b.db == nil {
+		return application.OrderDetailResult{}, errors.New("postgres booking: nil db handle")
+	}
+
+	cleanMerchantID := strings.TrimSpace(merchantID)
+	cleanParcelID := strings.TrimSpace(parcelID)
+	if cleanMerchantID == "" || cleanParcelID == "" {
+		return application.OrderDetailResult{}, application.ErrNotFound
+	}
+
+	const query = `
+		SELECT
+			id,
+			tracking_number,
+			COALESCE(dropoff_address->>'merchant_reference', '') AS merchant_reference,
+			status,
+			service_level,
+			recipient_name,
+			recipient_phone,
+			origin_zone_id,
+			destination_zone_id,
+			actual_weight_kg,
+			length_cm,
+			width_cm,
+			height_cm,
+			pickup_address,
+			dropoff_address,
+			delivery_fee_cents,
+			currency,
+			created_at,
+			updated_at
+		FROM parcels
+		WHERE id = $1 AND merchant_id = $2
+		LIMIT 1;
+	`
+
+	var (
+		detail     application.OrderDetailResult
+		pickupRaw  []byte
+		dropoffRaw []byte
+		feeCents   int64
+		currency   string
+		createdAt  time.Time
+		updatedAt  time.Time
+	)
+	err := b.db.QueryRowContext(ctx, query, cleanParcelID, cleanMerchantID).Scan(
+		&detail.ParcelID,
+		&detail.TrackingNumber,
+		&detail.MerchantReference,
+		&detail.Status,
+		&detail.ServiceLevel,
+		&detail.Dropoff.Name,
+		&detail.Dropoff.Phone,
+		&detail.Pickup.ZoneID,
+		&detail.Dropoff.ZoneID,
+		&detail.Parcel.WeightKG,
+		&detail.Parcel.LengthCM,
+		&detail.Parcel.WidthCM,
+		&detail.Parcel.HeightCM,
+		&pickupRaw,
+		&dropoffRaw,
+		&feeCents,
+		&currency,
+		&createdAt,
+		&updatedAt,
+	)
+	if err != nil {
+		if errors.Is(err, sql.ErrNoRows) {
+			return application.OrderDetailResult{}, application.ErrNotFound
+		}
+		return application.OrderDetailResult{}, fmt.Errorf("get merchant order from postgres: %w", err)
+	}
+
+	var pickupMap, dropoffMap map[string]any
+	_ = json.Unmarshal(pickupRaw, &pickupMap)
+	_ = json.Unmarshal(dropoffRaw, &dropoffMap)
+	detail.Pickup.Name = getString(pickupMap, "contact_name", "name")
+	detail.Pickup.Phone = getString(pickupMap, "contact_phone", "phone")
+	detail.Pickup.City = getString(pickupMap, "city")
+	detail.Pickup.PostalCode = getString(pickupMap, "postal_code")
+	if line1 := getString(pickupMap, "address_line1", "line1"); line1 != "" {
+		detail.Pickup.AddressLines = []string{line1}
+	}
+	detail.Dropoff.City = getString(dropoffMap, "city")
+	detail.Dropoff.PostalCode = getString(dropoffMap, "postal_code")
+	if line1 := getString(dropoffMap, "address_line1", "line1"); line1 != "" {
+		detail.Dropoff.AddressLines = []string{line1}
+	}
+	detail.Fee.Currency = currency
+	detail.Fee.AmountMinor = feeCents
+	detail.CreatedAt = createdAt.Format(time.RFC3339)
+	detail.UpdatedAt = updatedAt.Format(time.RFC3339)
+
+	return detail, nil
 }
 
 // generateTrackingNumber produces a canonical Crockford Base32 tracking number SD-YYYYMMDD-XXXXXX

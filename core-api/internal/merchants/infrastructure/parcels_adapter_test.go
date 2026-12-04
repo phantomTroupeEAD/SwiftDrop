@@ -778,12 +778,17 @@ func TestParcelsBookingAdapter_ListForMerchant(t *testing.T) {
 		CreatedAt:      now.Add(-2 * time.Hour),
 	}
 	p2 := parcelsdomain.Parcel{
-		ID:             "0192e2b3-7c8a-7890-a123-000000000102",
-		TrackingNumber: "SD-20261119-00002",
-		MerchantID:     &merchantAID,
-		Status:         parcelsdomain.StatusInTransit,
-		DeliveryFee:    parcelsdomain.Money{Amount: 75000, Currency: "LKR"},
-		CreatedAt:      now.Add(-1 * time.Hour),
+		ID:                "0192e2b3-7c8a-7890-a123-000000000102",
+		TrackingNumber:    "SD-20261119-00002",
+		MerchantID:        &merchantAID,
+		RecipientName:     "Nimal Perera",
+		OriginZoneID:      "ZONE_COLOMBO_01",
+		DestinationZoneID: "ZONE_KANDY_01",
+		ServiceLevel:      parcelsdomain.ServiceLevelStandard,
+		DropoffAddress:    parcelsdomain.Address{City: "Kandy"},
+		Status:            parcelsdomain.StatusInTransit,
+		DeliveryFee:       parcelsdomain.Money{Amount: 75000, Currency: "LKR"},
+		CreatedAt:         now.Add(-1 * time.Hour),
 	}
 
 	// Seed parcel for merchant B (tenant isolation check)
@@ -823,6 +828,18 @@ func TestParcelsBookingAdapter_ListForMerchant(t *testing.T) {
 		}
 		if orders[0].Fee.AmountMinor != 75000 {
 			t.Errorf("expected fee 75000, got %d", orders[0].Fee.AmountMinor)
+		}
+		if orders[0].ServiceLevel != "STANDARD" {
+			t.Errorf("expected service_level STANDARD, got %s", orders[0].ServiceLevel)
+		}
+		if orders[0].RecipientName != "Nimal Perera" {
+			t.Errorf("expected recipient_name Nimal Perera, got %s", orders[0].RecipientName)
+		}
+		if orders[0].DropoffCity != "Kandy" {
+			t.Errorf("expected dropoff_city Kandy, got %s", orders[0].DropoffCity)
+		}
+		if orders[0].OriginZoneID != "ZONE_COLOMBO_01" || orders[0].DestinationZoneID != "ZONE_KANDY_01" {
+			t.Errorf("unexpected zones: %s -> %s", orders[0].OriginZoneID, orders[0].DestinationZoneID)
 		}
 	})
 
@@ -866,4 +883,116 @@ func TestParcelsBookingAdapter_ListForMerchant(t *testing.T) {
 			t.Fatalf("expected ValidationError on merchant_id, got: %v", err)
 		}
 	})
+}
+
+func TestParcelsBookingAdapter_GetForMerchant(t *testing.T) {
+	adapter, parcelRepo, _, now := setupTestAdapter(t)
+	merchantAID := "0192e2b3-7c8a-7890-a123-000000000001"
+	merchantBID := "0192e2b3-7c8a-7890-a123-000000000002"
+	parcelID := "0192e2b3-7c8a-7890-a123-000000000301"
+
+	weight, _ := parcelsdomain.NewWeight(2.5, 1.8, 2.5)
+	dims, _ := parcelsdomain.NewDimensions(30, 20, 15)
+	_ = parcelRepo.Save(context.Background(), nil, parcelsdomain.Parcel{
+		ID:                parcelID,
+		TrackingNumber:    "SD-20261130-00001",
+		MerchantID:        &merchantAID,
+		RecipientName:     "Nimal Perera",
+		RecipientPhone:    "+94779876543",
+		OriginZoneID:      "ZONE_COLOMBO_01",
+		DestinationZoneID: "ZONE_KANDY_01",
+		ServiceLevel:      parcelsdomain.ServiceLevelExpress,
+		Weight:            weight,
+		Dimensions:        dims,
+		PickupAddress: parcelsdomain.Address{
+			ContactName:  "Apex Electronics",
+			ContactPhone: "+94771234567",
+			StreetLine1:  "45 Galle Road",
+			City:         "Colombo",
+			PostalCode:   "00300",
+		},
+		DropoffAddress: parcelsdomain.Address{
+			ContactName:  "Nimal Perera",
+			ContactPhone: "+94779876543",
+			StreetLine1:  "12 Temple Road",
+			City:         "Kandy",
+			PostalCode:   "20000",
+		},
+		ItemDescription:     "Electronic components",
+		SpecialInstructions: "ORD-2026-9988",
+		Status:              parcelsdomain.StatusCreated,
+		DeliveryFee:         parcelsdomain.Money{Amount: 63750, Currency: "LKR"},
+		CreatedAt:           now,
+		UpdatedAt:           now,
+	})
+
+	t.Run("returns full order details for owning merchant", func(t *testing.T) {
+		detail, err := adapter.GetForMerchant(context.Background(), merchantAID, parcelID)
+		if err != nil {
+			t.Fatalf("unexpected error: %v", err)
+		}
+		if detail.ParcelID != parcelID || detail.MerchantReference != "ORD-2026-9988" {
+			t.Fatalf("unexpected detail identifiers: %+v", detail)
+		}
+		if detail.Pickup.Name != "Apex Electronics" || detail.Pickup.ZoneID != "ZONE_COLOMBO_01" {
+			t.Errorf("unexpected pickup snapshot: %+v", detail.Pickup)
+		}
+		if detail.Dropoff.Name != "Nimal Perera" || detail.Dropoff.Phone != "+94779876543" || detail.Dropoff.City != "Kandy" {
+			t.Errorf("unexpected dropoff snapshot: %+v", detail.Dropoff)
+		}
+		if detail.Parcel.WeightKG != 2.5 || detail.Parcel.Description != "Electronic components" {
+			t.Errorf("unexpected parcel snapshot: %+v", detail.Parcel)
+		}
+	})
+
+	t.Run("foreign merchant receives ErrNotFound (IDOR protection)", func(t *testing.T) {
+		_, err := adapter.GetForMerchant(context.Background(), merchantBID, parcelID)
+		if !errors.Is(err, application.ErrNotFound) {
+			t.Fatalf("expected ErrNotFound for foreign merchant, got: %v", err)
+		}
+	})
+
+	t.Run("missing parcel returns ErrNotFound", func(t *testing.T) {
+		_, err := adapter.GetForMerchant(context.Background(), merchantAID, "0192e2b3-7c8a-7890-a123-000000000999")
+		if !errors.Is(err, application.ErrNotFound) {
+			t.Fatalf("expected ErrNotFound for missing parcel, got: %v", err)
+		}
+	})
+
+	t.Run("invalid parcel UUID returns ValidationError", func(t *testing.T) {
+		_, err := adapter.GetForMerchant(context.Background(), merchantAID, "not-a-uuid")
+		var ve application.ValidationError
+		if !errors.As(err, &ve) || ve.Field != "parcel_id" {
+			t.Fatalf("expected ValidationError on parcel_id, got: %v", err)
+		}
+	})
+}
+
+func TestParcelsBookingAdapter_PreservesCoordinates(t *testing.T) {
+	adapter, _, _, _ := setupTestAdapter(t)
+	merchantID := "0192e2b3-7c8a-7890-a123-000000000001"
+	idemKey := "0192e2b3-7c8a-7890-a123-000000000123"
+	hash := "b1b2c3d4e5f60718293a4b5c6d7e8f90a1b2c3d4e5f60718293a4b5c6d7e8f90"
+
+	req := validTestOrderRequest()
+	req.Pickup["latitude"] = 6.9271
+	req.Pickup["longitude"] = 79.8612
+	req.Dropoff["latitude"] = 7.2906
+	req.Dropoff["longitude"] = 80.6337
+
+	res, _, err := adapter.CreateForMerchant(context.Background(), merchantID, idemKey, hash, req)
+	if err != nil {
+		t.Fatalf("CreateForMerchant with coordinates failed: %v", err)
+	}
+
+	detail, err := adapter.GetForMerchant(context.Background(), merchantID, res.ParcelID)
+	if err != nil {
+		t.Fatalf("GetForMerchant failed: %v", err)
+	}
+	if detail.Pickup.Latitude == nil || *detail.Pickup.Latitude != 6.9271 || detail.Pickup.Longitude == nil || *detail.Pickup.Longitude != 79.8612 {
+		t.Fatalf("expected pickup coords (6.9271, 79.8612), got (%v, %v)", detail.Pickup.Latitude, detail.Pickup.Longitude)
+	}
+	if detail.Dropoff.Latitude == nil || *detail.Dropoff.Latitude != 7.2906 || detail.Dropoff.Longitude == nil || *detail.Dropoff.Longitude != 80.6337 {
+		t.Fatalf("expected dropoff coords (7.2906, 80.6337), got (%v, %v)", detail.Dropoff.Latitude, detail.Dropoff.Longitude)
+	}
 }

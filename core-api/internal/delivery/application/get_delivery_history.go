@@ -36,17 +36,17 @@ func (h *GetDeliveryHistoryQueryHandler) Execute(ctx context.Context, parcelID s
 		return nil, fmt.Errorf("%w: invalid parcel_id format", ErrInvalidCommand)
 	}
 
+	currentStatus, _, statusErr := h.parcelUpdater.GetStatusWithLock(ctx, nil, parcelUUID)
+	if statusErr != nil {
+		return nil, ErrParcelNotFound
+	}
+
 	attempts, err := h.deliveryRepo.ListAttemptsByParcelID(ctx, parcelUUID)
 	if err != nil {
 		return nil, fmt.Errorf("failed to fetch attempts: %w", err)
 	}
-	if len(attempts) == 0 {
-		return nil, ErrParcelNotFound
-	}
 
-	currentStatus, _, _ := h.parcelUpdater.GetStatusWithLock(ctx, nil, parcelUUID)
-
-	var dtos []AttemptRecordDTO
+	dtos := make([]AttemptRecordDTO, 0, len(attempts))
 	for _, a := range attempts {
 		item := AttemptRecordDTO{
 			AttemptID:     a.ID.String(),

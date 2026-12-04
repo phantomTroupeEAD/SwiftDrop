@@ -3,6 +3,7 @@ package transport
 import (
 	"time"
 
+	"github.com/swiftdrop/core-api/internal/parcels/application"
 	"github.com/swiftdrop/core-api/internal/parcels/domain"
 )
 
@@ -15,14 +16,28 @@ type DimensionsRequest struct {
 
 // AddressRequest captures immutable pickup or dropoff address fields submitted at booking time.
 type AddressRequest struct {
-	ContactName  string `json:"contact_name"`
-	ContactPhone string `json:"contact_phone"`
-	StreetLine1  string `json:"address_line1"`
-	StreetLine2  string `json:"address_line2"`
-	City         string `json:"city"`
-	PostalCode   string `json:"postal_code"`
-	ZoneID       string `json:"zone_id"`
-	Instructions string `json:"instructions"`
+	ContactName  string   `json:"contact_name"`
+	ContactPhone string   `json:"contact_phone"`
+	StreetLine1  string   `json:"address_line1"`
+	StreetLine2  string   `json:"address_line2"`
+	City         string   `json:"city"`
+	PostalCode   string   `json:"postal_code"`
+	ZoneID       string   `json:"zone_id"`
+	Instructions string   `json:"instructions"`
+	Latitude     *float64 `json:"latitude,omitempty"`
+	Longitude    *float64 `json:"longitude,omitempty"`
+}
+
+// ResolveMapLinkRequest represents the JSON payload for POST /api/v1/locations/resolve-map-link.
+type ResolveMapLinkRequest struct {
+	URL string `json:"url"`
+}
+
+// ResolveMapLinkResponse exposes extracted coordinates from a validated Google Maps link.
+type ResolveMapLinkResponse struct {
+	Latitude    float64 `json:"latitude"`
+	Longitude   float64 `json:"longitude"`
+	ResolvedURL string  `json:"resolved_url,omitempty"`
 }
 
 // BookParcelRequest represents the JSON payload for POST /api/v1/parcels.
@@ -56,44 +71,48 @@ type ParcelDimensionsResponse struct {
 
 // AddressResponse exposes an immutable pickup or dropoff address snapshot.
 type AddressResponse struct {
-	ContactName  string `json:"contact_name"`
-	ContactPhone string `json:"contact_phone"`
-	StreetLine1  string `json:"address_line1"`
-	StreetLine2  string `json:"address_line2"`
-	City         string `json:"city"`
-	PostalCode   string `json:"postal_code"`
-	ZoneID       string `json:"zone_id"`
-	Instructions string `json:"instructions,omitempty"`
+	ContactName  string   `json:"contact_name"`
+	ContactPhone string   `json:"contact_phone"`
+	StreetLine1  string   `json:"address_line1"`
+	StreetLine2  string   `json:"address_line2"`
+	City         string   `json:"city"`
+	PostalCode   string   `json:"postal_code"`
+	ZoneID       string   `json:"zone_id"`
+	Instructions string   `json:"instructions,omitempty"`
+	Latitude     *float64 `json:"latitude,omitempty"`
+	Longitude    *float64 `json:"longitude,omitempty"`
 }
 
 // ParcelResponse represents the authoritative Parcel aggregate root returned inside the standard data envelope.
 type ParcelResponse struct {
-	ID                  string                   `json:"id"`
-	TrackingNumber      string                   `json:"tracking_number"`
-	SenderID            *string                  `json:"sender_id,omitempty"`
-	MerchantID          *string                  `json:"merchant_id,omitempty"`
-	RecipientName       string                   `json:"recipient_name"`
-	RecipientPhone      string                   `json:"recipient_phone"`
-	QuoteID             string                   `json:"quote_id"`
-	PricingRuleID       string                   `json:"pricing_rule_id"`
-	PricingRuleVersion  int                      `json:"pricing_rule_version"`
-	DeliveryFeeCents    int64                    `json:"delivery_fee_cents"`
-	Currency            string                   `json:"currency"`
-	OriginZoneID        string                   `json:"origin_zone_id"`
-	DestinationZoneID   string                   `json:"destination_zone_id"`
-	ServiceLevel        string                   `json:"service_level"`
-	Weight              ParcelWeightResponse     `json:"weight"`
-	Dimensions          ParcelDimensionsResponse `json:"dimensions"`
-	Pickup              AddressResponse          `json:"pickup"`
-	Dropoff             AddressResponse          `json:"dropoff"`
-	ItemDescription     string                   `json:"item_description,omitempty"`
-	SpecialInstructions string                   `json:"special_instructions,omitempty"`
-	Status              string                   `json:"status"`
-	AttemptCount        int                      `json:"attempt_count"`
-	MaxAttempts         int                      `json:"max_attempts"`
-	Version             int                      `json:"version"`
-	CreatedAt           string                   `json:"created_at"`
-	UpdatedAt           string                   `json:"updated_at"`
+	ID                  string                              `json:"id"`
+	TrackingNumber      string                              `json:"tracking_number"`
+	SenderID            *string                             `json:"sender_id,omitempty"`
+	MerchantID          *string                             `json:"merchant_id,omitempty"`
+	RecipientName       string                              `json:"recipient_name"`
+	RecipientPhone      string                              `json:"recipient_phone"`
+	QuoteID             string                              `json:"quote_id"`
+	PricingRuleID       string                              `json:"pricing_rule_id"`
+	PricingRuleVersion  int                                 `json:"pricing_rule_version"`
+	DeliveryFeeCents    int64                               `json:"delivery_fee_cents"`
+	Currency            string                              `json:"currency"`
+	OriginZoneID        string                              `json:"origin_zone_id"`
+	DestinationZoneID   string                              `json:"destination_zone_id"`
+	ServiceLevel        string                              `json:"service_level"`
+	Weight              ParcelWeightResponse                `json:"weight"`
+	Dimensions          ParcelDimensionsResponse            `json:"dimensions"`
+	Pickup              AddressResponse                     `json:"pickup"`
+	Dropoff             AddressResponse                     `json:"dropoff"`
+	ItemDescription     string                              `json:"item_description,omitempty"`
+	SpecialInstructions string                              `json:"special_instructions,omitempty"`
+	Status              string                              `json:"status"`
+	AttemptCount        int                                 `json:"attempt_count"`
+	MaxAttempts         int                                 `json:"max_attempts"`
+	Courier             *application.AssignedCourierSummary `json:"courier,omitempty"`
+	Delivery            *application.DeliverySummary        `json:"delivery,omitempty"`
+	Version             int                                 `json:"version"`
+	CreatedAt           string                              `json:"created_at"`
+	UpdatedAt           string                              `json:"updated_at"`
 }
 
 // StatusHistoryItemResponse represents a single immutable audit record in a parcel's lifecycle.
@@ -203,5 +222,7 @@ func newAddressResponse(a domain.Address) AddressResponse {
 		PostalCode:   a.PostalCode,
 		ZoneID:       a.ZoneID,
 		Instructions: a.Instructions,
+		Latitude:     a.Latitude,
+		Longitude:    a.Longitude,
 	}
 }

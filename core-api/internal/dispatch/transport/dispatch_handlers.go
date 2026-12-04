@@ -2,6 +2,7 @@ package transport
 
 import (
 	"net/http"
+	"strconv"
 	"strings"
 	"time"
 
@@ -20,6 +21,10 @@ type DispatchHandler struct {
 	cancelAssignmentUC *application.CancelAssignmentUseCase
 	rescheduleParcelUC *application.RescheduleParcelUseCase
 	courierCandidatesQ *application.GetCourierCandidatesQueryHandler
+	onboardCourierUC   *application.OnboardCourierUseCase
+	reassignCourierUC  *application.ReassignCourierUseCase
+	courierParcelsQ    *application.GetCourierParcelsQueryHandler
+	parcelParticQ      *application.GetParcelParticipantsQueryHandler
 }
 
 // NewDispatchHandler constructs a DispatchHandler instance with all required use cases.
@@ -44,6 +49,30 @@ func NewDispatchHandler(
 // WithCandidatesQuery sets the courier candidates query handler.
 func (h *DispatchHandler) WithCandidatesQuery(q *application.GetCourierCandidatesQueryHandler) *DispatchHandler {
 	h.courierCandidatesQ = q
+	return h
+}
+
+// WithOnboardCourier sets the one-step courier onboarding use case.
+func (h *DispatchHandler) WithOnboardCourier(uc *application.OnboardCourierUseCase) *DispatchHandler {
+	h.onboardCourierUC = uc
+	return h
+}
+
+// WithReassignCourier sets the atomic courier reassignment use case.
+func (h *DispatchHandler) WithReassignCourier(uc *application.ReassignCourierUseCase) *DispatchHandler {
+	h.reassignCourierUC = uc
+	return h
+}
+
+// WithCourierParcelsQuery sets the courier parcels query handler.
+func (h *DispatchHandler) WithCourierParcelsQuery(q *application.GetCourierParcelsQueryHandler) *DispatchHandler {
+	h.courierParcelsQ = q
+	return h
+}
+
+// WithParcelParticipantsQuery sets the parcel participants query handler.
+func (h *DispatchHandler) WithParcelParticipantsQuery(q *application.GetParcelParticipantsQueryHandler) *DispatchHandler {
+	h.parcelParticQ = q
 	return h
 }
 
@@ -99,6 +128,74 @@ func (h *DispatchHandler) RegisterCourier(w http.ResponseWriter, r *http.Request
 		CurrentZoneID: courier.CurrentZoneID,
 		IsActive:      courier.IsActive,
 		CreatedAt:     courier.CreatedAt,
+	}
+
+	_ = httpx.WriteData(w, http.StatusCreated, resp)
+}
+
+// OnboardCourier godoc
+// @Summary      Onboard new courier
+// @Description  Creates a COURIER user account and registers their fleet profile in one step. Requires DISPATCHER or ADMIN role.
+// @Tags         dispatch
+// @Accept       json
+// @Produce      json
+// @Security     BearerAuth
+// @Param        body body OnboardCourierRequest true "Courier account and fleet payload"
+// @Success      201 {object} CourierProfileResponse
+// @Failure      400 {object} httpx.ErrorEnvelope "Invalid email, phone, password, or zone"
+// @Failure      403 {object} httpx.ErrorEnvelope "Forbidden"
+// @Failure      409 {object} httpx.ErrorEnvelope "Email or employee code already exists"
+// @Failure      422 {object} httpx.ErrorEnvelope "Validation failed"
+// @Router       /api/v1/dispatch/couriers/onboard [post]
+func (h *DispatchHandler) OnboardCourier(w http.ResponseWriter, r *http.Request) {
+	if h.onboardCourierUC == nil {
+		httpx.WriteError(w, r, http.StatusServiceUnavailable, "ONBOARDING_UNAVAILABLE", "Courier onboarding is not configured")
+		return
+	}
+
+	principal, ok := identityTransport.GetPrincipal(r.Context())
+	if !ok || principal == nil {
+		httpx.WriteError(w, r, http.StatusUnauthorized, "AUTH_UNAUTHORIZED", "Authentication required")
+		return
+	}
+
+	var req OnboardCourierRequest
+	if err := httpx.DecodeJSON(w, r, &req, 1024*64); err != nil {
+		httpx.WriteError(w, r, http.StatusBadRequest, "INVALID_REQUEST_BODY", "Malformed or invalid JSON body")
+		return
+	}
+
+	if details := req.Validate(); len(details) > 0 {
+		httpx.WriteError(w, r, http.StatusUnprocessableEntity, "VALIDATION_FAILED", "Validation failed for courier onboarding", details...)
+		return
+	}
+
+	res, err := h.onboardCourierUC.Execute(r.Context(), application.OnboardCourierCommand{
+		ActorID:       principal.UserID,
+		ActorRole:     string(principal.Role),
+		Email:         req.Email,
+		Password:      req.Password,
+		DisplayName:   req.DisplayName,
+		Phone:         req.Phone,
+		EmployeeCode:  req.EmployeeCode,
+		VehicleType:   domain.VehicleType(req.VehicleType),
+		MaxCapacity:   req.MaxCapacity,
+		CurrentZoneID: req.CurrentZoneID,
+	})
+	if err != nil {
+		MapError(w, r, err)
+		return
+	}
+
+	resp := CourierProfileResponse{
+		UserID:        res.Courier.UserID.String(),
+		EmployeeCode:  res.Courier.EmployeeCode,
+		VehicleType:   res.Courier.Vehicle.String(),
+		MaxCapacity:   res.Courier.MaxCapacity,
+		Status:        res.Courier.Status.String(),
+		CurrentZoneID: res.Courier.CurrentZoneID,
+		IsActive:      res.Courier.IsActive,
+		CreatedAt:     res.Courier.CreatedAt,
 	}
 
 	_ = httpx.WriteData(w, http.StatusCreated, resp)
@@ -176,6 +273,45 @@ func (h *DispatchHandler) GetDispatchBoard(w http.ResponseWriter, r *http.Reques
 	}
 
 	_ = httpx.WriteData(w, http.StatusOK, resp)
+}
+
+// GetCourierParcels handles GET /api/v1/dispatch/couriers/{id}/parcels
+func (h *DispatchHandler) GetCourierParcels(w http.ResponseWriter, r *http.Request) {
+	if h.courierParcelsQ == nil {
+		httpx.WriteError(w, r, http.StatusServiceUnavailable, "COURIER_PARCELS_UNAVAILABLE", "Courier parcels lookup is not configured")
+		return
+	}
+
+	courierID := strings.TrimSpace(r.PathValue("id"))
+	category := r.URL.Query().Get("category")
+	query := r.URL.Query().Get("q")
+	page, _ := strconv.Atoi(r.URL.Query().Get("page"))
+	perPage, _ := strconv.Atoi(r.URL.Query().Get("per_page"))
+
+	result, err := h.courierParcelsQ.Execute(r.Context(), courierID, category, query, page, perPage)
+	if err != nil {
+		MapError(w, r, err)
+		return
+	}
+
+	_ = httpx.WriteData(w, http.StatusOK, result)
+}
+
+// GetParcelParticipants handles GET /api/v1/dispatch/parcels/{id}/participants
+func (h *DispatchHandler) GetParcelParticipants(w http.ResponseWriter, r *http.Request) {
+	if h.parcelParticQ == nil {
+		httpx.WriteError(w, r, http.StatusServiceUnavailable, "PARTICIPANTS_UNAVAILABLE", "Parcel participants lookup is not configured")
+		return
+	}
+
+	parcelID := strings.TrimSpace(r.PathValue("id"))
+	result, err := h.parcelParticQ.Execute(r.Context(), parcelID)
+	if err != nil {
+		MapError(w, r, err)
+		return
+	}
+
+	_ = httpx.WriteData(w, http.StatusOK, result)
 }
 
 // AssignCourier handles POST /api/v1/dispatch/assignments
@@ -260,6 +396,59 @@ func (h *DispatchHandler) CancelAssignment(w http.ResponseWriter, r *http.Reques
 	}
 
 	_ = httpx.WriteData(w, http.StatusOK, resp)
+}
+
+// ReassignCourier godoc
+// @Summary      Reassign parcel to another courier
+// @Description  Atomically cancels the active assignment (ASSIGNED only) and assigns a new courier. Requires DISPATCHER or ADMIN role.
+// @Tags         dispatch
+// @Accept       json
+// @Produce      json
+// @Security     BearerAuth
+// @Param        id path string true "Parcel ID"
+// @Param        body body ReassignCourierRequest true "Reassignment payload"
+// @Success      200 {object} application.AssignmentResultDTO
+// @Failure      400 {object} httpx.ErrorEnvelope "Invalid parcel or courier ID"
+// @Failure      403 {object} httpx.ErrorEnvelope "Forbidden"
+// @Failure      409 {object} httpx.ErrorEnvelope "Parcel already picked up or courier ineligible"
+// @Failure      422 {object} httpx.ErrorEnvelope "Validation failed"
+// @Router       /api/v1/dispatch/assignments/{id}/reassign [post]
+func (h *DispatchHandler) ReassignCourier(w http.ResponseWriter, r *http.Request) {
+	if h.reassignCourierUC == nil {
+		httpx.WriteError(w, r, http.StatusServiceUnavailable, "REASSIGN_UNAVAILABLE", "Courier reassignment is not configured")
+		return
+	}
+
+	parcelID := strings.TrimSpace(r.PathValue("id"))
+	if parcelID == "" {
+		httpx.WriteError(w, r, http.StatusBadRequest, "INVALID_PARCEL_ID", "Parcel ID is required in URL path")
+		return
+	}
+
+	var req ReassignCourierRequest
+	if err := httpx.DecodeJSON(w, r, &req, 1024*64); err != nil {
+		httpx.WriteError(w, r, http.StatusBadRequest, "INVALID_REQUEST_BODY", "Malformed or invalid JSON body")
+		return
+	}
+
+	if details := req.Validate(); len(details) > 0 {
+		httpx.WriteError(w, r, http.StatusUnprocessableEntity, "VALIDATION_FAILED", "Validation failed for reassignment", details...)
+		return
+	}
+
+	actorID := identityTransport.GetUserID(r.Context())
+	dto, err := h.reassignCourierUC.Execute(r.Context(), application.ReassignCourierCommand{
+		ParcelID:     parcelID,
+		NewCourierID: req.CourierID,
+		ReassignedBy: actorID,
+		Reason:       req.Reason,
+	})
+	if err != nil {
+		MapError(w, r, err)
+		return
+	}
+
+	_ = httpx.WriteData(w, http.StatusOK, dto)
 }
 
 // RescheduleParcel handles POST /api/v1/dispatch/parcels/{id}/reschedule

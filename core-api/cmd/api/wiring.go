@@ -195,7 +195,7 @@ func BuildAppContainer() *AppContainer {
 
 	// 6. Register Identity Routes
 	transport.RegisterRoutes(mux, authHandler, security)
-	userService := application.NewUserService(userRepo, auditWriter)
+	userService := application.NewUserService(userRepo, auditWriter).WithPasswordHasher(hasher)
 	adminHandler := transport.NewAdminHandler(userService)
 	transport.RegisterAdminRoutes(mux, adminHandler, security)
 
@@ -261,7 +261,7 @@ func BuildAppContainer() *AppContainer {
 	}
 
 	// 11. Register Member 03 Dispatch & Delivery Modules
-	registerDispatchAndDeliveryModules(mux, dbConn, security)
+	registerDispatchAndDeliveryModules(mux, dbConn, security, userService)
 
 	// 12. Register Member 07 Admin Operations (zones, postal codes, settings, audit log, delivery report)
 	if dbConn != nil {

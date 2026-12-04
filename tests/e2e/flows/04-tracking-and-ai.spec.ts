@@ -155,7 +155,8 @@ test.describe('Flow 4: Public Tracking & AI Assistant Grounding E2E Flow', () =>
 
     // Verify Tracking Result
     await expect(customerPage.getByText('SD-20261114-99881')).toBeVisible();
-    await expect(customerPage.getByText('Destination Colombo')).toBeVisible();
+    await expect(customerPage.getByText('Destination', { exact: true })).toBeVisible();
+    await expect(customerPage.getByText('Colombo', { exact: true })).toBeVisible();
 
     // Invariant Check (SEC-009): Confirm no customer PII (phone number or street address) is present in the DOM
     const bodyText = await customerPage.innerText('body');

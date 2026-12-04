@@ -22,6 +22,7 @@
 4. [B2B Merchant Orders](#4-b2b-merchant-orders)
    - [POST /api/v1/merchant/orders](#post-apiv1merchantorders)
    - [GET /api/v1/merchant/orders](#get-apiv1merchantorders)
+   - [GET /api/v1/merchant/orders/{parcel_id}](#get-apiv1merchantordersparcel_id)
 5. [Administrative Merchant Operations](#5-administrative-merchant-operations)
    - [GET /api/v1/admin/merchants](#get-apiv1adminmerchants)
    - [GET /api/v1/admin/merchants/{merchant_id}](#get-apiv1adminmerchantsmerchant_id)
@@ -348,7 +349,7 @@ Ingest an order directly into SwiftDrop for dispatch.
 ### GET `/api/v1/merchant/orders`
 List recent orders booked by this merchant.
 
-- **Auth Required:** `X-API-Key` or Bearer JWT (`MERCHANT`)
+- **Auth Required:** `X-API-Key` (`parcels:read`) or Bearer JWT (`MERCHANT`)
 - **Success Response (`200 OK`)**
 ```json
 {
@@ -358,6 +359,11 @@ List recent orders booked by this merchant.
       "tracking_number": "SD-20261107-9988",
       "merchant_reference": "ORD-2026-9988",
       "status": "BOOKED",
+      "service_level": "STANDARD",
+      "recipient_name": "Nimal Perera",
+      "dropoff_city": "Kandy",
+      "origin_zone_id": "ZONE_COLOMBO_01",
+      "destination_zone_id": "ZONE_KANDY_01",
       "fee": {
         "currency": "LKR",
         "amount_minor": 150000
@@ -373,6 +379,86 @@ List recent orders booked by this merchant.
   }
 }
 ```
+
+---
+
+### GET `/api/v1/merchant/orders/{parcel_id}`
+Retrieve full pickup, dropoff, parcel, and fee details for a single order owned by the authenticated merchant.
+
+- **Auth Required:** `X-API-Key` (`parcels:read`) or Bearer JWT (`MERCHANT`)
+- **Path Parameters:**
+  - `parcel_id` (`uuid`, required) — Unique parcel identifier.
+- **Success Response (`200 OK`)**
+```json
+{
+  "data": {
+    "parcel_id": "550e8400-e29b-41d4-a716-446655440000",
+    "tracking_number": "SD-20261107-9988",
+    "merchant_reference": "ORD-2026-9988",
+    "status": "CREATED",
+    "service_level": "STANDARD",
+    "pickup": {
+      "name": "Apex Electronics",
+      "phone": "+94771234567",
+      "address_lines": ["45 Galle Road"],
+      "city": "Colombo",
+      "postal_code": "00300",
+      "zone_id": "ZONE_COLOMBO_01",
+      "latitude": 6.9114,
+      "longitude": 79.8501
+    },
+    "dropoff": {
+      "name": "Nimal Perera",
+      "phone": "+94779876543",
+      "address_lines": ["12 Temple Road"],
+      "city": "Kandy",
+      "postal_code": "20000",
+      "zone_id": "ZONE_KANDY_01",
+      "latitude": 7.2906,
+      "longitude": 80.6337
+    },
+    "parcel": {
+      "weight_kg": 1.5,
+      "length_cm": 25,
+      "width_cm": 20,
+      "height_cm": 10,
+      "description": "Electronic components"
+    },
+    "courier": {
+      "name": "Kasun Perera",
+      "vehicle_type": "MOTORCYCLE",
+      "assigned_at": "2026-11-07T13:15:00Z"
+    },
+    "delivery": {
+      "received_by_name": "Nimal Perera",
+      "proof_type": "PHOTO",
+      "proof_url": "/api/v1/merchant/orders/550e8400-e29b-41d4-a716-446655440000/proof",
+      "delivered_at": "2026-11-07T16:40:00Z"
+    },
+    "fee": {
+      "currency": "LKR",
+      "amount_minor": 48750
+    },
+    "created_at": "2026-11-07T13:00:00Z",
+    "updated_at": "2026-11-07T13:00:00Z"
+  }
+}
+```
+
+#### Error Responses
+- `401 Unauthorized`: `UNAUTHENTICATED` / `API_KEY_INVALID` / `API_KEY_REVOKED` / `API_KEY_EXPIRED`
+- `403 Forbidden`: `MERCHANT_SCOPE_DENIED` — API key lacks `parcels:read` scope.
+- `404 Not Found`: `ORDER_NOT_FOUND` — Order does not exist or belongs to another merchant.
+- `422 Unprocessable Entity`: `VALIDATION_FAILED` — `parcel_id` is not a valid UUID.
+
+---
+
+### GET `/api/v1/merchant/orders/{parcel_id}/proof`
+Stream the proof-of-delivery asset (photo from object storage or sandboxed SVG signature) for an order owned by the authenticated merchant. Raw storage URLs are never exposed.
+
+- **Auth Required:** `X-API-Key` (`parcels:read`) or Bearer JWT (`MERCHANT`)
+- **Success Response (`200 OK`):** Binary image stream (`Content-Type: image/jpeg`, `image/png`, or `image/svg+xml` with `Content-Security-Policy: sandbox` and `X-Content-Type-Options: nosniff`, `Cache-Control: private, max-age=300`)
+- **Error Responses:** `401`, `403 MERCHANTS_SCOPE_DENIED`, `404 ORDER_NOT_FOUND`, `422 VALIDATION_FAILED`
 
 ---
 

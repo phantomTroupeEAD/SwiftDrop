@@ -3,6 +3,7 @@ package main
 import (
 	"context"
 	"database/sql"
+	"errors"
 	"log"
 	"net/http"
 
@@ -13,6 +14,8 @@ import (
 	dispatchApp "github.com/swiftdrop/core-api/internal/dispatch/application"
 	dispatchInfra "github.com/swiftdrop/core-api/internal/dispatch/infrastructure"
 	dispatchTransport "github.com/swiftdrop/core-api/internal/dispatch/transport"
+	identityApp "github.com/swiftdrop/core-api/internal/identity/application"
+	identityDomain "github.com/swiftdrop/core-api/internal/identity/domain"
 	identityTransport "github.com/swiftdrop/core-api/internal/identity/transport"
 )
 
@@ -22,6 +25,7 @@ func registerDispatchAndDeliveryModules(
 	mux *http.ServeMux,
 	db *sql.DB,
 	sec *identityTransport.SecurityMiddleware,
+	userService *identityApp.UserService,
 ) {
 	var (
 		txMgr         dispatchApp.TransactionManager
@@ -65,14 +69,30 @@ func registerDispatchAndDeliveryModules(
 	}
 
 	// 1. Dispatch Application Use Cases
-	regCourierUC := dispatchApp.NewRegisterCourierUseCase(courierRepo, roleChecker)
+	regCourierUC := dispatchApp.NewRegisterCourierUseCase(courierRepo, roleChecker).
+		WithEmployeeCodeGenerator(pgCourierRepo)
 	listCouriersQ := dispatchApp.NewListCouriersQueryHandler(courierRepo)
 	boardQ := dispatchApp.NewGetDispatchBoardQueryHandler(boardReader)
 	assignCourierUC := dispatchApp.NewAssignCourierUseCase(txMgr, courierRepo, asgnRepo, parcelUpdater, outboxWriter)
 	cancelAsgnUC := dispatchApp.NewCancelAssignmentUseCase(txMgr, asgnRepo, parcelUpdater, outboxWriter)
+	reassignUC := dispatchApp.NewReassignCourierUseCase(txMgr, courierRepo, asgnRepo, parcelUpdater, outboxWriter)
 	reschedUC := dispatchApp.NewRescheduleParcelUseCase(txMgr, courierRepo, asgnRepo, parcelUpdater, outboxWriter)
 	toggleShiftUC := dispatchApp.NewToggleShiftUseCase(courierRepo)
 	candidatesQ := dispatchApp.NewGetCourierCandidatesQueryHandler(pgCourierRepo)
+	courierParcelsQ := dispatchApp.NewGetCourierParcelsQueryHandler(boardReader.(*dispatchInfra.PostgresDispatchBoardReader))
+	parcelParticipantsQ := dispatchApp.NewGetParcelParticipantsQueryHandler(boardReader.(*dispatchInfra.PostgresDispatchBoardReader))
+	var onboardCourierUC *dispatchApp.OnboardCourierUseCase
+	if userService != nil {
+		onboardCourierUC = dispatchApp.NewOnboardCourierUseCase(
+			&identityToDispatchCourierCreator{userService: userService},
+			regCourierUC,
+		)
+		deactivateCourierUC := dispatchApp.NewDeactivateCourierUseCase(
+			boardReader.(*dispatchInfra.PostgresDispatchBoardReader),
+			cancelAsgnUC,
+		)
+		userService.WithCourierDeactivationHandler(&dispatchToIdentityDeactivationAdapter{uc: deactivateCourierUC})
+	}
 
 	// 2. Delivery Application Use Cases
 	deliveryTxMgr := &dispatchToDeliveryTxAdapter{txMgr: txMgr}
@@ -94,8 +114,9 @@ func registerDispatchAndDeliveryModules(
 		assignCourierUC,
 		cancelAsgnUC,
 		reschedUC,
-	).WithCandidatesQuery(candidatesQ)
-	courierShiftHandler := dispatchTransport.NewCourierShiftHandler(toggleShiftUC)
+	).WithCandidatesQuery(candidatesQ).WithOnboardCourier(onboardCourierUC).WithReassignCourier(reassignUC).WithCourierParcelsQuery(courierParcelsQ).WithParcelParticipantsQuery(parcelParticipantsQ)
+	courierShiftHandler := dispatchTransport.NewCourierShiftHandler(toggleShiftUC).
+		WithCourierRepo(courierRepo)
 
 	deliveryHandler := deliveryTransport.NewDeliveryHandler(
 		uploadPhotoUC,
@@ -144,4 +165,44 @@ type dispatchToDeliveryOutboxAdapter struct {
 
 func (a *dispatchToDeliveryOutboxAdapter) Write(ctx context.Context, tx *sql.Tx, aggregateType string, aggregateID uuid.UUID, aggregateVersion int, eventType string, payload any, correlationID string) error {
 	return a.writer.Write(ctx, tx, aggregateType, aggregateID, aggregateVersion, eventType, payload, correlationID)
+}
+
+type identityToDispatchCourierCreator struct {
+	userService *identityApp.UserService
+}
+
+func (a *identityToDispatchCourierCreator) CreateCourierAccount(ctx context.Context, actorID, actorRole, email, password, displayName, phone string) (string, error) {
+	u, err := a.userService.CreateCourierAccount(ctx, identityApp.Principal{
+		UserID: actorID,
+		Role:   identityDomain.Role(actorRole),
+	}, email, password, displayName, phone)
+	if err != nil {
+		switch {
+		case errors.Is(err, identityDomain.ErrForbidden):
+			return "", dispatchApp.ErrUnauthorized
+		case errors.Is(err, identityDomain.ErrEmailAlreadyExists):
+			return "", dispatchApp.ErrEmailAlreadyExists
+		case errors.Is(err, identityDomain.ErrWeakPassword):
+			return "", dispatchApp.ErrWeakPassword
+		case errors.Is(err, identityDomain.ErrInvalidEmail):
+			return "", dispatchApp.ErrInvalidEmail
+		case errors.Is(err, identityDomain.ErrInvalidPhone):
+			return "", dispatchApp.ErrInvalidPhone
+		default:
+			return "", err
+		}
+	}
+	return u.ID, nil
+}
+
+type dispatchToIdentityDeactivationAdapter struct {
+	uc *dispatchApp.DeactivateCourierUseCase
+}
+
+func (a *dispatchToIdentityDeactivationAdapter) HandleCourierDeactivation(ctx context.Context, courierID, actorID, reason string) error {
+	err := a.uc.Execute(ctx, courierID, actorID, reason)
+	if errors.Is(err, dispatchApp.ErrCourierHasInTransitParcels) {
+		return identityDomain.ErrUserHasActiveDeliveries
+	}
+	return err
 }

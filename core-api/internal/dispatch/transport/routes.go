@@ -24,6 +24,11 @@ func RegisterRoutes(
 	)
 
 	mux.Handle(
+		"POST /api/v1/dispatch/couriers/onboard",
+		security.Authenticate(dispatcherOrAdmin(http.HandlerFunc(dispatchHandler.OnboardCourier))),
+	)
+
+	mux.Handle(
 		"GET /api/v1/dispatch/couriers",
 		security.Authenticate(dispatcherOrAdmin(http.HandlerFunc(dispatchHandler.ListCouriers))),
 	)
@@ -31,6 +36,11 @@ func RegisterRoutes(
 	mux.Handle(
 		"GET /api/v1/dispatch/couriers/candidates",
 		security.Authenticate(dispatcherOrAdmin(http.HandlerFunc(dispatchHandler.GetCourierCandidates))),
+	)
+
+	mux.Handle(
+		"GET /api/v1/dispatch/couriers/{id}/parcels",
+		security.Authenticate(dispatcherOrAdmin(http.HandlerFunc(dispatchHandler.GetCourierParcels))),
 	)
 
 	mux.Handle(
@@ -49,11 +59,25 @@ func RegisterRoutes(
 	)
 
 	mux.Handle(
+		"POST /api/v1/dispatch/assignments/{id}/reassign",
+		security.Authenticate(dispatcherOrAdmin(http.HandlerFunc(dispatchHandler.ReassignCourier))),
+	)
+
+	mux.Handle(
 		"POST /api/v1/dispatch/parcels/{id}/reschedule",
 		security.Authenticate(dispatcherOrAdmin(http.HandlerFunc(dispatchHandler.RescheduleParcel))),
 	)
 
+	mux.Handle(
+		"GET /api/v1/dispatch/parcels/{id}/participants",
+		security.Authenticate(dispatcherOrAdmin(http.HandlerFunc(dispatchHandler.GetParcelParticipants))),
+	)
+
 	// Courier Shift State Management
+	mux.Handle(
+		"GET /api/v1/courier/shift",
+		security.Authenticate(courierOrStaff(http.HandlerFunc(courierHandler.GetShift))),
+	)
 	mux.Handle(
 		"POST /api/v1/courier/shift",
 		security.Authenticate(courierOrStaff(http.HandlerFunc(courierHandler.ToggleShift))),

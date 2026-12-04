@@ -7,7 +7,7 @@ import { Textarea } from '@/shared/components/ui/textarea';
 import { ApiError } from '../api';
 import { AdminDialog, Banner, Busy, FieldError, FieldHint } from '../admin-console/ui';
 import type { CourierLoad } from '../fleet/fleetApi';
-import { assignParcel, rescheduleParcel, type WaitingParcel } from './dispatchApi';
+import { assignParcel, reassignParcel, rescheduleParcel, type WaitingParcel } from './dispatchApi';
 
 // Assign a waiting parcel (CREATED) or reassign one whose attempt failed (ATTEMPT_FAILED).
 // The server decides who is allowed: the list below only explains why a courier is greyed out.
@@ -41,11 +41,12 @@ const ERROR_TEXT: Record<string, string> = {
 // After these, the board is out of date: refresh it so the parcel and courier lists are current.
 const STALE_CODES = new Set(['PARCEL_ALREADY_ASSIGNED', 'INVALID_PARCEL_STATE', 'COURIER_CAPACITY_EXCEEDED', 'COURIER_NOT_ON_SHIFT', 'COURIER_SUSPENDED', 'COURIER_NOT_FOUND', 'MAX_ATTEMPTS_EXCEEDED']);
 
-function courierLabel(c: CourierLoad): string {
+function courierLabel(c: CourierLoad, isBestFit = false): string {
   const name = c.courier_name || c.employee_code;
-  const load = c.active_count === null ? `capacity ${c.max_capacity}` : `${c.active_count} / ${c.max_capacity} parcels`;
+  const load = c.active_count === null ? `cap ${c.max_capacity}` : `${c.active_count}/${c.max_capacity}`;
   const reason = whyNot(c);
-  return `${name} · ${load}${reason ? ` · ${reason}` : ''}`;
+  const tag = isBestFit ? ' (Best fit)' : reason ? ` (${reason})` : '';
+  return `${name} — ${load}${tag}`;
 }
 
 interface AssignParcelModalProps {
@@ -59,15 +60,19 @@ interface AssignParcelModalProps {
   onDone: (message: string) => void;
   /** The server said the board is out of date. */
   onStale: () => void;
-  /** "retry" is the Failed deliveries wording for rescheduling a failed parcel. */
-  mode?: 'assign' | 'retry';
+  /** "retry" is for ATTEMPT_FAILED; "reassign" is for ASSIGNED parcels before pickup. */
+  mode?: 'assign' | 'retry' | 'reassign';
+  /** Current courier ID when mode is "reassign", so they are excluded from selection. */
+  currentCourierId?: string;
   /** Extra facts shown above the courier field, for example why the last attempt failed. */
   context?: React.ReactNode;
 }
 
-export const AssignParcelModal: React.FC<AssignParcelModalProps> = ({ token, parcel, couriers, stillWaiting, onClose, onDone, onStale, mode = 'assign', context }) => {
+export const AssignParcelModal: React.FC<AssignParcelModalProps> = ({ token, parcel, couriers, stillWaiting, onClose, onDone, onStale, mode = 'assign', currentCourierId, context }) => {
   const retry = mode === 'retry';
-  const reassign = parcel.status === 'ATTEMPT_FAILED';
+  const reassignAssigned = mode === 'reassign';
+  const reassignFailed = !reassignAssigned && parcel.status === 'ATTEMPT_FAILED';
+  const reassign = reassignAssigned || reassignFailed;
   const verb = retry ? 'Schedule retry' : reassign ? 'Reassign' : 'Assign';
   const [courierId, setCourierId] = useState('');
   const [notes, setNotes] = useState('');
@@ -78,8 +83,19 @@ export const AssignParcelModal: React.FC<AssignParcelModalProps> = ({ token, par
   const key = useRef(crypto.randomUUID());
 
   const chosen = couriers.find((c) => c.user_id === courierId);
-  const eligibleCount = couriers.filter((c) => whyNot(c) === null).length;
-  const chosenProblem = chosen ? whyNot(chosen) : null;
+  const sortedCouriers = [...couriers].sort((a, b) => {
+    const aOk = whyNot(a) === null && (!reassignAssigned || a.user_id !== currentCourierId);
+    const bOk = whyNot(b) === null && (!reassignAssigned || b.user_id !== currentCourierId);
+    if (aOk !== bOk) return aOk ? -1 : 1;
+    const aRatio = a.max_capacity > 0 ? (a.active_count ?? 0) / a.max_capacity : 1;
+    const bRatio = b.max_capacity > 0 ? (b.active_count ?? 0) / b.max_capacity : 1;
+    return aRatio - bRatio;
+  });
+  const bestFitId = sortedCouriers.find(
+    (c) => whyNot(c) === null && (!reassignAssigned || c.user_id !== currentCourierId),
+  )?.user_id;
+  const eligibleCount = sortedCouriers.filter((c) => whyNot(c) === null && (!reassignAssigned || c.user_id !== currentCourierId)).length;
+  const chosenProblem = chosen ? (reassignAssigned && chosen.user_id === currentCourierId ? 'Already assigned to this parcel' : whyNot(chosen)) : null;
 
   const submit = async (ev: React.FormEvent) => {
     ev.preventDefault();
@@ -89,14 +105,17 @@ export const AssignParcelModal: React.FC<AssignParcelModalProps> = ({ token, par
     else if (!chosen) bad = 'That courier is no longer on the board. Choose another.';
     else if (chosenProblem) bad = `${chosen.courier_name || chosen.employee_code} is ${chosenProblem.toLowerCase()}. Choose another courier.`;
     setCourierError(bad);
-    const tooLong = notes.length > NOTES_MAX ? `Use at most ${NOTES_MAX} characters.` : null;
+    let tooLong: string | null = null;
+    if (reassignAssigned && notes.trim().length < 3) tooLong = 'Enter a brief reason for reassigning (at least 3 characters).';
+    else if (notes.length > NOTES_MAX) tooLong = `Use at most ${NOTES_MAX} characters.`;
     setNotesError(tooLong);
     if (bad || tooLong) return;
 
     setSaving(true);
     try {
       const body = { courier_id: courierId, notes: notes.trim() };
-      if (reassign) await rescheduleParcel(token, parcel.id, body);
+      if (reassignAssigned) await reassignParcel(token, parcel.id, { courier_id: courierId, reason: notes.trim() });
+      else if (reassignFailed) await rescheduleParcel(token, parcel.id, body);
       else await assignParcel(token, { parcel_id: parcel.id, ...body }, key.current);
       const who = chosen?.courier_name || chosen?.employee_code;
       onDone(retry ? `Retry scheduled for parcel ${parcel.tracking_number} with ${who}.` : `Parcel ${parcel.tracking_number} ${reassign ? 'reassigned' : 'assigned'} to ${who}.`);
@@ -117,9 +136,11 @@ export const AssignParcelModal: React.FC<AssignParcelModalProps> = ({ token, par
     <AdminDialog
       title={retry ? `Schedule retry for ${parcel.tracking_number}` : `${verb} parcel ${parcel.tracking_number}`}
       description={
-        reassign
-          ? 'A delivery attempt failed. Choose the courier for the new attempt.'
-          : `Waiting${parcel.recipient_city ? ` for delivery to ${parcel.recipient_city}` : ''}. Choose the courier who will deliver it.`
+        reassignAssigned
+          ? 'Move this parcel to another on-shift courier before pickup'
+          : reassignFailed
+            ? 'A delivery attempt failed. Choose the courier for the next attempt'
+            : `Waiting${parcel.recipient_city ? ` for delivery to ${parcel.recipient_city}` : ''}. Choose the courier who will deliver it`
       }
       onClose={onClose}
       busy={saving}
@@ -139,7 +160,7 @@ export const AssignParcelModal: React.FC<AssignParcelModalProps> = ({ token, par
           )}
           {eligibleCount === 0 && (
             <Banner tone="info" testId="dispatch-assign-no-couriers">
-              No courier can take a parcel right now. A courier must be on shift and below capacity. Couriers start their own shift in the courier app.
+              No courier can take a parcel right now. A courier must be on shift and below capacity. You can also start a courier&apos;s shift from Fleet.
             </Banner>
           )}
 
@@ -158,18 +179,21 @@ export const AssignParcelModal: React.FC<AssignParcelModalProps> = ({ token, par
                 <SelectValue placeholder={couriers.length === 0 ? 'No couriers on the board' : 'Choose a courier'} />
               </SelectTrigger>
               <SelectContent>
-                {couriers.map((c) => (
-                  <SelectItem key={c.user_id} value={c.user_id} disabled={whyNot(c) !== null}>
-                    {courierLabel(c)}
-                  </SelectItem>
-                ))}
+                {sortedCouriers.map((c) => {
+                  const isCurrent = reassignAssigned && c.user_id === currentCourierId;
+                  return (
+                    <SelectItem key={c.user_id} value={c.user_id} disabled={whyNot(c) !== null || isCurrent}>
+                      {courierLabel(c, c.user_id === bestFitId)}{isCurrent ? ' (Current)' : ''}
+                    </SelectItem>
+                  );
+                })}
               </SelectContent>
             </Select>
             {courierError && <FieldError id="dispatch-courier-error">{courierError}</FieldError>}
           </div>
 
           <div className="grid content-start gap-1.5">
-            <Label htmlFor="dispatch-notes">Notes (optional)</Label>
+            <Label htmlFor="dispatch-notes">{reassignAssigned ? 'Reason for reassigning' : 'Notes (optional)'}</Label>
             <Textarea
               id="dispatch-notes"
               data-testid="dispatch-assign-notes"

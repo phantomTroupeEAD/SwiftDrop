@@ -23,6 +23,46 @@ Customers can open SwiftDrop Assistant using the floating chat icon at the botto
 
 The customer and merchant dashboards share the navigation header with their portal pages. On phones, navigation wraps below the brand and session action. Empty shipment lists link to the next action, and merchant profile errors have an independent retry.
 
+## Optional Google Maps Pin & Location Resolution
+
+- **Configuration (`web/.env.example`):** Set `VITE_GOOGLE_MAPS_API_KEY` to enable interactive Google Maps pin pickers and Places Autocomplete (`country: lk`). When unset, `LocationPicker` (`src/shared/components/LocationPicker.tsx`) is gracefully hidden and all address fields remain manual.
+- **Customer Booking (`BookingPage.tsx`):** Optional `LocationPicker` on both Pickup and Drop-off. Places Autocomplete fills `address_line1`, `city`, `postal_code`, `latitude`, and `longitude`; dragging the pin or pasting a Google Maps link sets `latitude`/`longitude` and only fills empty text fields. Full Google Maps URLs are parsed client-side (`src/shared/lib/google-maps.ts`); short links (`maps.app.goo.gl`, `goo.gl/maps/*`) resolve via `POST /api/v1/locations/resolve-map-link`.
+- **Merchant CSV Import & Docs (`MerchantOrderImport.tsx`, `MerchantDocs.tsx`):** Supports optional `pickup_postal_code`, `pickup_latitude`, `pickup_longitude`, `pickup_map_link`, `dropoff_postal_code`, `dropoff_latitude`, `dropoff_longitude`, and `dropoff_map_link` columns, resolving map links during CSV preview with automatic fallback to postal code.
+- **Courier & Detail Views (`CourierDashboard.tsx`, `features/courier/*`, `CustomerParcelDetailDialog.tsx`, `OrderDetailDialog.tsx`, `ShipmentJourneyDialog.tsx`, `ParcelLookupPanel.tsx`):** Courier tasks show `Directions (Exact pin)` when exact coordinates exist, or both `Directions (Address)` and `Town area` (fallback centroid). Customer, merchant, and ops parcel detail views display a `View pin` link when coordinates are present.
+
+## Courier Field PWA (`src/features/courier/` & `CourierDashboard.tsx`)
+
+The Courier Portal (`/courier/dashboard`, `[data-role="COURIER"]`) is a mobile-first Field PWA built strictly on `@/shared/components/ui/` primitives and `design.md` tokens (`48–56px` gloved touch targets, high-contrast typographic stop cards, zero decorative images on stop cards):
+- **Modular Architecture (`src/features/courier/`):**
+  - `courierApi.ts`: React Query hooks for `GET/POST /api/v1/courier/shift`, `GET /api/v1/courier/parcels`, `POST /api/v1/courier/parcels/{id}/start-run`, `POST /api/v1/courier/runs/start-batch`, delivery attempt history, and QR payload extraction (`extractTrackingFromQr`).
+  - `courierStore.ts`: Persisted Zustand preferences (`swiftdrop-courier-prefs`) for active tab, search/status/zone filters, sort mode, Sunlight Contrast Boost, onboarding dismissal, and today's field activity log.
+  - `offlineQueue.ts`: IndexedDB (`swiftdrop-courier-offline-v1`) store for queuing Proof of Delivery and Failure reports offline and auto-flushing on `online` reconnect.
+  - `CourierShell.tsx`: Sticky 56px field header (shift pill, online/offline indicator, sync trigger) + fixed 4-tab thumb-zone bottom navigation (`Stops`, `Scan`, `Activity`, `Shift`) with safe-area inset support and PWA `manifest.webmanifest`.
+  - `StopsTab.tsx` & `StopCard.tsx`: High-volume search, status pills, dynamic zone filter, priority/zone/postal-code/oldest sorting, "Select all assigned" batch start, 1-tap `Call` & `Navigate`, `Start delivery`, `Deliver`, `Failed`, and attempt history.
+  - `QrScannerTab.tsx`: Live camera QR waybill scanner (`jsqr`) with corner-bracket reticle and manual tracking fallback.
+  - `PodDeliverySheet.tsx` & `ReportFailureSheet.tsx`: Full-screen mobile bottom sheets with 1-tap `"Same as recipient"`, JPEG-compressed camera photo capture + DPR-calibrated signature pad, 7 quick-tap failure reason tiles, and 3/3 terminal attempt warnings.
+  - `ActivityTab.tsx` & `ShiftTab.tsx`: Pending offline sync queue, today's activity log, `Start/End shift` with Poka-Yoke confirmation when active `OUT_FOR_DELIVERY` stops remain, Sunlight Contrast Boost toggle, and First-Day Field Guide.
+
+## Merchant Portal (`src/features/merchant/`)
+
+The Merchant Portal (`/dashboard`, `/portal/merchants/*`, `[data-role="MERCHANT"]`) follows `design.md` (Transit Precision, Indigo accent `#4F46E5` / `#6366F1`) and serves 0-experience, experienced, and switching merchants across 0 to 100+ orders:
+- `merchantApi.ts`: React Query hooks for `GET /merchants/me`, `GET/POST /merchant/orders`, `GET/POST/DELETE /merchants/me/api-keys`, `GET/POST/DELETE /merchants/me/webhooks`, `GET /merchants/webhook-event-types`, Sri Lankan phone normalization, and tracking-link helpers.
+- `MerchantHome.tsx`: Dedicated merchant dashboard with 4 clickable KPI cards (In progress, Delivered with real delivery rate %, Needs attention, Total orders), 0-order 3-step onboarding cards, `merchant_reference` column, 1-click tracking-link copy, and compact Business Account sidebar.
+- `MerchantOrdersPage.tsx`: High-volume orders table and responsive mobile cards with search across tracking ID / order ref / recipient / city, status filter, sort, page size (`20/50/100`), multi-select floating batch bar (`Print labels`, `Export CSV`, `Copy IDs`), and `OrderDetailDialog` with QR label printing.
+- `MerchantCreateOrderPage.tsx` (`/portal/merchants/new`): Single-order booking form pre-filled with the merchant's saved business pickup address, postal-code zone resolution (`BookingZone`), quick parcel size presets, and instant QR label printing.
+- `MerchantImportPage.tsx` (`/portal/merchants/import`) & `MerchantOrderImport.tsx`: Drag-and-drop CSV importer with 2-row sample template, default business pickup toggle, persistent column mapper (`localStorage`), inline row error editor, 5× concurrent submission, and batch QR label / results CSV export.
+- `WaybillLabelSheet.tsx`: Print-ready 4×6 thermal / A4 QR shipping label sheet (single and multi-label batch printing) using `ParcelQrCode`.
+- `MerchantDevelopersLayout.tsx`, `ApiKeysPage.tsx`, `WebhooksPage.tsx`, and `MerchantDocs.tsx`: Unified Developers hub with modal key/webhook creation, `last_used_at` / `expires_at` / `secret_last4` visibility, quota indicators, and honest sample payload inspection.
+
+## Dispatcher Portal (`src/features/dispatcher-admin/`)
+
+The Dispatcher workspace (`/ops/*`, `[data-role="DISPATCHER"]`, Telemetry Cyan `#0284C7` / `#38BDF8`) follows `design.md` (Management by Exception):
+- `OpsLayout.tsx` & `OpsCommandPalette.tsx`: Dark `bg-chrome` sidebar with live waiting/exception count badges and an in-place `⌘K` Command Palette (`cmdk`) supporting quick screen navigation and smart tracking-ID extraction without leaving the active view.
+- `DispatchBoardPanel.tsx` & `AssignParcelModal.tsx`: 4-metric telemetry strip (Waiting, Exceptions, On shift, Free capacity), search bars, SLA wait-time urgency badges (`< 2h`, `2–6h`, `> 6h`), multi-select floating Batch Assign bar, Human-in-the-Loop Auto-Balance dialog, Best-Fit courier sorting, and GPU `scaleX` capacity bars.
+- `FleetPanel.tsx` & `fleetApi.ts`: 4-metric fleet summary, courier search, and Dispatcher Shift Override (`POST /api/v1/courier/shift`) directly from the fleet table.
+- `FailedDeliveriesPanel.tsx`: Search, `Final try` urgency badge (`2/3` attempts), and multi-select floating Bulk Retry bar.
+- `ShipmentsPanel.tsx`, `ReportsPanel.tsx`, & `ParcelLookupPanel.tsx`: Search, `'active'` transit badges, page-size selector (`20/50/100`), CSV export on Shipments and Reports, smart paste tracking extraction, and recent lookups history.
+
 ## Member 6 frontend
 
 The customer and merchant workflows follow [`design.md`](design.md). From `web/`, run `npm ci` and `npm run dev`. Open `/track` for public tracking, `/auth/register` for registration, or sign in as a customer or merchant to open the corresponding portal. The static prototypes and `/design-preview` are separate review surfaces.
@@ -344,3 +384,9 @@ Implemented an authenticated in-web notification pipeline for all user consoles 
 - **Member 6** synchronously updates this document and [`web/API.md`](./API.md) whenever new customer or merchant routes, workflows, or views are introduced.
 - **Member 7** synchronously updates this document and [`web/API.md`](./API.md) whenever new dispatcher boards, courier mobile workflows, or admin views are added.
 - **Zero Drift:** Any change affecting routing, shared API contracts, or role guards must be documented here synchronously with code modifications.
+
+### Admin Portal UX Refinement (December 2026)
+- **Unified Entry & Overview (`/ops/overview`)**: Redirected `/admin/dashboard` to `/ops` (`homePathFor('ADMIN')` → `/ops/overview`). Added `AdminOverviewPanel` with a 4-tile clickable KPI strip (`Pending merchants`, `Active zones`, `Pricing rules`, `Accounts`), live attention queue, and recent audit changes. Added live `Pending merchants` sidebar badge in `OpsLayout` and Admin quick actions in `OpsCommandPalette` (`⌘K`).
+- **Merchants & Users (`MerchantsPanel`, `MerchantDetailPage`, `UsersPanel`)**: Added 4-tile clickable KPI strips, client-side search on loaded rows, URL `?status=` sync, CSV export via `csvExport.ts`, `1.5px` Lucide stroke alignment, and `View audit history` deep links on `MerchantDetailPage`.
+- **Delivery Zones & Pricing (`ZonesPanel`, `PricingPanel`, `zonesApi`)**: Added 4-tile KPI strips, zone search/status filters, live 5-digit postal code coverage checker (`GET /api/v1/zones?postal_code=...`), flattened pricing filter toolbar, CSV exports, and per-zone audit history links.
+- **Settings & Audit Log (`SettingsPanel`, `AuditLogPanel`)**: Simplified settings copy with per-setting audit history links; upgraded `AuditLogPanel` with URL query-parameter deep linking, quick target-type filter pills, Before/After changed-field diff view, and CSV export.

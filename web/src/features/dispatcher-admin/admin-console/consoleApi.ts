@@ -25,8 +25,26 @@ export async function changeUserRole(token: string | null, id: string, role: Rol
   return res.data;
 }
 
+export interface CreateUserInput {
+  email: string;
+  password: string;
+  display_name: string;
+  phone?: string;
+  role: Role;
+  tenant_id?: string | null;
+}
+
+export async function createUser(token: string | null, input: CreateUserInput): Promise<User> {
+  const res = await request<{ data: User }>(token, 'POST', '/api/v1/admin/users', input);
+  return res.data;
+}
+
 export async function setUserStatus(token: string | null, id: string, status: UserStatus): Promise<void> {
   await request<unknown>(token, 'PUT', `/api/v1/admin/users/${encodeURIComponent(id)}/status`, { status });
+}
+
+export async function deleteUser(token: string | null, id: string): Promise<void> {
+  await request<unknown>(token, 'DELETE', `/api/v1/admin/users/${encodeURIComponent(id)}`);
 }
 
 // ── System settings ───────────────────────────────────────────

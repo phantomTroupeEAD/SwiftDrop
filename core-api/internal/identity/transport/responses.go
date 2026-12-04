@@ -60,8 +60,11 @@ type GoogleLoginDataDTO struct {
 
 // RegisterDataDTO is the response body returned after successful account creation.
 type RegisterDataDTO struct {
-	User      UserDTO `json:"user"`
-	IsNewUser bool    `json:"is_new_user"`
+	AccessToken string  `json:"access_token"`
+	TokenType   string  `json:"token_type"`
+	ExpiresIn   int     `json:"expires_in"`
+	User        UserDTO `json:"user"`
+	IsNewUser   bool    `json:"is_new_user"`
 }
 
 // OTPDataDTO is returned after a registration OTP is dispatched.

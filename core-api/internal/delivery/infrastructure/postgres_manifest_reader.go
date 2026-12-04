@@ -36,12 +36,18 @@ func (r *PostgresManifestReader) GetActiveManifest(ctx context.Context, courierI
 			COALESCE(p.recipient_phone, '') AS recipient_phone,
 			COALESCE(p.dropoff_address->>'address_line1', '') AS delivery_street,
 			COALESCE(p.dropoff_address->>'city', '') AS delivery_city,
+			COALESCE(p.dropoff_address->>'postal_code', '') AS delivery_postal_code,
+			NULLIF(p.dropoff_address->>'latitude', '')::double precision AS delivery_latitude,
+			NULLIF(p.dropoff_address->>'longitude', '')::double precision AS delivery_longitude,
+			pcc.latitude AS fallback_latitude,
+			pcc.longitude AS fallback_longitude,
 			COALESCE(p.actual_weight_kg, 1.0) AS weight_kg,
 			'' AS handling_instructions,
 			p.attempt_count,
 			ca.assigned_at
 		FROM courier_assignments ca
 		JOIN parcels p ON p.id = ca.parcel_id
+		LEFT JOIN postal_code_centroids pcc ON pcc.postal_code = NULLIF(btrim(p.dropoff_address->>'postal_code'), '')
 		WHERE ca.courier_id = $1 AND ca.status = 'ACTIVE'
 		ORDER BY ca.assigned_at ASC;
 	`
@@ -59,6 +65,11 @@ func (r *PostgresManifestReader) GetActiveManifest(ctx context.Context, courierI
 				'' AS recipient_phone,
 				'' AS delivery_street,
 				'' AS delivery_city,
+				'' AS delivery_postal_code,
+				NULL::double precision AS delivery_latitude,
+				NULL::double precision AS delivery_longitude,
+				NULL::double precision AS fallback_latitude,
+				NULL::double precision AS fallback_longitude,
 				1.0 AS weight_kg,
 				'' AS handling_instructions,
 				p.attempt_count,
@@ -79,6 +90,7 @@ func (r *PostgresManifestReader) GetActiveManifest(ctx context.Context, courierI
 	var manifest []application.CourierManifestItemDTO
 	for rows.Next() {
 		var item application.CourierManifestItemDTO
+		var deliveryLat, deliveryLng, fallbackLat, fallbackLng sql.NullFloat64
 		err := rows.Scan(
 			&item.ParcelID,
 			&item.TrackingNumber,
@@ -88,6 +100,11 @@ func (r *PostgresManifestReader) GetActiveManifest(ctx context.Context, courierI
 			&item.RecipientPhone,
 			&item.DeliveryStreet,
 			&item.DeliveryCity,
+			&item.DeliveryPostalCode,
+			&deliveryLat,
+			&deliveryLng,
+			&fallbackLat,
+			&fallbackLng,
 			&item.WeightKg,
 			&item.HandlingInstructions,
 			&item.AttemptCount,
@@ -96,8 +113,20 @@ func (r *PostgresManifestReader) GetActiveManifest(ctx context.Context, courierI
 		if err != nil {
 			return nil, fmt.Errorf("failed to scan manifest row for courier %s: %w", courierID, err)
 		}
+		item.DeliveryLatitude = nullFloatPtr(deliveryLat)
+		item.DeliveryLongitude = nullFloatPtr(deliveryLng)
+		item.FallbackLatitude = nullFloatPtr(fallbackLat)
+		item.FallbackLongitude = nullFloatPtr(fallbackLng)
 		manifest = append(manifest, item)
 	}
 
 	return manifest, rows.Err()
+}
+
+func nullFloatPtr(v sql.NullFloat64) *float64 {
+	if !v.Valid {
+		return nil
+	}
+	f := v.Float64
+	return &f
 }

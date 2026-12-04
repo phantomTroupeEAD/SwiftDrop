@@ -115,7 +115,7 @@ func (r *MockUserRepository) FindByEmail(_ context.Context, email string) (*doma
 
 	normalized := strings.ToLower(strings.TrimSpace(email))
 	u, exists := r.users[normalized]
-	if !exists {
+	if !exists || u.Status == domain.StatusDeleted || u.DeletedAt != nil {
 		return nil, domain.ErrUserNotFound
 	}
 
@@ -130,7 +130,7 @@ func (r *MockUserRepository) FindByID(_ context.Context, id string) (*domain.Use
 	defer r.mu.RUnlock()
 
 	u, exists := r.byID[id]
-	if !exists {
+	if !exists || u.Status == domain.StatusDeleted || u.DeletedAt != nil {
 		return nil, domain.ErrUserNotFound
 	}
 
@@ -156,6 +156,9 @@ func (r *MockUserRepository) ListUsers(_ context.Context, role *domain.Role, lim
 
 	var matched []*domain.User
 	for _, u := range r.users {
+		if u.Status == domain.StatusDeleted || u.DeletedAt != nil {
+			continue
+		}
 		if role == nil || u.Role == *role {
 			clone := *u
 			matched = append(matched, &clone)

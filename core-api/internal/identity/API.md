@@ -74,7 +74,7 @@ Checks the 6-digit code from Step 1 so the customer can confirm their email **be
 ---
 
 ## 2. Registration — Step 3: Complete Registration
-Verifies and consumes the OTP code, enforces terms acceptance and password complexity, and creates the customer account. Send the same code that Step 2 (section 1b) accepted; calling this step without Step 2 also works.
+Verifies and consumes the OTP code, enforces terms acceptance and password complexity, creates the customer account, and issues an active session (access token + `swiftdrop_refresh_token` HttpOnly cookie). Send the same code that Step 2 (section 1b) accepted; calling this step without Step 2 also works.
 
 - **Method / Path:** `POST /api/v1/auth/register`
 - **Auth Required:** None (Public)
@@ -94,9 +94,13 @@ Verifies and consumes the OTP code, enforces terms acceptance and password compl
 ```
 
 ### Success Response (`201 Created`)
+Sets cookie `swiftdrop_refresh_token` (`HttpOnly; SameSite=Lax`).
 ```json
 {
   "data": {
+    "access_token": "eyJhbGciOiJIUzI1NiIsInR5cCI6IkpXVCJ9...",
+    "token_type": "Bearer",
+    "expires_in": 900,
     "user": {
       "id": "usr_01HABC1234567890",
       "email": "alice@example.com",
@@ -239,8 +243,22 @@ Completes progressive onboarding (phone number + terms acceptance).
 Lists users with optional role filtering and pagination.
 - **Query Params:** `role=COURIER`, `limit=20`, `offset=0`
 
+### `POST /api/v1/admin/users`
+Creates an active user account with an explicit role (`DISPATCHER`, `COURIER`, `ADMIN`, `MERCHANT`, `CUSTOMER`). Requires `ADMIN` role. For `MERCHANT`, `tenant_id` is optional—when omitted, the server auto-generates a UUID `tenant_id` (and an explicit `tenant_id` can be passed to add another user under an existing tenant).
+```json
+{
+  "email": "nimal@swiftdrop.local",
+  "password": "SecurePassword123",
+  "display_name": "Nimal Perera",
+  "phone": "+94771234567",
+  "role": "DISPATCHER"
+}
+```
+- **Success (`201 Created`):** Returns `{ "data": UserDTO }`.
+- **Errors:** `400 INVALID_EMAIL` / `WEAK_PASSWORD` / `INVALID_PHONE` / `INVALID_ROLE`, `403 AUTH_FORBIDDEN`, `409 EMAIL_ALREADY_EXISTS`.
+
 ### `PUT /api/v1/admin/users/{id}/role`
-Promotes or updates a user's role. If promoting to `MERCHANT`, `tenant_id` is required.
+Promotes or updates a user's role. For `MERCHANT`, `tenant_id` is optional (auto-generated if omitted and the user has no `tenant_id` yet).
 ```json
 {
   "role": "MERCHANT",
@@ -249,13 +267,16 @@ Promotes or updates a user's role. If promoting to `MERCHANT`, `tenant_id` is re
 ```
 
 ### `PUT /api/v1/admin/users/{id}/status`
-Suspends or reactivates an account.
+Suspends or reactivates an account. If suspending a `COURIER`, pre-pickup `ASSIGNED` parcels are auto-unassigned; returns `409 COURIER_HAS_IN_TRANSIT_PARCELS` if the courier has in-transit (`PICKED_UP` / `IN_TRANSIT` / `OUT_FOR_DELIVERY`) parcels.
 ```json
 {
   "status": "SUSPENDED"
 }
 ```
 *(Options: `"ACTIVE"`, `"SUSPENDED"`)*
+
+### `DELETE /api/v1/admin/users/{id}`
+Soft-deletes a user account (`status = 'DELETED'`, `deleted_at = NOW()`). Soft-deleted users cannot log in and are excluded from all user and fleet directories. Admins cannot delete their own account (`400 CANNOT_DELETE_SELF`). If deleting a `COURIER`, pre-pickup `ASSIGNED` parcels are auto-unassigned; returns `409 COURIER_HAS_IN_TRANSIT_PARCELS` if the courier has in-transit parcels.
 
 ---
 

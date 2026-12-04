@@ -65,3 +65,29 @@ func TestLocalStorageClient_GeneratePresignedURL(t *testing.T) {
 	require.NoError(t, err)
 	assert.Equal(t, "https://api.swiftdrop.io/api/v1/deliveries/proofs/parcels/123/proof.jpg", url)
 }
+
+func TestLocalStorageClient_OpenProofPhoto(t *testing.T) {
+	tempDir, err := os.MkdirTemp("", "proof-open-*")
+	require.NoError(t, err)
+	defer os.RemoveAll(tempDir)
+
+	client, err := NewLocalStorageClient(tempDir, "/api/v1/deliveries/proofs")
+	require.NoError(t, err)
+
+	ctx := context.Background()
+	payload := []byte("fake-jpeg-bytes")
+	key, err := client.UploadProofPhoto(ctx, "proofs/parcel_1.jpg", bytes.NewReader(payload), "image/jpeg")
+	require.NoError(t, err)
+
+	rc, contentType, err := client.OpenProofPhoto(ctx, key)
+	require.NoError(t, err)
+	defer rc.Close()
+
+	got, err := os.ReadFile(tempDir + "/proofs/parcel_1.jpg")
+	require.NoError(t, err)
+	assert.Equal(t, payload, got)
+	assert.Contains(t, contentType, "image/jpeg")
+
+	_, _, err = client.OpenProofPhoto(ctx, "../../etc/passwd")
+	assert.Error(t, err)
+}
