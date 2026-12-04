@@ -171,54 +171,47 @@ test.describe.serial('Edge Suite 10: Courier Offline Resilience & Network Recove
     await page.reload();
     await expect(page.getByText(parcel1Tracking)).toBeVisible({ timeout: 10000 });
 
-    // 4. Open "Report failed attempt" form
+    // 4. Open "Can't deliver" failure sheet
     const parcelCard = page.locator('[data-testid="courier-task"]', { hasText: parcel1Tracking });
-    await parcelCard.getByRole('button', { name: /report failed attempt/i }).click();
+    await parcelCard.getByRole('button', { name: /can't deliver/i }).click();
 
+    const failureDialog = page.getByRole('dialog');
     // Fill the exception reason
-    const reasonSelect = parcelCard.locator('select[name="reason"]');
-    await reasonSelect.selectOption('RECIPIENT_UNAVAILABLE');
-    const notesInput = parcelCard.locator('input[name="notes"]');
+    await failureDialog.getByRole('radio', { name: /Recipient was unavailable|Recipient unavailable/i }).click();
+    const notesInput = failureDialog.locator('#failure-notes');
     await notesInput.fill('Gate locked, no answer to phone call');
 
     // 5. SIMULATE NETWORK OUTAGE (context.setOffline(true))
     console.log('[EDGE-10] 🔌 Simulating network outage (offline mode enabled)...');
     await context.setOffline(true);
 
-    // 6. Attempt submission while offline
-    const saveAttemptBtn = parcelCard.getByRole('button', { name: /save attempt/i });
-    await saveAttemptBtn.click();
+    // 6. Queue offline submission
+    await failureDialog.getByRole('button', { name: /save offline|save failed attempt/i }).click();
 
-    // Assert: UI renders alert without crash, and preserving inputs
-    const alertLocator = page.locator('p[role="alert"]');
-    await expect(alertLocator).toBeVisible({ timeout: 5000 });
-    const alertText = await alertLocator.textContent();
-    console.log(`[EDGE-10] ✅ Graceful offline error alert rendered: "${alertText}"`);
-    expect(alertText).toBeTruthy();
+    // Assert: UI confirms offline queue without crash
+    await expect(page.locator('[data-testid="delivery-success-alert"]')).toBeVisible({ timeout: 5000 });
+    await expect(page.getByText(/saved offline/i)).toBeVisible();
+    console.log('[EDGE-10] ✅ Offline attempt queued cleanly in IndexedDB.');
 
-    // Form inputs must remain intact across the failure
-    await expect(notesInput).toHaveValue('Gate locked, no answer to phone call');
-    await expect(reasonSelect).toHaveValue('RECIPIENT_UNAVAILABLE');
-
-    // 7. RESTORE NETWORK (context.setOffline(false))
+    // 7. RESTORE NETWORK (context.setOffline(false)) -> auto-syncs queue
     console.log('[EDGE-10] 🌐 Network restored (offline mode disabled)...');
     await context.setOffline(false);
 
-    // 8. Re-submit without reloading
-    await saveAttemptBtn.click();
-
-    // Assert: Successful submission notice appears
-    await expect(page.getByText(/attempt #1 logged/i)).toBeVisible({ timeout: 15000 });
-    console.log('[EDGE-10] ✅ Successfully recorded attempt after network reconnection.');
-
-    // 9. Invariant Verification: Check Core API parcel status is ATTEMPT_FAILED
-    const verifyRes = await fetch(`${CORE_API}/parcels/${parcel1Id}`, {
-      headers: { Authorization: `Bearer ${customerAuthToken}` },
-    });
-    expect(verifyRes.ok).toBeTruthy();
-    const parcelData = (await verifyRes.json()).data;
-    expect(parcelData.status).toBe('ATTEMPT_FAILED');
-    console.log('[EDGE-10] ✅ Invariant verified: Parcel status is ATTEMPT_FAILED.');
+    // Assert: Synced parcel status becomes ATTEMPT_FAILED
+    await expect
+      .poll(
+        async () => {
+          const res = await fetch(`${CORE_API}/parcels/${parcel1Id}`, {
+            headers: { Authorization: `Bearer ${customerAuthToken}` },
+          });
+          if (!res.ok) return '';
+          const body = await res.json();
+          return body?.data?.status ?? '';
+        },
+        { timeout: 15000 },
+      )
+      .toBe('ATTEMPT_FAILED');
+    console.log('[EDGE-10] ✅ Invariant verified: Parcel status synced to ATTEMPT_FAILED.');
   });
 
   test('Test Case 2: Courier captures signature POD offline -> preserves canvas -> reconnects & completes delivery', async ({
@@ -248,18 +241,20 @@ test.describe.serial('Edge Suite 10: Courier Offline Resilience & Network Recove
 
     const parcelCard = page.locator('[data-testid="courier-task"]', { hasText: parcel2Tracking });
 
-    // Open "Record delivery" panel
-    await parcelCard.getByRole('button', { name: /record delivery/i }).click();
+    // Open "Delivered" POD sheet
+    await parcelCard.getByRole('button', { name: 'Delivered' }).click();
+
+    const podDialog = page.getByRole('dialog');
 
     // Enter recipient name
-    const nameInput = parcelCard.locator('input[name="name"]');
+    const nameInput = podDialog.locator('input[name="name"]');
     await nameInput.fill('Sunil Wickramasinghe');
 
-    // Switch to Customer signature tab
-    await parcelCard.getByRole('tab', { name: /customer signature/i }).click();
+    // Switch to Signature tab
+    await podDialog.getByRole('tab', { name: /signature/i }).click();
 
     // Draw on signature canvas via mouse events
-    const canvas = parcelCard.locator('canvas');
+    const canvas = podDialog.locator('canvas');
     await expect(canvas).toBeVisible();
     const box = await canvas.boundingBox();
     if (box) {
@@ -272,43 +267,38 @@ test.describe.serial('Edge Suite 10: Courier Offline Resilience & Network Recove
     }
 
     // Verify signature registered in UI
-    await expect(page.getByText(/signature recorded/i)).toBeVisible();
+    await expect(podDialog.getByText(/signature recorded/i)).toBeVisible();
 
     // SIMULATE NETWORK OUTAGE
     console.log('[EDGE-10] 🔌 Simulating network outage before signature upload...');
     await context.setOffline(true);
 
-    // Submit while offline
-    const confirmBtn = parcelCard.getByRole('button', { name: /confirm delivery/i });
-    await confirmBtn.click();
+    // Queue POD while offline
+    await podDialog.getByRole('button', { name: /save offline|confirm delivery/i }).click();
 
-    // Assert: Network error alert shown, recipient name and signature stay intact
-    const alertLocator = page.locator('p[role="alert"]');
-    await expect(alertLocator).toBeVisible({ timeout: 5000 });
-    console.log(`[EDGE-10] ✅ Offline alert caught on signature POD: "${await alertLocator.textContent()}"`);
+    // Assert: Offline queue alert shown
+    await expect(page.locator('[data-testid="delivery-success-alert"]')).toBeVisible({ timeout: 5000 });
+    await expect(page.getByText(/saved offline/i)).toBeVisible();
+    console.log('[EDGE-10] ✅ Offline signature POD queued cleanly.');
 
-    // Canvas / Signature state preserved
-    await expect(page.getByText(/signature recorded/i)).toBeVisible();
-    await expect(nameInput).toHaveValue('Sunil Wickramasinghe');
-
-    // RESTORE CONNECTIVITY
-    console.log('[EDGE-10] 🌐 Network restored. Resubmitting signature POD...');
+    // RESTORE CONNECTIVITY -> auto-syncs queue
+    console.log('[EDGE-10] 🌐 Network restored. Syncing offline signature POD...');
     await context.setOffline(false);
 
-    // Re-click confirm delivery
-    await confirmBtn.click();
-
-    // Assert: Delivery confirmed successfully
-    await expect(page.getByText(/delivery confirmed successfully/i)).toBeVisible({ timeout: 15000 });
-    console.log('[EDGE-10] ✅ Delivery confirmed with verified signature POD after reconnection.');
-
-    // Verify Parcel 2 status is DELIVERED
-    const verifyRes = await fetch(`${CORE_API}/parcels/${parcel2Id}`, {
-      headers: { Authorization: `Bearer ${customerAuthToken}` },
-    });
-    expect(verifyRes.ok).toBeTruthy();
-    const parcelData = (await verifyRes.json()).data;
-    expect(parcelData.status).toBe('DELIVERED');
-    console.log('[EDGE-10] ✅ Invariant verified: Parcel status is DELIVERED.');
+    // Verify Parcel 2 status syncs to DELIVERED
+    await expect
+      .poll(
+        async () => {
+          const res = await fetch(`${CORE_API}/parcels/${parcel2Id}`, {
+            headers: { Authorization: `Bearer ${customerAuthToken}` },
+          });
+          if (!res.ok) return '';
+          const body = await res.json();
+          return body?.data?.status ?? '';
+        },
+        { timeout: 15000 },
+      )
+      .toBe('DELIVERED');
+    console.log('[EDGE-10] ✅ Invariant verified: Parcel status synced to DELIVERED.');
   });
 });
