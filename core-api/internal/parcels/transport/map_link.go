@@ -199,7 +199,7 @@ func extractCoordsFromString(s string) (float64, float64, bool) {
 func newSSRFSafeMapClient() *http.Client {
 	dialer := &net.Dialer{
 		Timeout: mapLinkTimeout,
-		Control: func(network, address string, c syscall.RawConn) error {
+		Control: func(_, address string, _ syscall.RawConn) error {
 			host, _, err := net.SplitHostPort(address)
 			if err != nil {
 				return err

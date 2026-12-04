@@ -262,22 +262,22 @@ func (r *PostgresDispatchBoardReader) ListCourierParcels(
 		return nil, fmt.Errorf("failed to summarize courier parcels: %w", err)
 	}
 
-	categorySQL := `
-		CASE
-			WHEN ca.status IN ('CANCELLED', 'REASSIGNED') OR p.status IN ('CANCELLED', 'RETURNED') THEN 'CANCELLED'
-			WHEN p.status = 'DELIVERED' THEN 'DELIVERED'
-			WHEN ca.status = 'ACTIVE' AND p.status = 'ASSIGNED' THEN 'ASSIGNED'
-			ELSE 'DELIVERING'
-		END
-	`
-	filterWhere := `
-		WHERE ca.courier_id = $1
-		  AND ($2 = 'ALL' OR (` + categorySQL + `) = $2)
-		  AND ($3 = '' OR p.tracking_number ILIKE '%' || $3 || '%' OR COALESCE(p.dropoff_address->>'city', '') ILIKE '%' || $3 || '%' OR COALESCE(p.recipient_name, '') ILIKE '%' || $3 || '%')
-	`
-
 	var totalFiltered int
-	countQuery := `SELECT COUNT(*) FROM courier_assignments ca JOIN parcels p ON p.id = ca.parcel_id ` + filterWhere
+	countQuery := `
+		SELECT COUNT(*)
+		FROM courier_assignments ca
+		JOIN parcels p ON p.id = ca.parcel_id
+		WHERE ca.courier_id = $1
+		  AND ($2 = 'ALL' OR (
+			CASE
+				WHEN ca.status IN ('CANCELLED', 'REASSIGNED') OR p.status IN ('CANCELLED', 'RETURNED') THEN 'CANCELLED'
+				WHEN p.status = 'DELIVERED' THEN 'DELIVERED'
+				WHEN ca.status = 'ACTIVE' AND p.status = 'ASSIGNED' THEN 'ASSIGNED'
+				ELSE 'DELIVERING'
+			END
+		  ) = $2)
+		  AND ($3 = '' OR p.tracking_number ILIKE '%' || $3 || '%' OR COALESCE(p.dropoff_address->>'city', '') ILIKE '%' || $3 || '%' OR COALESCE(p.recipient_name, '') ILIKE '%' || $3 || '%');
+	`
 	if err := r.db.QueryRowContext(ctx, countQuery, courierID, category, search).Scan(&totalFiltered); err != nil {
 		return nil, fmt.Errorf("failed to count filtered courier parcels: %w", err)
 	}
@@ -289,7 +289,12 @@ func (r *PostgresDispatchBoardReader) ListCourierParcels(
 			p.tracking_number,
 			p.status,
 			ca.status,
-			` + categorySQL + ` AS category,
+			CASE
+				WHEN ca.status IN ('CANCELLED', 'REASSIGNED') OR p.status IN ('CANCELLED', 'RETURNED') THEN 'CANCELLED'
+				WHEN p.status = 'DELIVERED' THEN 'DELIVERED'
+				WHEN ca.status = 'ACTIVE' AND p.status = 'ASSIGNED' THEN 'ASSIGNED'
+				ELSE 'DELIVERING'
+			END AS category,
 			COALESCE(p.recipient_name, '') AS recipient_name,
 			COALESCE(p.dropoff_address->>'city', '') AS recipient_city,
 			p.actual_weight_kg,
@@ -298,7 +303,16 @@ func (r *PostgresDispatchBoardReader) ListCourierParcels(
 			COALESCE(ca.notes, '') AS notes
 		FROM courier_assignments ca
 		JOIN parcels p ON p.id = ca.parcel_id
-		` + filterWhere + `
+		WHERE ca.courier_id = $1
+		  AND ($2 = 'ALL' OR (
+			CASE
+				WHEN ca.status IN ('CANCELLED', 'REASSIGNED') OR p.status IN ('CANCELLED', 'RETURNED') THEN 'CANCELLED'
+				WHEN p.status = 'DELIVERED' THEN 'DELIVERED'
+				WHEN ca.status = 'ACTIVE' AND p.status = 'ASSIGNED' THEN 'ASSIGNED'
+				ELSE 'DELIVERING'
+			END
+		  ) = $2)
+		  AND ($3 = '' OR p.tracking_number ILIKE '%' || $3 || '%' OR COALESCE(p.dropoff_address->>'city', '') ILIKE '%' || $3 || '%' OR COALESCE(p.recipient_name, '') ILIKE '%' || $3 || '%')
 		ORDER BY ca.assigned_at DESC
 		LIMIT $4 OFFSET $5;
 	`

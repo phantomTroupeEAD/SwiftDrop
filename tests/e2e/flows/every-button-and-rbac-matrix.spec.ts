@@ -149,7 +149,8 @@ test.describe('Master CQA: Every Button, Every Action & Strict RBAC Privileges M
       await page.locator('[data-testid="login-submit-btn"]').click();
       await page.waitForURL('**/courier/dashboard');
 
-      // Step B: Verify Shift Management Buttons ("Start shift" / "End shift")
+      // Step B: Verify Shift Management via Shift tab ("Start shift" / "End shift")
+      await page.getByRole('button', { name: /Shift/i }).first().click();
       const startShiftBtn = page.getByRole('button', { name: 'Start shift' });
       const endShiftBtn = page.getByRole('button', { name: 'End shift' });
 
@@ -164,21 +165,19 @@ test.describe('Master CQA: Every Button, Every Action & Strict RBAC Privileges M
         await expect(endShiftBtn).toBeVisible({ timeout: 5000 });
       }
 
-      // Step C: Verify "Refresh tasks" button
-      const refreshBtn = page.getByRole('button', { name: 'Refresh tasks' });
-      await expect(refreshBtn).toBeVisible();
-      await refreshBtn.click();
+      // Return to Stops tab
+      await page.getByRole('button', { name: /Stops/i }).first().click();
 
-      // Step D: Verify Task Cards, Phone Link, and Directions Link
+      // Step C: Verify Task Cards, Phone Link, and Directions Link
       const taskCard = page.locator('[data-testid="courier-task"]').filter({ hasText: parcel1.trackingNumber });
       await expect(taskCard).toBeVisible({ timeout: 10000 });
 
-      const telLink = taskCard.getByRole('link', { name: /Call recipient/i });
+      const telLink = taskCard.getByRole('link', { name: /Call/i });
       await expect(telLink).toBeVisible();
       const telHref = await telLink.getAttribute('href');
       expect(telHref).toContain('tel:');
 
-      const directionsLink = taskCard.getByRole('link', { name: /Directions/i });
+      const directionsLink = taskCard.getByRole('link', { name: /Map|Directions/i });
       await expect(directionsLink).toBeVisible();
       const mapsHref = await directionsLink.getAttribute('href');
       expect(mapsHref).toContain('google.com/maps');
@@ -192,29 +191,30 @@ test.describe('Master CQA: Every Button, Every Action & Strict RBAC Privileges M
       await expect(taskCard.getByText(/Out for delivery/i)).toBeVisible({ timeout: 6000 });
 
       // Step F: Test Digital Signature POD Modal & Canvas
-      const recordDeliveryBtn = taskCard.getByRole('button', { name: 'Record delivery' });
+      const recordDeliveryBtn = taskCard.getByRole('button', { name: 'Delivered' });
       await expect(recordDeliveryBtn).toBeVisible();
       await recordDeliveryBtn.click();
 
-      // Verify Proof Form renders with Proof method selector
-      await expect(taskCard.getByText('Proof of delivery method')).toBeVisible({ timeout: 6000 });
+      // Verify Proof Dialog renders with Proof method selector
+      const podDialog = page.getByRole('dialog');
+      await expect(podDialog.getByText('Proof of delivery method')).toBeVisible({ timeout: 6000 });
 
       // Switch to Signature mode
-      const signatureTab = taskCard.getByRole('tab', { name: /Customer signature|Signature/i });
+      const signatureTab = podDialog.getByRole('tab', { name: /Signature/i });
       await expect(signatureTab).toBeVisible();
       await signatureTab.click();
 
       // Name input
-      const nameInput = taskCard.locator('input[name="name"]');
+      const nameInput = podDialog.locator('input[name="name"]');
       await nameInput.fill('Kamal Wickramasinghe');
 
       // Test validation: submitting without signature shows error
-      const confirmBtn = taskCard.getByRole('button', { name: 'Confirm delivery' });
+      const confirmBtn = podDialog.getByRole('button', { name: 'Confirm delivery' });
       await confirmBtn.click();
-      await expect(page.getByText(/Please have the recipient draw their signature/i)).toBeVisible();
+      await expect(podDialog.getByText(/draw their signature/i)).toBeVisible();
 
       // Draw signature on Canvas (simulate mouse pointer events)
-      const canvas = taskCard.locator('canvas');
+      const canvas = podDialog.locator('canvas');
       await expect(canvas).toBeVisible();
       const box = await canvas.boundingBox();
       if (box) {
@@ -226,8 +226,8 @@ test.describe('Master CQA: Every Button, Every Action & Strict RBAC Privileges M
         await page.mouse.up();
       }
 
-      // Test "Clear signature" button
-      const clearBtn = taskCard.getByRole('button', { name: 'Clear signature' });
+      // Test "Clear" button
+      const clearBtn = podDialog.getByRole('button', { name: 'Clear' });
       await expect(clearBtn).toBeVisible();
       await clearBtn.click();
 
@@ -246,14 +246,13 @@ test.describe('Master CQA: Every Button, Every Action & Strict RBAC Privileges M
 
       // Verify Delivery Success Alert Badge
       await expect(page.locator('[data-testid="delivery-success-alert"]')).toBeVisible({ timeout: 6000 });
-      await expect(page.getByText('Delivery confirmed successfully')).toBeVisible();
+      await expect(page.getByText(`Delivered ${parcel1.trackingNumber}`)).toBeVisible();
 
       // Verify Dismiss button on Alert
       await page.getByRole('button', { name: 'Dismiss' }).click();
       await expect(page.locator('[data-testid="delivery-success-alert"]')).not.toBeVisible();
 
       // Step G: Test Delivery Failure Reporting & Validation for Parcel 2
-      await page.getByRole('button', { name: 'Refresh tasks' }).click();
       const taskCard2 = page.locator('[data-testid="courier-task"]').filter({ hasText: parcel2.trackingNumber });
       await expect(taskCard2).toBeAttached({ timeout: 15000 });
       await taskCard2.scrollIntoViewIfNeeded();
@@ -263,23 +262,23 @@ test.describe('Master CQA: Every Button, Every Action & Strict RBAC Privileges M
       await taskCard2.locator('[data-testid="courier-start-run"]').click();
       await expect(taskCard2.getByText(/Out for delivery/i)).toBeVisible({ timeout: 6000 });
 
-      // Click "Report failed attempt"
-      const reportFailureBtn = taskCard2.getByRole('button', { name: 'Report failed attempt' });
+      // Click "Can't deliver"
+      const reportFailureBtn = taskCard2.getByRole('button', { name: "Can't deliver" });
       await expect(reportFailureBtn).toBeVisible();
       await reportFailureBtn.click();
 
+      const failureDialog = page.getByRole('dialog');
       // Test validation: OTHER reason with < 15 chars notes
-      const reasonSelect = taskCard2.locator('select[name="reason"]');
-      await reasonSelect.selectOption('OTHER');
-      const notesInput = taskCard2.locator('input[name="notes"]');
+      await failureDialog.getByRole('radio', { name: /Other/i }).click();
+      const notesInput = failureDialog.locator('#failure-notes');
       await notesInput.fill('Short');
 
-      const saveAttemptBtn = taskCard2.getByRole('button', { name: 'Save attempt' });
+      const saveAttemptBtn = failureDialog.getByRole('button', { name: 'Save failed attempt' });
       await saveAttemptBtn.click();
-      await expect(page.getByText(/Reason OTHER requires a detailed explanation of at least 15 characters/i)).toBeVisible();
+      await expect(failureDialog.getByText(/at least 15 characters/i)).toBeVisible();
 
       // Provide valid reason and notes
-      await reasonSelect.selectOption('RECIPIENT_UNAVAILABLE');
+      await failureDialog.getByRole('radio', { name: /Recipient unavailable/i }).click();
       await notesInput.fill('Customer did not answer doorbell and phone was unreachable after 3 attempts.');
       await saveAttemptBtn.click();
 
@@ -313,18 +312,16 @@ test.describe('Master CQA: Every Button, Every Action & Strict RBAC Privileges M
       await page.locator('[data-testid="login-submit-btn"]').click();
       await page.waitForURL(/\/ops|\/admin\/dashboard/);
 
-      // Navigate to /admin/dashboard explicitly
+      // Navigate to /admin/dashboard explicitly (redirects to /ops/overview)
       await page.goto('/admin/dashboard');
 
-      // Step B: Verify Summary Stat Cards
-      await expect(page.getByText('Delivery zones').first()).toBeVisible({ timeout: 8000 });
-      await expect(page.getByText('User accounts').first()).toBeVisible();
-      await expect(page.getByText('Audit log entries').first()).toBeVisible();
+      // Step B: Verify Summary Stat Cards on /ops/overview
+      await expect(page.getByText('Pending merchants').first()).toBeVisible({ timeout: 8000 });
+      await expect(page.getByText('Active zones').first()).toBeVisible();
+      await expect(page.getByText('Pricing rules').first()).toBeVisible();
 
-      // Step C: Delivery Zones Tab — "New zone" modal and validation
-      const zonesTab = page.getByRole('tab', { name: 'Delivery zones' });
-      await expect(zonesTab).toBeVisible();
-      await zonesTab.click();
+      // Step C: Delivery Zones — "New zone" modal and validation
+      await page.goto('/ops/zones');
 
       const newZoneBtn = page.locator('[data-testid="admin-zone-new-btn"]');
       await expect(newZoneBtn).toBeVisible();
@@ -353,14 +350,12 @@ test.describe('Master CQA: Every Button, Every Action & Strict RBAC Privileges M
       await saveZoneBtn.click();
 
       // Verify success notice and table presence
-      await expect(page.locator('[data-testid="admin-notice"]')).toBeVisible({ timeout: 6000 });
+      await expect(page.locator('[data-testid="ops-notice"]')).toBeVisible({ timeout: 6000 });
       await expect(page.getByText(`Zone ${testZoneId} created.`)).toBeVisible();
       await expect(page.getByText(testZoneCode)).toBeVisible();
 
-      // Step D: Users and Access Tab
-      const usersTab = page.getByRole('tab', { name: 'Users and access' });
-      await expect(usersTab).toBeVisible();
-      await usersTab.click();
+      // Step D: Users and Access
+      await page.goto('/ops/users');
 
       // Verify users table renders
       await expect(page.locator('[data-testid="admin-users-table"]')).toBeVisible({ timeout: 6000 });
@@ -374,16 +369,14 @@ test.describe('Master CQA: Every Button, Every Action & Strict RBAC Privileges M
         await searchInput.fill('');
       }
 
-      // Step E: System Settings Tab
-      const settingsTab = page.getByRole('tab', { name: 'Settings' });
-      await expect(settingsTab).toBeVisible();
-      await settingsTab.click();
+      // Step E: System Settings
+      await page.goto('/ops/settings');
 
-      await expect(page.getByText('System settings', { exact: true })).toBeVisible();
+      await expect(page.getByRole('heading', { name: 'System settings' })).toBeVisible();
       await expect(page.locator('table[aria-label="System settings"]')).toBeVisible({ timeout: 6000 });
 
-      // Click "Edit" on the first setting to test modal
-      const editSettingBtn = page.getByRole('button', { name: /Edit/i }).first();
+      // Click "Change value" on the first setting to test modal
+      const editSettingBtn = page.locator('[data-testid="admin-setting-edit-btn"]').first();
       if (await editSettingBtn.isVisible()) {
         await editSettingBtn.click();
         await expect(page.getByText(/Reason for the change/i)).toBeVisible();
@@ -391,15 +384,13 @@ test.describe('Master CQA: Every Button, Every Action & Strict RBAC Privileges M
         await page.getByRole('button', { name: 'Cancel' }).click();
       }
 
-      // Step F: Audit Log Tab
-      const auditTab = page.getByRole('tab', { name: 'Audit log' });
-      await expect(auditTab).toBeVisible();
-      await auditTab.click();
+      // Step F: Audit Log
+      await page.goto('/ops/audit');
 
       await expect(page.locator('table[aria-label="Audit log"]')).toBeVisible({ timeout: 6000 });
 
-      // Click "View snapshot" or first audit detail row
-      const snapshotBtn = page.getByRole('button', { name: /View snapshot|View changes|Details/i }).first();
+      // Click first audit detail row
+      const snapshotBtn = page.locator('[data-testid="admin-audit-details-btn"]').first();
       if (await snapshotBtn.isVisible()) {
         await snapshotBtn.click();
         await expect(page.getByRole('dialog')).toBeVisible();
@@ -482,7 +473,7 @@ test.describe('Master CQA: Every Button, Every Action & Strict RBAC Privileges M
 
       // "No Less": Customer can open Customer Dashboard
       await page.goto('/dashboard');
-      await expect(page.getByRole('heading', { name: 'Customer portal' })).toBeVisible({ timeout: 6000 });
+      await expect(page.getByRole('heading', { name: 'Deliveries, tracked to the door' })).toBeVisible({ timeout: 6000 });
 
       // "No More": Customer cannot access Courier Dashboard (barred: redirects to /dashboard or /auth/login)
       await page.goto('/courier/dashboard');
@@ -588,8 +579,8 @@ test.describe('Master CQA: Every Button, Every Action & Strict RBAC Privileges M
       await page.locator('[data-testid="login-submit-btn"]').click();
       await page.waitForURL('**/courier/dashboard');
 
-      // "No Less": Courier can view Delivery tasks
-      await expect(page.getByRole('heading', { name: 'Delivery tasks' })).toBeVisible();
+      // "No Less": Courier can view Stops
+      await expect(page.getByRole('heading', { name: /stops? left/i })).toBeVisible();
 
       // "No More": Courier cannot access Customer Booking (barred: redirects to /dashboard or /auth/login)
       await page.goto('/portal/book');
@@ -728,9 +719,9 @@ test.describe('Master CQA: Every Button, Every Action & Strict RBAC Privileges M
       await page.locator('[data-testid="login-submit-btn"]').click();
       await page.waitForURL(/\/ops|\/admin\/dashboard/);
 
-      // "No Less": Admin can access /admin/dashboard
+      // "No Less": Admin can access /admin/dashboard (redirects to /ops/overview)
       await page.goto('/admin/dashboard');
-      await expect(page.getByRole('heading', { name: 'Admin console' })).toBeVisible({ timeout: 6000 });
+      await expect(page.getByRole('heading', { name: 'Admin dashboard' })).toBeVisible({ timeout: 6000 });
 
       // "No Less": Admin can access /ops/users without forbidden block
       await page.goto('/ops/users');
