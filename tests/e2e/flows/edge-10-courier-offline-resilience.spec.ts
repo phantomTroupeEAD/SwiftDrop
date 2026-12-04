@@ -190,7 +190,7 @@ test.describe.serial('Edge Suite 10: Courier Offline Resilience & Network Recove
 
     // Assert: UI confirms offline queue without crash
     await expect(page.locator('[data-testid="delivery-success-alert"]')).toBeVisible({ timeout: 5000 });
-    await expect(page.getByText(/saved offline/i)).toBeVisible();
+    await expect(page.getByText(/saved offline/i).first()).toBeVisible();
     console.log('[EDGE-10] ✅ Offline attempt queued cleanly in IndexedDB.');
 
     // 7. RESTORE NETWORK (context.setOffline(false)) -> auto-syncs queue
@@ -278,7 +278,7 @@ test.describe.serial('Edge Suite 10: Courier Offline Resilience & Network Recove
 
     // Assert: Offline queue alert shown
     await expect(page.locator('[data-testid="delivery-success-alert"]')).toBeVisible({ timeout: 5000 });
-    await expect(page.getByText(/saved offline/i)).toBeVisible();
+    await expect(page.getByText(/saved offline/i).first()).toBeVisible();
     console.log('[EDGE-10] ✅ Offline signature POD queued cleanly.');
 
     // RESTORE CONNECTIVITY -> auto-syncs queue
