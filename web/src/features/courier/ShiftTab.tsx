@@ -60,10 +60,10 @@ export function ShiftTab({
     <div className="space-y-6 max-w-xl mx-auto tp-fade-up">
       <div className="space-y-1">
         <h1 className="font-display text-2xl font-semibold tracking-tight text-text">
-          Shift &amp; settings
+          Your shift
         </h1>
         <p className="text-sm text-text-muted">
-          Manage your dispatch availability and outdoor readability.
+          Go on shift to get stops, or turn on outdoor mode for bright sunlight
         </p>
       </div>
 
@@ -72,11 +72,11 @@ export function ShiftTab({
         <CardContent className="p-5 space-y-5">
           <div className="flex items-center justify-between gap-3">
             <div className="space-y-0.5">
-              <p className="font-display text-base font-semibold text-text">Dispatch availability</p>
+              <p className="font-display text-base font-semibold text-text">Work status</p>
               <p className="text-xs text-text-muted">
                 {isOnShift
-                  ? 'Dispatchers can assign nearby parcels to your route.'
-                  : 'Start your shift when ready to accept deliveries.'}
+                  ? 'You are on shift and can receive new stops'
+                  : 'Start your shift when you are ready to deliver'}
               </p>
             </div>
             <Badge variant={isOnShift ? 'success' : 'neutral'}>
@@ -86,7 +86,7 @@ export function ShiftTab({
 
           <div className="grid grid-cols-3 gap-3 border-y border-border-subtle py-4">
             <div>
-              <p className="text-xs text-text-subtle">Active stops</p>
+              <p className="text-xs text-text-subtle">Stops left</p>
               <p className="font-mono text-2xl font-semibold tabular-nums text-text mt-0.5">
                 {activeStopCount}
               </p>
@@ -98,7 +98,7 @@ export function ShiftTab({
               </p>
             </div>
             <div>
-              <p className="text-xs text-text-subtle">Failed</p>
+              <p className="text-xs text-text-subtle">Couldn&apos;t deliver</p>
               <p className="font-mono text-2xl font-semibold tabular-nums text-status-error-ink mt-0.5">
                 {failedCount}
               </p>
@@ -114,13 +114,13 @@ export function ShiftTab({
           >
             {isOnShift ? (
               <>
-                <Power className="size-4" strokeWidth={1.75} />
-                {shiftPending ? 'Updating shift…' : 'End shift'}
+                <Power className="size-4" strokeWidth={1.5} />
+                {shiftPending ? 'Ending shift' : 'End shift'}
               </>
             ) : (
               <>
-                <CheckCircle2 className="size-4" strokeWidth={1.75} />
-                {shiftPending ? 'Starting shift…' : 'Start shift'}
+                <CheckCircle2 className="size-4" strokeWidth={1.5} />
+                {shiftPending ? 'Starting shift' : 'Start shift'}
               </>
             )}
           </Button>
@@ -132,19 +132,19 @@ export function ShiftTab({
         <CardContent className="p-4 flex items-center justify-between gap-4">
           <div className="flex items-start gap-3">
             <div className="size-9 rounded-lg bg-surface-subtle flex items-center justify-center text-primary shrink-0">
-              <Sun className="size-4" strokeWidth={1.75} />
+              <Sun className="size-4" strokeWidth={1.5} />
             </div>
             <div className="space-y-0.5">
-              <p className="text-sm font-semibold text-text">Sunlight contrast boost</p>
+              <p className="text-sm font-semibold text-text">Outdoor bright mode</p>
               <p className="text-xs text-text-muted">
-                Thickens card borders for direct outdoor daylight readability.
+                Makes card borders darker so stops are easier to read in sunlight
               </p>
             </div>
           </div>
           <Switch
             checked={sunlightMode}
             onCheckedChange={setSunlightMode}
-            aria-label="Toggle sunlight contrast boost"
+            aria-label="Toggle outdoor bright mode"
           />
         </CardContent>
       </Card>
@@ -153,19 +153,19 @@ export function ShiftTab({
       <Card className="rounded-xl border-border">
         <CardContent className="p-5 space-y-3">
           <div className="flex items-center gap-2 text-sm font-semibold text-text">
-            <BookOpen className="size-4 text-primary" strokeWidth={1.75} />
-            Courier field guide
+            <BookOpen className="size-4 text-primary" strokeWidth={1.5} />
+            Quick help
           </div>
           <div className="space-y-2 text-xs leading-relaxed text-text-muted">
             <p>
-              <strong className="text-text">Before leaving the hub:</strong> Use{' '}
-              <strong className="text-text">Select assigned</strong> on the Stops tab or scan QR
-              labels so customers receive live &ldquo;Out for delivery&rdquo; updates.
+              <strong className="text-text">Leaving the hub:</strong> Tap{' '}
+              <strong className="text-text">Select all</strong> on Stops or scan labels so
+              customers know their parcel is on the way.
             </p>
             <p>
-              <strong className="text-text">Three-attempt policy:</strong> If a recipient is
-              unavailable, report a failure with the exact reason. After 3 failed attempts, the
-              parcel automatically returns to the hub.
+              <strong className="text-text">Nobody home:</strong> Tap{' '}
+              <strong className="text-text">Can&apos;t deliver</strong> and pick the reason. After 3
+              tries, the parcel goes back to the hub.
             </p>
           </div>
         </CardContent>
@@ -175,13 +175,13 @@ export function ShiftTab({
         <DialogContent className="sm:max-w-md">
           <DialogHeader>
             <DialogTitle className="flex items-center gap-2">
-              <AlertTriangle className="size-5 text-status-warning-ink" strokeWidth={1.75} />
-              End shift with active deliveries?
+              <AlertTriangle className="size-5 text-status-warning-ink" strokeWidth={1.5} />
+              End shift with active stops?
             </DialogTitle>
             <DialogDescription>
-              You still have {outForDeliveryCount} parcel
-              {outForDeliveryCount === 1 ? '' : 's'} marked Out for Delivery. Complete or report
-              them before ending shift if possible.
+              You still have {outForDeliveryCount}{' '}
+              {outForDeliveryCount === 1 ? 'parcel' : 'parcels'} out for delivery. Finish or
+              report them before ending your shift if you can.
             </DialogDescription>
           </DialogHeader>
           <DialogFooter className="gap-2">

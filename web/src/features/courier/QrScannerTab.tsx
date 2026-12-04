@@ -127,7 +127,7 @@ export function QrScannerTab({
       });
     } catch {
       setCameraError(
-        'Camera permission was denied or no camera is available. Enter the tracking number below.'
+        'Camera is unavailable or blocked. Type the tracking number below instead'
       );
       setScanning(false);
     }
@@ -143,10 +143,10 @@ export function QrScannerTab({
     <div className="space-y-5 max-w-xl mx-auto tp-fade-up">
       <div className="space-y-1">
         <h1 className="font-display text-2xl font-semibold tracking-tight text-text">
-          Waybill scanner
+          Scan parcel
         </h1>
         <p className="text-sm text-text-muted">
-          Scan any SwiftDrop parcel QR code to jump straight to that stop.
+          Point your camera at the parcel label QR code
         </p>
       </div>
 
@@ -177,8 +177,8 @@ export function QrScannerTab({
                 onClick={stopCamera}
                 className="w-full min-h-12 rounded-xl font-semibold tp-press"
               >
-                <VideoOff className="size-4 mr-2" strokeWidth={1.75} />
-                Stop scanner
+                <VideoOff className="size-4 mr-2" strokeWidth={1.5} />
+                Stop camera
               </Button>
             </div>
           ) : (
@@ -191,8 +191,8 @@ export function QrScannerTab({
                 onClick={startCamera}
                 className="w-full min-h-12 rounded-xl text-sm font-semibold gap-2 tp-press"
               >
-                <Camera className="size-4" strokeWidth={1.75} />
-                Open camera scanner
+                <Camera className="size-4" strokeWidth={1.5} />
+                Open camera
               </Button>
             </div>
           )}
@@ -205,11 +205,11 @@ export function QrScannerTab({
 
           <form onSubmit={handleManualLookup} className="flex items-center gap-2 pt-1">
             <div className="relative flex flex-1 items-center rounded-xl border border-border bg-surface px-3 focus-within:border-border-strong">
-              <Search className="size-4 text-text-subtle shrink-0" strokeWidth={1.75} />
+              <Search className="size-4 text-text-subtle shrink-0" strokeWidth={1.5} />
               <Input
                 value={manualInput}
                 onChange={(e) => setManualInput(e.target.value)}
-                placeholder="Or enter SD-YYYYMMDD-XXXXXX…"
+                placeholder="Type tracking number"
                 className="min-h-12 border-0 bg-transparent px-2.5 font-mono text-sm shadow-none tp-input-bare"
               />
             </div>
@@ -232,7 +232,11 @@ export function QrScannerTab({
                 {matchedTask.tracking_number}
               </span>
               <Badge variant={matchedTask.current_status === 'OUT_FOR_DELIVERY' ? 'active' : 'neutral'}>
-                {statusLabel(matchedTask.current_status)}
+                {matchedTask.current_status === 'OUT_FOR_DELIVERY'
+                  ? 'Delivering'
+                  : matchedTask.current_status === 'ASSIGNED'
+                    ? 'Ready to start'
+                    : statusLabel(matchedTask.current_status)}
               </Badge>
             </div>
 
@@ -241,14 +245,16 @@ export function QrScannerTab({
                 {matchedTask.recipient_name}
               </p>
               <p className="text-sm text-text-muted flex items-start gap-1.5">
-                <MapPin className="size-4 text-primary shrink-0 mt-0.5" strokeWidth={1.75} />
+                <MapPin className="size-4 text-primary shrink-0 mt-0.5" strokeWidth={1.5} />
                 <span>
                   {matchedTask.delivery_street}, {matchedTask.delivery_city}
-                  {matchedTask.destination_zone
-                    ? ` · ${formatZoneName(matchedTask.destination_zone)}`
-                    : ''}
                 </span>
               </p>
+              {matchedTask.destination_zone && (
+                <p className="text-xs text-text-subtle">
+                  {formatZoneName(matchedTask.destination_zone)}
+                </p>
+              )}
             </div>
 
             {matchedTask.current_status === 'ASSIGNED' ||
@@ -260,9 +266,9 @@ export function QrScannerTab({
                 className="w-full min-h-12 rounded-xl font-semibold tp-press"
               >
                 {pendingParcelId === matchedTask.parcel_id
-                  ? 'Starting delivery…'
+                  ? 'Starting'
                   : matchedTask.current_status === 'ATTEMPT_FAILED'
-                    ? 'Start retry delivery'
+                    ? 'Try delivery again'
                     : 'Start delivery'}
               </Button>
             ) : (
@@ -272,8 +278,8 @@ export function QrScannerTab({
                   onClick={() => onOpenProof(matchedTask)}
                   className="min-h-12 rounded-xl font-semibold gap-2 tp-press"
                 >
-                  <CheckCircle2 className="size-4" strokeWidth={1.75} />
-                  Deliver
+                  <CheckCircle2 className="size-4" strokeWidth={1.5} />
+                  Delivered
                 </Button>
                 <Button
                   type="button"
@@ -281,8 +287,8 @@ export function QrScannerTab({
                   onClick={() => onOpenFailure(matchedTask)}
                   className="min-h-12 rounded-xl font-semibold gap-2 border-border text-text-muted hover:border-status-error-border hover:bg-status-error-bg hover:text-status-error-ink tp-press"
                 >
-                  <XCircle className="size-4" strokeWidth={1.75} />
-                  Failed
+                  <XCircle className="size-4" strokeWidth={1.5} />
+                  Can&apos;t deliver
                 </Button>
               </div>
             )}
@@ -293,14 +299,14 @@ export function QrScannerTab({
       {notFoundTracking && (
         <Card className="rounded-xl border-status-warning-border bg-status-warning-bg tp-fade-up">
           <CardContent className="p-4 flex items-start gap-3">
-            <Package className="size-5 text-status-warning-ink shrink-0 mt-0.5" strokeWidth={1.75} />
+            <Package className="size-5 text-status-warning-ink shrink-0 mt-0.5" strokeWidth={1.5} />
             <div className="space-y-0.5">
               <p className="text-sm font-semibold text-status-warning-ink">
-                Waybill not in your active manifest
+                Parcel not on your list
               </p>
               <p className="text-xs text-text-muted">
-                Scanned <span className="font-mono font-medium text-text">{scannedRaw}</span>, which
-                is not currently assigned to your route.
+                <span className="font-mono font-medium text-text">{scannedRaw}</span> is not
+                assigned to you right now
               </p>
             </div>
           </CardContent>

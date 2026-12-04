@@ -4,7 +4,6 @@ import {
   Package,
   QrCode,
   Search,
-  Sparkles,
   Square,
   Truck,
   X,
@@ -42,9 +41,9 @@ interface StopsTabProps {
 
 const STATUS_PILLS: { id: CourierStatusFilter; label: string }[] = [
   { id: 'all', label: 'All' },
-  { id: 'out_for_delivery', label: 'Out for delivery' },
-  { id: 'assigned', label: 'Ready' },
-  { id: 'failed', label: 'Retry' },
+  { id: 'out_for_delivery', label: 'Delivering' },
+  { id: 'assigned', label: 'To start' },
+  { id: 'failed', label: 'Try again' },
 ];
 
 function getPriorityRank(status: string): number {
@@ -180,130 +179,86 @@ export function StopsTab({
   const isOnShift = shiftStatus === 'ON_SHIFT' || shiftStatus === 'ON_DUTY';
 
   return (
-    <div className="space-y-5 tp-fade-up">
-      {/* Focal Moment: Transit Precision Dark Telemetry Route Strip */}
-      <section className="relative overflow-hidden rounded-2xl border border-chrome-line bg-chrome p-5 text-chrome-foreground">
-        {/* Subtle animated vector route line */}
-        <svg
-          className="pointer-events-none absolute right-0 top-0 h-full w-48 opacity-20"
-          viewBox="0 0 200 120"
-          fill="none"
-          aria-hidden="true"
-        >
-          <path
-            d="M10 100 C 60 95, 80 25, 140 30 S 180 75, 195 15"
-            stroke="currentColor"
-            strokeWidth="2"
-            strokeDasharray="6 6"
-            className="tp-route-dash text-primary"
-          />
-          <circle cx="140" cy="30" r="4" className="fill-primary" />
-        </svg>
-
-        <div className="relative flex flex-col gap-4 sm:flex-row sm:items-center sm:justify-between">
-          <div className="space-y-1">
-            <div className="flex items-center gap-2 text-xs font-medium text-chrome-muted">
-              <span className="relative flex size-2" aria-hidden="true">
-                {isOnShift && (
-                  <span className="tp-radar-ring absolute inline-flex h-full w-full rounded-full bg-status-success-ink opacity-75" />
-                )}
-                <span
-                  className={`relative inline-flex size-2 rounded-full ${
-                    isOnShift ? 'bg-status-success-ink' : 'bg-chrome-muted'
-                  }`}
-                />
-              </span>
-              <span>{isOnShift ? 'Active route manifest' : 'Off shift'}</span>
-            </div>
-            <h1 className="font-display text-2xl font-semibold tracking-tight text-chrome-foreground">
-              {tasks.length === 0
-                ? 'No stops assigned'
-                : `${tasks.length} ${tasks.length === 1 ? 'stop' : 'stops'} remaining`}
-            </h1>
-          </div>
-
-          {!isOnShift ? (
-            <Button
-              type="button"
-              onClick={onStartShift}
-              disabled={shiftPending}
-              className="min-h-12 px-5 rounded-xl font-semibold shrink-0 tp-press"
-            >
-              {shiftPending ? 'Starting…' : 'Start shift'}
-            </Button>
-          ) : (
-            <div className="grid grid-cols-3 gap-4 sm:gap-6">
-              <div>
-                <p className="text-xs text-chrome-muted">En route</p>
-                <p className="font-mono text-xl font-semibold tabular-nums text-chrome-foreground">
-                  {counts.out_for_delivery}
-                </p>
-              </div>
-              <div>
-                <p className="text-xs text-chrome-muted">Ready</p>
-                <p className="font-mono text-xl font-semibold tabular-nums text-chrome-foreground">
-                  {counts.assigned}
-                </p>
-              </div>
-              <div>
-                <p className="text-xs text-chrome-muted">Retry</p>
-                <p className="font-mono text-xl font-semibold tabular-nums text-primary">
-                  {counts.failed}
-                </p>
-              </div>
-            </div>
-          )}
+    <div className="space-y-4 tp-fade-up">
+      {/* Compact Route Summary Header */}
+      <section className="flex flex-col gap-4 rounded-2xl border border-chrome-line bg-chrome p-5 text-chrome-foreground sm:flex-row sm:items-center sm:justify-between">
+        <div className="space-y-1">
+          <p className="text-xs font-medium text-chrome-muted">
+            {isOnShift ? "Today's stops" : 'Off shift'}
+          </p>
+          <h1 className="font-display text-2xl font-semibold tracking-tight text-chrome-foreground">
+            {tasks.length === 0
+              ? 'No stops left'
+              : `${tasks.length} ${tasks.length === 1 ? 'stop' : 'stops'} left`}
+          </h1>
         </div>
+
+        {!isOnShift ? (
+          <Button
+            type="button"
+            onClick={onStartShift}
+            disabled={shiftPending}
+            className="min-h-12 px-5 rounded-xl font-semibold shrink-0 tp-press"
+          >
+            {shiftPending ? 'Starting' : 'Start shift'}
+          </Button>
+        ) : (
+          <div className="grid grid-cols-3 gap-5 sm:gap-7">
+            <div>
+              <p className="text-xs text-chrome-muted">Delivering</p>
+              <p className="font-mono text-xl font-semibold tabular-nums text-chrome-foreground">
+                {counts.out_for_delivery}
+              </p>
+            </div>
+            <div>
+              <p className="text-xs text-chrome-muted">To start</p>
+              <p className="font-mono text-xl font-semibold tabular-nums text-chrome-foreground">
+                {counts.assigned}
+              </p>
+            </div>
+            <div>
+              <p className="text-xs text-chrome-muted">Try again</p>
+              <p className="font-mono text-xl font-semibold tabular-nums text-primary">
+                {counts.failed}
+              </p>
+            </div>
+          </div>
+        )}
       </section>
 
-      {/* Dismissible First-Day Guide (calm, single hairline card) */}
+      {/* Single-line dismissible tip for new couriers */}
       {!onboardingDismissed && (
-        <div className="rounded-xl border border-border bg-surface p-4 space-y-2.5">
-          <div className="flex items-center justify-between gap-3">
-            <div className="flex items-center gap-2">
-              <Sparkles className="size-4 text-primary shrink-0" strokeWidth={1.75} />
-              <p className="text-sm font-semibold text-text">Quick 3-step delivery guide</p>
-            </div>
-            <Button
-              type="button"
-              variant="ghost"
-              size="sm"
-              onClick={dismissOnboarding}
-              className="h-8 px-2.5 text-xs text-text-muted hover:text-text"
-            >
-              Dismiss
-            </Button>
-          </div>
-          <div className="grid grid-cols-1 sm:grid-cols-3 gap-2.5 text-xs text-text-muted">
-            <p className="rounded-lg bg-surface-subtle p-2.5">
-              <strong className="text-text">1. Start delivery</strong> when leaving the hub with an
-              assigned parcel.
-            </p>
-            <p className="rounded-lg bg-surface-subtle p-2.5">
-              <strong className="text-text">2. Call or navigate</strong> in one tap straight from
-              the stop card.
-            </p>
-            <p className="rounded-lg bg-surface-subtle p-2.5">
-              <strong className="text-text">3. Capture proof</strong> with photo or signature, even
-              when offline.
-            </p>
-          </div>
+        <div className="flex items-center justify-between gap-3 rounded-xl border border-border bg-surface px-4 py-3 text-xs text-text-muted">
+          <span>
+            Tap <strong className="font-medium text-text">Start delivery</strong> when heading out,
+            then <strong className="font-medium text-text">Delivered</strong> to take a photo or
+            signature
+          </span>
+          <Button
+            type="button"
+            variant="ghost"
+            size="sm"
+            onClick={dismissOnboarding}
+            className="h-8 px-2.5 shrink-0 text-xs font-medium text-text"
+          >
+            Got it
+          </Button>
         </div>
       )}
 
-      {/* Minimal Search + Scan Bar */}
+      {/* Search & Scan */}
       <div className="space-y-3">
         <div className="flex items-center gap-2">
           <div className="relative flex flex-1 items-center rounded-xl border border-border bg-surface px-3 focus-within:border-border-strong">
             <Search
               className="size-4 text-text-subtle shrink-0"
-              strokeWidth={1.75}
+              strokeWidth={1.5}
               aria-hidden="true"
             />
             <Input
               value={searchQuery}
               onChange={(e) => setSearchQuery(e.target.value)}
-              placeholder="Search tracking, recipient, address, or phone…"
+              placeholder="Search name, street, phone, or tracking"
               className="min-h-12 border-0 bg-transparent px-2.5 text-sm shadow-none tp-input-bare"
               aria-label="Search stops"
             />
@@ -316,7 +271,7 @@ export function StopsTab({
                 className="size-8 rounded-full text-text-subtle hover:text-text"
                 aria-label="Clear search"
               >
-                <X className="size-4" />
+                <X className="size-4" strokeWidth={1.5} />
               </Button>
             )}
           </div>
@@ -325,14 +280,14 @@ export function StopsTab({
             variant="outline"
             onClick={onOpenScanner}
             className="min-h-12 px-3.5 rounded-xl border-border bg-surface hover:bg-surface-subtle shrink-0 font-medium gap-2 tp-press"
-            aria-label="Scan waybill QR"
+            aria-label="Scan parcel QR"
           >
-            <QrCode className="size-4 text-primary" strokeWidth={1.75} />
-            <span className="hidden sm:inline">Scan QR</span>
+            <QrCode className="size-4 text-primary" strokeWidth={1.5} />
+            <span className="hidden sm:inline">Scan</span>
           </Button>
         </div>
 
-        {/* Quiet Filter + Sort Row */}
+        {/* Status filter pills + Sort */}
         <div className="flex flex-wrap items-center justify-between gap-2">
           <div className="flex items-center gap-1 overflow-x-auto pb-0.5">
             {STATUS_PILLS.map((pill) => {
@@ -379,14 +334,12 @@ export function StopsTab({
                 className="h-9 rounded-lg px-2.5 text-xs font-medium text-text-muted hover:bg-surface-subtle hover:text-text gap-1.5"
               >
                 {allAssignedSelected ? (
-                  <CheckSquare className="size-3.5 text-primary" />
+                  <CheckSquare className="size-4 text-primary" strokeWidth={1.5} />
                 ) : (
-                  <Square className="size-3.5" />
+                  <Square className="size-4" strokeWidth={1.5} />
                 )}
                 <span>
-                  {allAssignedSelected
-                    ? 'Clear'
-                    : `Select assigned (${assignedIds.length})`}
+                  {allAssignedSelected ? 'Clear' : `Select all (${assignedIds.length})`}
                 </span>
               </Button>
             )}
@@ -397,15 +350,15 @@ export function StopsTab({
               aria-label="Sort stops"
               className="h-9 rounded-lg border-border bg-surface text-xs font-medium text-text w-auto"
             >
-              <option value="priority">Priority</option>
-              <option value="zone">Zone</option>
+              <option value="priority">Next first</option>
+              <option value="zone">Area</option>
               <option value="pin">Postal code</option>
               <option value="oldest">Oldest</option>
             </NativeSelect>
           </div>
         </div>
 
-        {/* Zone filter chips (only shown when stops span multiple zones) */}
+        {/* Area chips (only when multiple areas exist) */}
         {zones.length > 1 && (
           <div className="flex items-center gap-1.5 overflow-x-auto">
             <Button
@@ -419,7 +372,7 @@ export function StopsTab({
                   : 'text-text-subtle hover:bg-surface-subtle hover:text-text'
               }`}
             >
-              All zones
+              All areas
             </Button>
             {zones.map((z) => (
               <Button
@@ -441,7 +394,7 @@ export function StopsTab({
         )}
       </div>
 
-      {/* Loading / Empty / Stop List */}
+      {/* Stop list */}
       {loading ? (
         <div className="grid grid-cols-1 lg:grid-cols-2 gap-4">
           {[1, 2, 3, 4].map((i) => (
@@ -467,16 +420,14 @@ export function StopsTab({
             </div>
             <div className="space-y-1">
               <p className="font-display text-base font-semibold text-text">
-                {tasks.length === 0
-                  ? 'All clear — no stops assigned'
-                  : 'No stops match this filter'}
+                {tasks.length === 0 ? 'No stops assigned yet' : 'No matching stops'}
               </p>
               <p className="text-sm text-text-muted max-w-sm mx-auto">
                 {tasks.length === 0
                   ? isOnShift
-                    ? 'You are on shift. New parcels assigned by dispatch will appear here automatically.'
-                    : 'Start your shift above so dispatchers can route parcels to you.'
-                  : 'Try clearing your search or switching back to All.'}
+                    ? 'New parcels assigned to you will show up here'
+                    : 'Start your shift above to receive stops'
+                  : 'Clear your search or switch back to All'}
               </p>
             </div>
             {tasks.length > 0 && (
@@ -490,7 +441,7 @@ export function StopsTab({
                 }}
                 className="min-h-11 px-4 rounded-lg tp-press"
               >
-                Reset filters
+                Show all stops
               </Button>
             )}
           </CardContent>
