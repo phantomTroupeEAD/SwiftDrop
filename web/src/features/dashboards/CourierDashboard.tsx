@@ -73,7 +73,7 @@ export function CourierDashboard() {
   }, []);
 
   const handleSyncNow = useCallback(async () => {
-    if (!accessToken || !isOnline || isSyncing) return;
+    if (!accessToken || (typeof navigator !== 'undefined' && !navigator.onLine) || isSyncing) return;
     setIsSyncing(true);
     try {
       const result = await flushOfflineQueue(accessToken, (syncedItem) => {
@@ -94,7 +94,7 @@ export function CourierDashboard() {
     } finally {
       setIsSyncing(false);
     }
-  }, [accessToken, isOnline, isSyncing, manifestQuery, markActivitySynced, refreshOfflineQueue]);
+  }, [accessToken, isSyncing, manifestQuery, markActivitySynced, refreshOfflineQueue]);
 
   useEffect(() => {
     void refreshOfflineQueue();
