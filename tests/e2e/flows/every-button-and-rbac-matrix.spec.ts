@@ -282,7 +282,7 @@ test.describe('Master CQA: Every Button, Every Action & Strict RBAC Privileges M
       await expect(failureDialog.getByText(/at least 15 characters/i)).toBeVisible();
 
       // Provide valid reason and notes
-      await failureDialog.getByRole('radio', { name: /Recipient unavailable/i }).click();
+      await failureDialog.getByRole('radio', { name: /Recipient was unavailable|Recipient unavailable/i }).click();
       await notesInput.fill('Customer did not answer doorbell and phone was unreachable after 3 attempts.');
       await saveAttemptBtn.click();
 
@@ -297,7 +297,7 @@ test.describe('Master CQA: Every Button, Every Action & Strict RBAC Privileges M
 
       // Verify attempt history dialog displays recorded attempt
       await expect(page.getByText('Delivery attempt history')).toBeVisible({ timeout: 6000 });
-      await expect(page.getByText(/Recipient unavailable/i).first()).toBeVisible();
+      await expect(page.getByText(/Recipient was unavailable|Recipient unavailable/i).first()).toBeVisible();
 
       // Close modal via Escape
       await page.keyboard.press('Escape');
