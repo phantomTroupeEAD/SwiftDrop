@@ -1,5 +1,5 @@
 import React, { useCallback, useEffect, useState } from 'react';
-import { RefreshCw } from 'lucide-react';
+import { Download, RefreshCw } from 'lucide-react';
 import { Button } from '@/shared/components/ui/button';
 import { Card, CardContent, CardDescription, CardHeader, CardTitle } from '@/shared/components/ui/card';
 import { Input } from '@/shared/components/ui/input';
@@ -178,9 +178,35 @@ export const ReportsPanel: React.FC<ReportsPanelProps> = ({ token }) => {
             <Button type="button" variant="outline" onClick={() => preset(7)} disabled={loading} data-testid="reports-last-7-btn">
               Last 7 days
             </Button>
+            <Button type="button" variant="outline" onClick={() => preset(14)} disabled={loading}>
+              Last 14 days
+            </Button>
             <Button type="button" variant="outline" onClick={() => preset(30)} disabled={loading} data-testid="reports-last-30-btn">
               Last 30 days
             </Button>
+            {report && report.days.length > 0 && (
+              <Button
+                type="button"
+                variant="outline"
+                className="ml-auto gap-1.5"
+                onClick={() => {
+                  const lines = [
+                    'date,delivered,failed,returned',
+                    ...report.days.map((d) => `${d.date},${d.delivered},${d.failed},${d.returned}`),
+                  ];
+                  const blob = new Blob([lines.join('\r\n')], { type: 'text/csv;charset=utf-8;' });
+                  const url = URL.createObjectURL(blob);
+                  const a = document.createElement('a');
+                  a.href = url;
+                  a.download = `swiftdrop-report-${report.from}-to-${report.to}.csv`;
+                  a.click();
+                  URL.revokeObjectURL(url);
+                }}
+              >
+                <Download className="size-3.5" strokeWidth={1.5} aria-hidden="true" />
+                Export CSV
+              </Button>
+            )}
           </div>
         </form>
 

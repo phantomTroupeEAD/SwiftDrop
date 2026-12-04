@@ -77,6 +77,20 @@ export async function listCouriers(token: string | null, zoneId?: string): Promi
   return (res.data ?? []).map(normalizeCourier);
 }
 
+export async function overrideCourierShift(
+  token: string | null,
+  courierId: string,
+  targetStatus: 'ON_SHIFT' | 'OFF_SHIFT' | 'ON_BREAK',
+): Promise<{ courier_id: string; new_status: string }> {
+  const res = await request<{ data: { courier_id: string; new_status: string } }>(
+    token,
+    'POST',
+    '/api/v1/courier/shift',
+    { body: { courier_id: courierId, target_status: targetStatus } },
+  );
+  return res.data;
+}
+
 export async function registerCourier(token: string | null, input: CourierCreateInput): Promise<CourierProfile> {
   const res = await request<{ data: CourierProfile }>(token, 'POST', '/api/v1/dispatch/couriers', input);
   return res.data;

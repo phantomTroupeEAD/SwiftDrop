@@ -43,6 +43,26 @@ The Courier Portal (`/courier/dashboard`, `[data-role="COURIER"]`) is a mobile-f
   - `PodDeliverySheet.tsx` & `ReportFailureSheet.tsx`: Full-screen mobile bottom sheets with 1-tap `"Same as recipient"`, JPEG-compressed camera photo capture + DPR-calibrated signature pad, 7 quick-tap failure reason tiles, and 3/3 terminal attempt warnings.
   - `ActivityTab.tsx` & `ShiftTab.tsx`: Pending offline sync queue, today's activity log, `Start/End shift` with Poka-Yoke confirmation when active `OUT_FOR_DELIVERY` stops remain, Sunlight Contrast Boost toggle, and First-Day Field Guide.
 
+## Merchant Portal (`src/features/merchant/`)
+
+The Merchant Portal (`/dashboard`, `/portal/merchants/*`, `[data-role="MERCHANT"]`) follows `design.md` (Transit Precision, Indigo accent `#4F46E5` / `#6366F1`) and serves 0-experience, experienced, and switching merchants across 0 to 100+ orders:
+- `merchantApi.ts`: React Query hooks for `GET /merchants/me`, `GET/POST /merchant/orders`, `GET/POST/DELETE /merchants/me/api-keys`, `GET/POST/DELETE /merchants/me/webhooks`, `GET /merchants/webhook-event-types`, Sri Lankan phone normalization, and tracking-link helpers.
+- `MerchantHome.tsx`: Dedicated merchant dashboard with 4 clickable KPI cards (In progress, Delivered with real delivery rate %, Needs attention, Total orders), 0-order 3-step onboarding cards, `merchant_reference` column, 1-click tracking-link copy, and compact Business Account sidebar.
+- `MerchantOrdersPage.tsx`: High-volume orders table and responsive mobile cards with search across tracking ID / order ref / recipient / city, status filter, sort, page size (`20/50/100`), multi-select floating batch bar (`Print labels`, `Export CSV`, `Copy IDs`), and `OrderDetailDialog` with QR label printing.
+- `MerchantCreateOrderPage.tsx` (`/portal/merchants/new`): Single-order booking form pre-filled with the merchant's saved business pickup address, postal-code zone resolution (`BookingZone`), quick parcel size presets, and instant QR label printing.
+- `MerchantImportPage.tsx` (`/portal/merchants/import`) & `MerchantOrderImport.tsx`: Drag-and-drop CSV importer with 2-row sample template, default business pickup toggle, persistent column mapper (`localStorage`), inline row error editor, 5× concurrent submission, and batch QR label / results CSV export.
+- `WaybillLabelSheet.tsx`: Print-ready 4×6 thermal / A4 QR shipping label sheet (single and multi-label batch printing) using `ParcelQrCode`.
+- `MerchantDevelopersLayout.tsx`, `ApiKeysPage.tsx`, `WebhooksPage.tsx`, and `MerchantDocs.tsx`: Unified Developers hub with modal key/webhook creation, `last_used_at` / `expires_at` / `secret_last4` visibility, quota indicators, and honest sample payload inspection.
+
+## Dispatcher Portal (`src/features/dispatcher-admin/`)
+
+The Dispatcher workspace (`/ops/*`, `[data-role="DISPATCHER"]`, Telemetry Cyan `#0284C7` / `#38BDF8`) follows `design.md` (Management by Exception):
+- `OpsLayout.tsx` & `OpsCommandPalette.tsx`: Dark `bg-chrome` sidebar with live waiting/exception count badges and an in-place `⌘K` Command Palette (`cmdk`) supporting quick screen navigation and smart tracking-ID extraction without leaving the active view.
+- `DispatchBoardPanel.tsx` & `AssignParcelModal.tsx`: 4-metric telemetry strip (Waiting, Exceptions, On shift, Free capacity), search bars, SLA wait-time urgency badges (`< 2h`, `2–6h`, `> 6h`), multi-select floating Batch Assign bar, Human-in-the-Loop Auto-Balance dialog, Best-Fit courier sorting, and GPU `scaleX` capacity bars.
+- `FleetPanel.tsx` & `fleetApi.ts`: 4-metric fleet summary, courier search, and Dispatcher Shift Override (`POST /api/v1/courier/shift`) directly from the fleet table.
+- `FailedDeliveriesPanel.tsx`: Search, `Final try` urgency badge (`2/3` attempts), and multi-select floating Bulk Retry bar.
+- `ShipmentsPanel.tsx`, `ReportsPanel.tsx`, & `ParcelLookupPanel.tsx`: Search, `'active'` transit badges, page-size selector (`20/50/100`), CSV export on Shipments and Reports, smart paste tracking extraction, and recent lookups history.
+
 ## Member 6 frontend
 
 The customer and merchant workflows follow [`design.md`](design.md). From `web/`, run `npm ci` and `npm run dev`. Open `/track` for public tracking, `/auth/register` for registration, or sign in as a customer or merchant to open the corresponding portal. The static prototypes and `/design-preview` are separate review surfaces.

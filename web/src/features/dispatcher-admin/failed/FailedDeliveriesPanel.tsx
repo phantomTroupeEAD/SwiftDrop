@@ -1,8 +1,18 @@
 import React, { useCallback, useEffect, useMemo, useRef, useState } from 'react';
-import { AlertTriangle, RefreshCw } from 'lucide-react';
+import { AlertTriangle, RefreshCw, Search, Users, X } from 'lucide-react';
 import { Badge } from '@/shared/components/ui/badge';
 import { Button } from '@/shared/components/ui/button';
 import { Card, CardContent, CardDescription, CardHeader, CardTitle } from '@/shared/components/ui/card';
+import { Checkbox } from '@/shared/components/ui/checkbox';
+import {
+  Dialog,
+  DialogContent,
+  DialogDescription,
+  DialogFooter,
+  DialogHeader,
+  DialogTitle,
+} from '@/shared/components/ui/dialog';
+import { Input } from '@/shared/components/ui/input';
 import { Label } from '@/shared/components/ui/label';
 import { Select, SelectContent, SelectItem, SelectTrigger, SelectValue } from '@/shared/components/ui/select';
 import { Skeleton } from '@/shared/components/ui/skeleton';
@@ -10,8 +20,8 @@ import { Table, TableBody, TableCell, TableHead, TableHeader, TableRow } from '@
 import { EmptyStateVector } from '@/shared/components/vectors/TransitVectors';
 import { ApiError } from '../api';
 import { Banner, FieldHint, formatWhen } from '../admin-console/ui';
-import { AssignParcelModal } from '../dispatch/AssignParcelModal';
-import { getBoard, waitedFor, type DispatchBoard, type WaitingParcel } from '../dispatch/dispatchApi';
+import { AssignParcelModal, whyNot } from '../dispatch/AssignParcelModal';
+import { getBoard, rescheduleParcel, waitedFor, type DispatchBoard, type WaitingParcel } from '../dispatch/dispatchApi';
 import { AttemptHistoryModal } from './AttemptHistoryModal';
 import { REASON_LABEL, failedAttempts, getAttemptHistory, lastFailure, reasonLabel, type AttemptHistory } from './failedApi';
 
@@ -35,6 +45,12 @@ export const FailedDeliveriesPanel: React.FC<FailedDeliveriesPanelProps> = ({ to
   const [board, setBoard] = useState<DispatchBoard | null>(null);
   const [histories, setHistories] = useState<Record<string, HistoryState>>({});
   const [reasonFilter, setReasonFilter] = useState(ANY);
+  const [search, setSearch] = useState('');
+  const [selectedIds, setSelectedIds] = useState<string[]>([]);
+  const [bulkOpen, setBulkOpen] = useState(false);
+  const [bulkCourierId, setBulkCourierId] = useState('');
+  const [bulkBusy, setBulkBusy] = useState(false);
+  const [bulkError, setBulkError] = useState('');
   const [loading, setLoading] = useState(true);
   const [error, setError] = useState<ApiError | null>(null);
   const [retrying, setRetrying] = useState<WaitingParcel | null>(null);
@@ -95,17 +111,54 @@ export const FailedDeliveriesPanel: React.FC<FailedDeliveriesPanelProps> = ({ to
   const parcels = board?.parcels ?? [];
   const couriers = board?.couriers ?? [];
   const stateOf = (id: string): HistoryState | undefined => histories[id];
-  const shown = useMemo(
-    () =>
-      reasonFilter === ANY
-        ? parcels
-        : parcels.filter((p) => {
-            const st = histories[p.id];
-            return st?.status === 'ok' && lastFailure(st.history)?.reason_code === reasonFilter;
-          }),
-    [parcels, histories, reasonFilter],
-  );
-  const filtered = reasonFilter !== ANY;
+  const shown = useMemo(() => {
+    const q = search.trim().toLowerCase();
+    return parcels.filter((p) => {
+      if (reasonFilter !== ANY) {
+        const st = histories[p.id];
+        if (!(st?.status === 'ok' && lastFailure(st.history)?.reason_code === reasonFilter)) return false;
+      }
+      if (!q) return true;
+      return `${p.tracking_number} ${p.recipient_city ?? ''}`.toLowerCase().includes(q);
+    });
+  }, [parcels, histories, reasonFilter, search]);
+  const filtered = reasonFilter !== ANY || search.trim() !== '';
+  const eligibleCouriers = useMemo(() => couriers.filter((c) => whyNot(c) === null), [couriers]);
+  const allVisibleSelected = shown.length > 0 && shown.every((p) => selectedIds.includes(p.id));
+  const selectedParcels = parcels.filter((p) => selectedIds.includes(p.id));
+
+  const handleBulkRetry = async () => {
+    const courier = couriers.find((c) => c.user_id === bulkCourierId);
+    if (!courier) {
+      setBulkError('Choose an on-shift courier');
+      return;
+    }
+    setBulkError('');
+    setBulkBusy(true);
+    let ok = 0;
+    let fail = 0;
+    try {
+      for (const p of selectedParcels) {
+        try {
+          await rescheduleParcel(token, p.id, { courier_id: courier.user_id, notes: '' });
+          cache.current.delete(p.id);
+          ok++;
+        } catch {
+          fail++;
+        }
+      }
+      setBulkOpen(false);
+      setSelectedIds([]);
+      onNotice(
+        fail > 0
+          ? `Scheduled retry for ${ok} parcels (${fail} could not be scheduled)`
+          : `Scheduled retry for ${ok} parcels with ${courier.courier_name || courier.employee_code}`,
+      );
+      void load(false);
+    } finally {
+      setBulkBusy(false);
+    }
+  };
   const stale = error !== null && board !== null;
   const blocked = error !== null && board === null;
   const showEmpty = !loading && !blocked && board !== null && shown.length === 0;
@@ -137,7 +190,32 @@ export const FailedDeliveriesPanel: React.FC<FailedDeliveriesPanelProps> = ({ to
         </CardHeader>
 
         <CardContent className="grid gap-4">
-          <div role="group" aria-label="Failed delivery filters" data-testid="failed-filters" className="grid gap-4 rounded-md border border-border bg-surface-subtle p-4 sm:grid-cols-2 sm:items-end">
+          <div role="group" aria-label="Failed delivery filters" data-testid="failed-filters" className="grid gap-4 rounded-xl border border-border bg-surface-subtle p-4 sm:grid-cols-3 sm:items-end">
+            <div className="grid content-start gap-1.5">
+              <Label htmlFor="failed-search">Search parcel</Label>
+              <div className="relative">
+                <Search className="pointer-events-none absolute left-3 top-1/2 size-4 -translate-y-1/2 text-text-subtle" strokeWidth={1.5} />
+                <Input
+                  id="failed-search"
+                  value={search}
+                  onChange={(e) => setSearch(e.target.value)}
+                  placeholder="Tracking # or city"
+                  className="bg-surface pl-9 pr-8"
+                />
+                {search && (
+                  <Button
+                    type="button"
+                    variant="ghost"
+                    size="icon"
+                    onClick={() => setSearch('')}
+                    className="absolute right-1 top-1/2 size-7 -translate-y-1/2 rounded-full"
+                    aria-label="Clear search"
+                  >
+                    <X className="size-3.5" strokeWidth={1.5} />
+                  </Button>
+                )}
+              </div>
+            </div>
             <div className="grid content-start gap-1.5">
               <Label htmlFor="failed-reason">Last failure reason</Label>
               <Select value={reasonFilter} onValueChange={setReasonFilter}>
@@ -198,6 +276,13 @@ export const FailedDeliveriesPanel: React.FC<FailedDeliveriesPanelProps> = ({ to
               <Table aria-label="Failed deliveries" data-testid="failed-table" className="min-w-max">
                 <TableHeader>
                   <TableRow>
+                    <TableHead className="w-10">
+                      <Checkbox
+                        checked={allVisibleSelected}
+                        onCheckedChange={(v) => setSelectedIds(v ? shown.map((p) => p.id) : [])}
+                        aria-label="Select all failed deliveries"
+                      />
+                    </TableHead>
                     <TableHead>Parcel</TableHead>
                     <TableHead>Last failure</TableHead>
                     <TableHead className="text-right">Failed attempts</TableHead>
@@ -229,8 +314,21 @@ export const FailedDeliveriesPanel: React.FC<FailedDeliveriesPanelProps> = ({ to
                     : shown.map((p) => {
                         const st = stateOf(p.id);
                         const last = st?.status === 'ok' ? lastFailure(st.history) : undefined;
+                        const attemptsCount = st?.status === 'ok' ? failedAttempts(st.history).length : null;
+                        const checked = selectedIds.includes(p.id);
                         return (
                           <TableRow key={p.id} data-testid="failed-row">
+                            <TableCell>
+                              <Checkbox
+                                checked={checked}
+                                onCheckedChange={(v) =>
+                                  setSelectedIds((prev) =>
+                                    v ? [...prev, p.id] : prev.filter((id) => id !== p.id),
+                                  )
+                                }
+                                aria-label={`Select ${p.tracking_number}`}
+                              />
+                            </TableCell>
                             <TableCell>
                               <div className="font-mono tabular-nums">{p.tracking_number}</div>
                               <div className="text-xs text-text-muted">{p.recipient_city || 'City not recorded'}</div>
@@ -251,14 +349,23 @@ export const FailedDeliveriesPanel: React.FC<FailedDeliveriesPanelProps> = ({ to
                                 <Skeleton className="h-4 w-32" aria-label="Loading reason" />
                               )}
                             </TableCell>
-                            <TableCell className="text-right font-mono tabular-nums">{st?.status === 'ok' ? failedAttempts(st.history).length : '—'}</TableCell>
+                            <TableCell className="text-right font-mono tabular-nums">
+                              {attemptsCount !== null ? (
+                                <div className="inline-flex items-center gap-1.5">
+                                  <span>{attemptsCount}</span>
+                                  {attemptsCount >= 2 && <Badge variant="error">Final try</Badge>}
+                                </div>
+                              ) : (
+                                '—'
+                              )}
+                            </TableCell>
                             <TableCell className="whitespace-nowrap font-mono tabular-nums">{waitedFor(p.created_at)}</TableCell>
                             <TableCell className="text-right">
                               <div className="flex justify-end gap-2">
-                                <Button type="button" size="sm" variant="outline" className="touch:min-h-[44px]" disabled={st?.status !== 'ok'} onClick={() => setViewing(p)} aria-label={`View attempts for ${p.tracking_number}`} data-testid="failed-history-btn">
+                                <Button type="button" size="sm" variant="outline" className="min-h-10 sm:min-h-8" disabled={st?.status !== 'ok'} onClick={() => setViewing(p)} aria-label={`View attempts for ${p.tracking_number}`} data-testid="failed-history-btn">
                                   Attempts
                                 </Button>
-                                <Button type="button" size="sm" className="touch:min-h-[44px]" onClick={() => setRetrying(p)} aria-label={`Schedule retry for ${p.tracking_number}`} data-testid="failed-retry-btn">
+                                <Button type="button" size="sm" className="min-h-10 sm:min-h-8" onClick={() => setRetrying(p)} aria-label={`Schedule retry for ${p.tracking_number}`} data-testid="failed-retry-btn">
                                   Schedule retry
                                 </Button>
                               </div>
@@ -306,6 +413,81 @@ export const FailedDeliveriesPanel: React.FC<FailedDeliveriesPanelProps> = ({ to
       )}
 
       {viewing && viewState?.status === 'ok' && <AttemptHistoryModal tracking={viewing.tracking_number} attempts={viewState.history.attempts} onClose={() => setViewing(null)} />}
+
+      {selectedIds.length > 0 && (
+        <div className="fixed inset-x-0 bottom-6 z-30 px-4 pointer-events-none">
+          <div className="mx-auto max-w-xl pointer-events-auto rounded-2xl border border-chrome-line bg-chrome text-chrome-foreground shadow-lg px-4 py-3 flex flex-wrap items-center justify-between gap-3 tp-fade-up">
+            <div className="flex items-center gap-2">
+              <Badge variant="warning" className="font-mono tabular-nums">{selectedIds.length}</Badge>
+              <span className="text-sm font-medium">selected for retry</span>
+            </div>
+            <div className="flex items-center gap-2">
+              <Button
+                type="button"
+                variant="ghost"
+                size="sm"
+                className="rounded-full text-chrome-muted hover:bg-chrome-hover hover:text-chrome-foreground"
+                onClick={() => setSelectedIds([])}
+              >
+                Clear
+              </Button>
+              <Button
+                type="button"
+                size="sm"
+                className="gap-1.5 rounded-full px-4 tp-press"
+                onClick={() => {
+                  setBulkError('');
+                  setBulkCourierId(eligibleCouriers[0]?.user_id ?? '');
+                  setBulkOpen(true);
+                }}
+              >
+                <Users className="size-3.5" strokeWidth={1.5} />
+                Schedule retries ({selectedIds.length})
+              </Button>
+            </div>
+          </div>
+        </div>
+      )}
+
+      <Dialog open={bulkOpen} onOpenChange={(o) => { if (!bulkBusy) setBulkOpen(o); }}>
+        <DialogContent className="sm:max-w-md">
+          <DialogHeader>
+            <DialogTitle>Schedule {selectedParcels.length} retries</DialogTitle>
+            <DialogDescription>
+              Pick an on-shift courier to reattempt these failed deliveries
+            </DialogDescription>
+          </DialogHeader>
+          <div className="space-y-4">
+            <div className="space-y-1.5">
+              <Label htmlFor="bulk-retry-courier">Courier</Label>
+              <Select value={bulkCourierId} onValueChange={(v) => { setBulkCourierId(v); setBulkError(''); }}>
+                <SelectTrigger id="bulk-retry-courier">
+                  <SelectValue placeholder="Choose a courier" />
+                </SelectTrigger>
+                <SelectContent>
+                  {eligibleCouriers.map((c) => {
+                    const rem = Math.max(0, c.max_capacity - (c.active_count ?? 0));
+                    return (
+                      <SelectItem key={c.user_id} value={c.user_id}>
+                        {c.courier_name || c.employee_code} ({rem} slots free)
+                      </SelectItem>
+                    );
+                  })}
+                </SelectContent>
+              </Select>
+            </div>
+            {bulkError && <Banner tone="err">{bulkError}</Banner>}
+          </div>
+          <DialogFooter className="gap-2">
+            <Button variant="outline" disabled={bulkBusy} onClick={() => setBulkOpen(false)}>
+              Cancel
+            </Button>
+            <Button disabled={bulkBusy || !bulkCourierId} onClick={() => void handleBulkRetry()}>
+              {bulkBusy ? 'Scheduling' : `Schedule ${selectedParcels.length} retries`}
+            </Button>
+          </DialogFooter>
+        </DialogContent>
+      </Dialog>
     </>
   );
 };

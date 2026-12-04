@@ -15,6 +15,7 @@ import {
   User,
 } from 'lucide-react';
 import { useAuth } from '@/app/providers/AuthContext';
+import { extractTrackingNumber } from '@/features/customer-merchant/portal/api';
 import { googleMapsPinUrl, hasCoordinates } from '@/shared/lib/google-maps';
 import { Badge } from '@/shared/components/ui/badge';
 import { Button } from '@/shared/components/ui/button';
@@ -93,6 +94,14 @@ export const ParcelLookupPanel: React.FC<ParcelLookupPanelProps> = ({ token }) =
   const [deliveryHistory, setDeliveryHistory] = useState<DeliveryHistoryData | null>(null);
   const [searchedQuery, setSearchedQuery] = useState<string | null>(null);
   const [copied, setCopied] = useState(false);
+  const [recentLookups, setRecentLookups] = useState<string[]>(() => {
+    try {
+      const saved = JSON.parse(localStorage.getItem('swiftdrop-ops-recent-lookups-v1') || '[]');
+      return Array.isArray(saved) ? saved.slice(0, 5) : [];
+    } catch {
+      return [];
+    }
+  });
 
   useEffect(() => {
     let active = true;
@@ -115,16 +124,27 @@ export const ParcelLookupPanel: React.FC<ParcelLookupPanelProps> = ({ token }) =
 
   const runLookup = useCallback(
     async (raw: string) => {
-      const clean = raw.trim().toUpperCase();
+      const extracted = extractTrackingNumber(raw);
+      const clean = (extracted || raw.trim()).toUpperCase();
       setApiError(null);
       if (!clean) {
-        setError('Enter a tracking number to search.');
+        setError('Enter a tracking number to search');
         return;
       }
       if (!isValidTrackingNumber(clean)) {
-        setError('Tracking number must match format SD-YYYYMMDD-XXXXXX (e.g. SD-20261025-A8F3K2).');
+        setError('Tracking number must match format SD-YYYYMMDD-XXXXXX (e.g. SD-20261025-A8F3K2)');
         return;
       }
+      setQuery(clean);
+      setRecentLookups((prev) => {
+        const next = [clean, ...prev.filter((x) => x !== clean)].slice(0, 5);
+        try {
+          localStorage.setItem('swiftdrop-ops-recent-lookups-v1', JSON.stringify(next));
+        } catch {
+          // ignore
+        }
+        return next;
+      });
       setError(null);
       setLoading(true);
       setSearchedQuery(clean);
@@ -226,7 +246,7 @@ export const ParcelLookupPanel: React.FC<ParcelLookupPanelProps> = ({ token }) =
                   type="submit"
                   disabled={loading}
                   data-testid="tracking-search-btn"
-                  className="touch:min-h-[44px]"
+                  className="min-h-10 sm:min-h-9"
                 >
                   {loading ? <Busy label="Searching…" /> : <><Search aria-hidden="true" /> Search</>}
                 </Button>
@@ -235,8 +255,25 @@ export const ParcelLookupPanel: React.FC<ParcelLookupPanelProps> = ({ token }) =
                 <FieldError id="tracking-input-error">{error}</FieldError>
               ) : (
                 <FieldHint id="tracking-input-hint">
-                  Format: SD-YYYYMMDD-XXXXXX (case-insensitive).
+                  Format: SD-YYYYMMDD-XXXXXX (or paste a full tracking URL)
                 </FieldHint>
+              )}
+              {recentLookups.length > 0 && (
+                <div className="flex flex-wrap items-center gap-1.5 pt-1">
+                  <span className="text-xs text-text-muted">Recent:</span>
+                  {recentLookups.map((item) => (
+                    <Button
+                      key={item}
+                      type="button"
+                      variant="outline"
+                      size="sm"
+                      className="h-7 rounded-full px-2.5 font-mono text-xs tabular-nums"
+                      onClick={() => void runLookup(item)}
+                    >
+                      {item}
+                    </Button>
+                  ))}
+                </div>
               )}
             </div>
           </form>

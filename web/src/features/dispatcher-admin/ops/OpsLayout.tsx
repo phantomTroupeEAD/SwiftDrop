@@ -1,5 +1,6 @@
 import React, { useCallback, useEffect, useRef, useState } from 'react';
 import { Link, Navigate, Outlet, useLocation, useNavigate } from 'react-router-dom';
+import { useQuery } from '@tanstack/react-query';
 import { ChevronRight, LogOut, Menu, Moon, Search, Sun } from 'lucide-react';
 import { useDarkTheme } from '@/shared/components/ThemeToggle';
 import { useAuth } from '@/app/providers/AuthContext';
@@ -19,6 +20,8 @@ import { cn } from '@/shared/lib/utils';
 import { UNAUTHORIZED_EVENT } from '../api';
 import { useBodyRole } from '../admin-console/useBodyRole';
 import { ForbiddenPage } from './OpsPages';
+import { OpsCommandPalette } from './OpsCommandPalette';
+import { getBoard } from '../dispatch/dispatchApi';
 import { homePathFor, isOpsRole, itemForPath, navFor, type OpsGroup, type OpsNavItem, type OpsRole } from './opsNav';
 import { useSessionKeepAlive } from './useSessionKeepAlive';
 
@@ -37,6 +40,7 @@ function OpsSidebarNav({
   testIdPrefix,
   ariaLabel,
   navTestId,
+  badges,
 }: {
   role: OpsRole;
   items: OpsNavItem[];
@@ -45,6 +49,7 @@ function OpsSidebarNav({
   testIdPrefix: string;
   ariaLabel: string;
   navTestId?: string;
+  badges?: Partial<Record<string, number>>;
 }) {
   return (
     <>
@@ -82,13 +87,21 @@ function OpsSidebarNav({
                         : 'text-chrome-muted hover:bg-chrome-hover hover:text-chrome-foreground',
                     )}
                   >
-                    <item.icon size={16} strokeWidth={1.75} aria-hidden="true" />
+                    <item.icon size={16} strokeWidth={1.5} aria-hidden="true" />
                     <span className="flex-1 truncate">{item.label}</span>
-                    {!item.built && (
+                    {badges?.[item.id] ? (
+                      <Badge
+                        variant={item.id === 'failed-deliveries' ? 'warning' : 'neutral'}
+                        showDot={false}
+                        className="font-mono text-xs tabular-nums"
+                      >
+                        {badges[item.id]}
+                      </Badge>
+                    ) : !item.built ? (
                       <Badge variant="neutral" showDot={false}>
                         Soon
                       </Badge>
-                    )}
+                    ) : null}
                   </Link>
                 );
               })}
@@ -105,24 +118,40 @@ export const OpsLayout: React.FC = () => {
   const navigate = useNavigate();
   const location = useLocation();
   const [drawerOpen, setDrawerOpen] = useState(false);
+  const [paletteOpen, setPaletteOpen] = useState(false);
   const [isDark, toggleTheme] = useDarkTheme();
+
+  const boardBadgeQuery = useQuery({
+    queryKey: ['ops-sidebar-badges', accessToken],
+    enabled: Boolean(accessToken && isAuthenticated && user && isOpsRole(user.role)),
+    staleTime: 30_000,
+    refetchInterval: 45_000,
+    retry: false,
+    queryFn: () => getBoard(accessToken),
+  });
+
+  const sidebarBadges: Partial<Record<string, number>> = {
+    dispatch: boardBadgeQuery.data?.parcels.length || undefined,
+    'failed-deliveries':
+      boardBadgeQuery.data?.parcels.filter((p) => p.status === 'ATTEMPT_FAILED').length || undefined,
+  };
 
   // Close mobile drawer on route navigation
   useEffect(() => {
     setDrawerOpen(false);
   }, [location.pathname]);
 
-  // Global Cmd+K / Ctrl+K shortcut to jump to parcel lookup
+  // Global Cmd+K / Ctrl+K shortcut to open in-place Command Palette
   useEffect(() => {
     const onKeyDown = (e: KeyboardEvent) => {
       if ((e.metaKey || e.ctrlKey) && e.key.toLowerCase() === 'k') {
         e.preventDefault();
-        navigate('/ops/tracking');
+        setPaletteOpen((prev) => !prev);
       }
     };
     window.addEventListener('keydown', onKeyDown);
     return () => window.removeEventListener('keydown', onKeyDown);
-  }, [navigate]);
+  }, []);
 
   const endSession = useCallback(() => {
     void logout();
@@ -174,12 +203,13 @@ export const OpsLayout: React.FC = () => {
           testIdPrefix="ops-nav"
           ariaLabel="Ops menu"
           navTestId="ops-sidebar"
+          badges={sidebarBadges}
         />
       </aside>
 
       <Dialog open={drawerOpen} onOpenChange={setDrawerOpen}>
         <DialogContent
-          className="fixed inset-y-0 left-0 top-0 flex h-full w-72 max-w-[85vw] translate-x-0 translate-y-0 flex-col gap-5 overflow-y-auto rounded-none rounded-r-lg border-y-0 border-l-0 border-r border-chrome-line bg-chrome p-4 text-chrome-foreground"
+          className="fixed inset-y-0 left-0 top-0 flex h-full w-72 max-w-xs translate-x-0 translate-y-0 flex-col gap-5 overflow-y-auto rounded-none rounded-r-lg border-y-0 border-l-0 border-r border-chrome-line bg-chrome p-4 text-chrome-foreground"
           data-testid="ops-mobile-drawer"
         >
           <DialogHeader className="sr-only">
@@ -193,6 +223,7 @@ export const OpsLayout: React.FC = () => {
             onNavigate={() => setDrawerOpen(false)}
             testIdPrefix="ops-menu"
             ariaLabel="Mobile ops menu"
+            badges={sidebarBadges}
           />
         </DialogContent>
       </Dialog>
@@ -236,12 +267,12 @@ export const OpsLayout: React.FC = () => {
                 variant="outline"
                 size="sm"
                 className="tp-press hidden min-h-9 gap-2 text-text-muted md:inline-flex"
-                onClick={() => navigate('/ops/tracking')}
-                aria-label="Lookup parcel by tracking number"
+                onClick={() => setPaletteOpen(true)}
+                aria-label="Quick search and jump"
                 data-testid="ops-quick-lookup"
               >
-                <Search size={14} strokeWidth={1.75} aria-hidden="true" />
-                <span>Lookup parcel</span>
+                <Search size={14} strokeWidth={1.5} aria-hidden="true" />
+                <span>Quick jump</span>
                 <kbd className="rounded-sm border border-border bg-surface-subtle px-1.5 py-0.5 font-mono text-xs tabular-nums text-text-muted">
                   ⌘K
                 </kbd>
@@ -297,9 +328,11 @@ export const OpsLayout: React.FC = () => {
         </header>
 
         <main className="min-w-0 flex-1 px-4 py-5 sm:px-8 sm:py-8 lg:px-10">
-          <div className="tp-fade-up mx-auto grid w-full max-w-[1600px] gap-5">{blocked ? <ForbiddenPage /> : <Outlet />}</div>
+          <div className="tp-fade-up mx-auto grid w-full max-w-screen-2xl gap-5">{blocked ? <ForbiddenPage /> : <Outlet />}</div>
         </main>
       </div>
+
+      <OpsCommandPalette open={paletteOpen} onOpenChange={setPaletteOpen} items={items} />
     </div>
   );
 };
