@@ -27,6 +27,8 @@ func (r *PostgresUserRepository) FindByEmail(ctx context.Context, email string) 
 		SELECT id, email, password_hash, display_name, phone, role, tenant_id, status, created_at, updated_at
 		FROM users
 		WHERE LOWER(email) = LOWER($1)
+		  AND deleted_at IS NULL
+		  AND status <> 'DELETED'
 		LIMIT 1;
 	`
 	row := r.db.QueryRowContext(ctx, query, strings.TrimSpace(email))
@@ -92,6 +94,8 @@ func (r *PostgresUserRepository) FindByID(ctx context.Context, id string) (*doma
 		SELECT id, email, password_hash, display_name, phone, role, tenant_id, status, created_at, updated_at
 		FROM users
 		WHERE id = $1
+		  AND deleted_at IS NULL
+		  AND status <> 'DELETED'
 		LIMIT 1;
 	`
 	row := r.db.QueryRowContext(ctx, query, id)
@@ -154,8 +158,8 @@ func (r *PostgresUserRepository) FindByID(ctx context.Context, id string) (*doma
 // Save inserts or updates a user aggregate.
 func (r *PostgresUserRepository) Save(ctx context.Context, user *domain.User) error {
 	query := `
-		INSERT INTO users (id, email, password_hash, display_name, phone, role, tenant_id, status, created_at, updated_at)
-		VALUES ($1, $2, $3, $4, $5, $6, $7, $8, $9, $10)
+		INSERT INTO users (id, email, password_hash, display_name, phone, role, tenant_id, status, deleted_at, created_at, updated_at)
+		VALUES ($1, $2, $3, $4, $5, $6, $7, $8, $9, $10, $11)
 		ON CONFLICT (id) DO UPDATE
 		SET email = EXCLUDED.email,
 		    password_hash = EXCLUDED.password_hash,
@@ -164,6 +168,7 @@ func (r *PostgresUserRepository) Save(ctx context.Context, user *domain.User) er
 		    role = EXCLUDED.role,
 		    tenant_id = EXCLUDED.tenant_id,
 		    status = EXCLUDED.status,
+		    deleted_at = EXCLUDED.deleted_at,
 		    updated_at = EXCLUDED.updated_at;
 	`
 	_, err := r.db.ExecContext(
@@ -177,6 +182,7 @@ func (r *PostgresUserRepository) Save(ctx context.Context, user *domain.User) er
 		string(user.Role),
 		user.TenantID,
 		string(user.Status),
+		user.DeletedAt,
 		user.CreatedAt,
 		user.UpdatedAt,
 	)
@@ -192,19 +198,23 @@ func (r *PostgresUserRepository) ListUsers(ctx context.Context, role *domain.Rol
 	var listQuery string
 
 	if role != nil {
-		countQuery = `SELECT COUNT(*) FROM users WHERE role = $1;`
+		countQuery = `SELECT COUNT(*) FROM users WHERE role = $1 AND deleted_at IS NULL AND status <> 'DELETED';`
 		listQuery = `
 			SELECT id, email, password_hash, display_name, phone, role, tenant_id, status, created_at, updated_at
 			FROM users
 			WHERE role = $1
+			  AND deleted_at IS NULL
+			  AND status <> 'DELETED'
 			ORDER BY created_at DESC
 			LIMIT $2 OFFSET $3;
 		`
 	} else {
-		countQuery = `SELECT COUNT(*) FROM users;`
+		countQuery = `SELECT COUNT(*) FROM users WHERE deleted_at IS NULL AND status <> 'DELETED';`
 		listQuery = `
 			SELECT id, email, password_hash, display_name, phone, role, tenant_id, status, created_at, updated_at
 			FROM users
+			WHERE deleted_at IS NULL
+			  AND status <> 'DELETED'
 			ORDER BY created_at DESC
 			LIMIT $1 OFFSET $2;
 		`

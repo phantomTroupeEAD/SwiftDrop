@@ -19,6 +19,7 @@ import (
 	adminapp "github.com/swiftdrop/core-api/internal/admin/application"
 	admininfra "github.com/swiftdrop/core-api/internal/admin/infrastructure"
 	admintransport "github.com/swiftdrop/core-api/internal/admin/transport"
+	dispatchtransport "github.com/swiftdrop/core-api/internal/dispatch/transport"
 	"github.com/swiftdrop/core-api/internal/events"
 	eventstransport "github.com/swiftdrop/core-api/internal/events/transport"
 	identityapp "github.com/swiftdrop/core-api/internal/identity/application"
@@ -262,6 +263,9 @@ func buildContractTestRouter(db *sql.DB) (http.Handler, *identityinfra.JWTTokenP
 	notifSvc := notificationsapp.NewService(notifRepo)
 	notifHandler := notificationstransport.NewHandler(notifSvc)
 	notificationstransport.RegisterRoutes(mux, notifHandler, security)
+
+	// 8. Dispatch Operations (route mounting & auth guard smoke)
+	dispatchtransport.RegisterRoutes(mux, &dispatchtransport.DispatchHandler{}, &dispatchtransport.CourierShiftHandler{}, security)
 
 	// 4. Standalone & Health Endpoints
 	mux.HandleFunc("GET /api/v1/health", func(w http.ResponseWriter, _ *http.Request) {

@@ -12,6 +12,7 @@ import (
 	"os"
 	"time"
 
+	deliveryInfra "github.com/swiftdrop/core-api/internal/delivery/infrastructure"
 	"github.com/swiftdrop/core-api/internal/events"
 	identityapp "github.com/swiftdrop/core-api/internal/identity/application"
 	identitydomain "github.com/swiftdrop/core-api/internal/identity/domain"
@@ -130,7 +131,15 @@ func registerMerchantsModule(mux *http.ServeMux, db *sql.DB, tokenProv identitya
 	}
 	merchantUC = merchantUC.WithIdempotency(idempotencyRepo, parcelsapp.DefaultIdempotencyTTL)
 
-	bookingAdapter := infrastructure.NewParcelsBookingAdapter(merchantUC, parcelRepo)
+	bookingAdapter := infrastructure.NewParcelsBookingAdapter(merchantUC, parcelRepo).
+		WithDeliverySummaryReader(parcelsinfra.NewPostgresDeliverySummaryReader(db))
+	if storageClient, sErr := deliveryInfra.NewStorageClientFromEnv(); sErr == nil {
+		if proofReader, ok := storageClient.(parcelsapp.ProofObjectReader); ok {
+			bookingAdapter.WithProofObjectReader(proofReader)
+		}
+	} else if localClient, lErr := deliveryInfra.NewLocalStorageClient("./data/proofs", "/api/v1/deliveries/proofs"); lErr == nil {
+		bookingAdapter.WithProofObjectReader(localClient)
+	}
 
 	// 5. Application Service construction
 	var roleAssigner application.RoleAssigner = infrastructure.RoleAssigner{}

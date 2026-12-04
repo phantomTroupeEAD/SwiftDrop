@@ -49,6 +49,16 @@ type UpdateUserRoleRequest struct {
 	TenantID *string     `json:"tenant_id,omitempty"`
 }
 
+// CreateUserRequest defines the JSON payload for administrative user creation.
+type CreateUserRequest struct {
+	Email       string      `json:"email"`
+	Password    string      `json:"password"`
+	DisplayName string      `json:"display_name"`
+	Phone       string      `json:"phone,omitempty"`
+	Role        domain.Role `json:"role"`
+	TenantID    *string     `json:"tenant_id,omitempty"`
+}
+
 // UpdateUserStatusRequest defines the JSON payload for administrative status updates (ACTIVE / SUSPENDED).
 type UpdateUserStatusRequest struct {
 	Status domain.UserStatus `json:"status"`

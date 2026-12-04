@@ -14,7 +14,7 @@ The `merchants` module provides B2B capabilities for external merchant partners:
 - **Merchant Onboarding & Lifecycle Management:** Customer submits business application; administrators review and transition through the authoritative status state machine.
 - **Cryptographic API Key Management:** Generates high-entropy base62 API keys (`sd_live_<8prefix>_<32secret>`), stores versioned HMAC-SHA256 hashes with pepper rotation support, enforces max active key limits, and enables constant-time verification.
 - **Webhook Endpoint Management:** Self-service registration of HTTPS callback URLs, server-side generated signing secrets encrypted at rest with AES-256-GCM, and multi-layer SSRF validation.
-- **B2B Order Ingestion:** Ingests external orders via authenticated `X-API-Key` or Bearer JWT, enforces UUID `Idempotency-Key` headers with SHA-256 payload binding, and interfaces with the parcel booking engine.
+- **B2B Order Ingestion & Lookup:** Ingests external orders via authenticated `X-API-Key` or Bearer JWT, enforces UUID `Idempotency-Key` headers with SHA-256 payload binding, enriches list summaries (`service_level`, `recipient_name`, `dropoff_city`, `origin_zone_id`, `destination_zone_id`), and exposes tenant-isolated `GET /api/v1/merchant/orders/{parcel_id}` order details.
 - **Read-Optimized Projections for Event Worker:** Exposes the `merchant_webhook_targets` database view consumed by Member 8's background webhook dispatcher.
 
 ---
@@ -139,3 +139,4 @@ The merchants module owns migrations `000100` through `000400` in `core-api/migr
 | 2026-11-17 | Aligned canonical seed merchant tenant UUID (`018f4a7c-1004-7000-9000-000000000004`) via migration `20261117000001` to resolve UUID type mismatch on portal endpoints | Member 4 / Antigravity |
 | 2026-11-19 | (Issue #92) Implemented `PostgresParcelBooking` adapter in `infrastructure/postgres_booking.go`, replaced `BookingStub` in `wiring_merchants.go`, persisting B2B orders to `parcels`, `parcel_status_history`, `outbox_events`, and `idempotency_keys` | Member 4 / Antigravity |
 | 2026-11-20 | Hardened `ParcelsBookingAdapter` in `infrastructure/parcels_adapter.go` with flexible address keys (`address`), postal code fallback (`00100`), and mapped `MerchantReference` across `SpecialInstructions` in booking & list queries | Member 4 / Member 10 / Antigravity |
+| 2026-12-01 | Extended `OrderAddressSnapshot` and `ParcelsBookingAdapter` (`extractAddress`, `mapParcelToOrderDetail`) to preserve optional `latitude` and `longitude` coordinates | Member 4 |

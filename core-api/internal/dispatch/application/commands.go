@@ -21,6 +21,11 @@ var (
 	ErrUserNotFound                     = errors.New("user account not found")
 	ErrUserNotCourier                   = errors.New("user account does not possess the COURIER role")
 	ErrCourierProfileExists             = errors.New("courier operational profile already exists for this user")
+	ErrEmailAlreadyExists               = errors.New("email is already registered")
+	ErrWeakPassword                     = errors.New("password does not meet security requirements")
+	ErrInvalidEmail                     = errors.New("invalid email format")
+	ErrInvalidPhone                     = errors.New("invalid phone number format")
+	ErrCourierHasInTransitParcels       = errors.New("courier has active in-transit deliveries")
 )
 
 // AssignCourierCommand carries input parameters for parcel dispatch.
@@ -46,6 +51,14 @@ type CancelAssignmentCommand struct {
 	ParcelID    string `json:"parcel_id"`
 	CancelledBy string `json:"cancelled_by"`
 	Reason      string `json:"reason"`
+}
+
+// ReassignCourierCommand carries input parameters for atomically reassigning an ASSIGNED parcel to another courier.
+type ReassignCourierCommand struct {
+	ParcelID     string `json:"parcel_id"`
+	NewCourierID string `json:"courier_id"`
+	ReassignedBy string `json:"reassigned_by"`
+	Reason       string `json:"reason"`
 }
 
 // RescheduleParcelCommand carries dispatcher authorization to reattempt a failed parcel.

@@ -43,11 +43,27 @@ func (b *BookingStub) CreateForMerchant(_ context.Context, merchantID, idemKey, 
 	}
 	b.seq++
 	now := time.Now().UTC()
+	svcLevel := req.ServiceLevel
+	if svcLevel == "" {
+		svcLevel = "STANDARD"
+	}
+	recipientName, _ := req.Dropoff["name"].(string)
+	if recipientName == "" {
+		recipientName, _ = req.Dropoff["contact_name"].(string)
+	}
+	dropoffCity, _ := req.Dropoff["city"].(string)
+	originZone, _ := req.Pickup["zone_id"].(string)
+	destZone, _ := req.Dropoff["zone_id"].(string)
 	r := application.OrderResult{
 		ParcelID:          fmt.Sprintf("prcl_stub_%06d", b.seq),
 		TrackingNumber:    fmt.Sprintf("SD-%s-%05d", now.Format("20060102"), b.seq),
 		MerchantReference: req.MerchantReference,
 		Status:            "CREATED",
+		ServiceLevel:      svcLevel,
+		RecipientName:     recipientName,
+		DropoffCity:       dropoffCity,
+		OriginZoneID:      originZone,
+		DestinationZoneID: destZone,
 		CreatedAt:         now.Format(time.RFC3339),
 	}
 	r.Fee.Currency, r.Fee.AmountMinor = "LKR", 65000
@@ -61,4 +77,28 @@ func (b *BookingStub) ListForMerchant(_ context.Context, merchantID string) ([]a
 	defer b.mu.Unlock()
 	out := append([]application.OrderResult{}, b.byMerch[merchantID]...)
 	return out, nil
+}
+
+func (b *BookingStub) GetForMerchant(_ context.Context, merchantID, parcelID string) (application.OrderDetailResult, error) {
+	b.mu.Lock()
+	defer b.mu.Unlock()
+	for _, item := range b.byMerch[merchantID] {
+		if item.ParcelID == parcelID {
+			detail := application.OrderDetailResult{
+				ParcelID:          item.ParcelID,
+				TrackingNumber:    item.TrackingNumber,
+				MerchantReference: item.MerchantReference,
+				Status:            item.Status,
+				ServiceLevel:      item.ServiceLevel,
+				CreatedAt:         item.CreatedAt,
+			}
+			detail.Dropoff.Name = item.RecipientName
+			detail.Dropoff.City = item.DropoffCity
+			detail.Pickup.ZoneID = item.OriginZoneID
+			detail.Dropoff.ZoneID = item.DestinationZoneID
+			detail.Fee = item.Fee
+			return detail, nil
+		}
+	}
+	return application.OrderDetailResult{}, application.ErrNotFound
 }

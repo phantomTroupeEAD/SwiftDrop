@@ -147,7 +147,7 @@ func (h *AuthHandler) VerifyRegistrationOTP(w http.ResponseWriter, r *http.Reque
 
 // Register godoc
 // @Summary      Verify registration OTP and create customer account
-// @Description  Verifies the 6-digit email OTP and registers a new customer profile.
+// @Description  Verifies the 6-digit email OTP, registers a new customer profile, and issues an active session (access token + HttpOnly refresh cookie).
 // @Tags         identity
 // @Accept       json
 // @Produce      json
@@ -211,12 +211,17 @@ func (h *AuthHandler) Register(w http.ResponseWriter, r *http.Request) {
 		return
 	}
 
+	setRefreshTokenCookie(w, result.RefreshToken)
+
 	w.Header().Set("Content-Type", "application/json; charset=utf-8")
 	w.WriteHeader(http.StatusCreated)
 	_ = json.NewEncoder(w).Encode(SingleDataEnvelope{
 		Data: RegisterDataDTO{
-			User:      toUserDTO(result.User),
-			IsNewUser: result.IsNewUser,
+			AccessToken: result.AccessToken,
+			TokenType:   result.TokenType,
+			ExpiresIn:   result.ExpiresIn,
+			User:        toUserDTO(result.User),
+			IsNewUser:   result.IsNewUser,
 		},
 	})
 }

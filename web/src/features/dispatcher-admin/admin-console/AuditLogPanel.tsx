@@ -1,5 +1,7 @@
 import React, { useCallback, useEffect, useState } from 'react';
-import { ChevronLeft, ChevronRight, Filter, History, RefreshCw, SearchX } from 'lucide-react';
+import { useSearchParams } from 'react-router-dom';
+import { ChevronLeft, ChevronRight, Download, Filter, RefreshCw } from 'lucide-react';
+import { EmptyStateVector } from '@/shared/components/vectors/TransitVectors';
 import { Badge } from '@/shared/components/ui/badge';
 import { Button } from '@/shared/components/ui/button';
 import { Card, CardContent, CardDescription, CardHeader, CardTitle } from '@/shared/components/ui/card';
@@ -9,8 +11,10 @@ import { Label } from '@/shared/components/ui/label';
 import { Select, SelectContent, SelectItem, SelectTrigger, SelectValue } from '@/shared/components/ui/select';
 import { Skeleton } from '@/shared/components/ui/skeleton';
 import { Table, TableBody, TableCell, TableHead, TableHeader, TableRow } from '@/shared/components/ui/table';
+import { Tabs, TabsList, TabsTrigger } from '@/shared/components/ui/tabs';
 import { ApiError } from '../api';
 import { listAuditPage, type AuditFilter, type AuditRow, type PageMeta } from './consoleApi';
+import { downloadCsv } from './csvExport';
 import { AdminDialog, Banner, FieldError, formatWhen } from './ui';
 
 // Audit log (core-api/internal/admin/API.md section 4). Read only: entries cannot be edited or
@@ -41,6 +45,24 @@ function titleCase(value: string): string {
 function snapshot(value: unknown): string {
   if (value === null || value === undefined) return 'None';
   return JSON.stringify(value, null, 2);
+}
+
+function isPlainObject(value: unknown): value is Record<string, unknown> {
+  return typeof value === 'object' && value !== null && !Array.isArray(value);
+}
+
+function diffFields(prev: unknown, next: unknown): Array<{ key: string; before: string; after: string }> {
+  if (!isPlainObject(prev) || !isPlainObject(next)) return [];
+  const keys = Array.from(new Set([...Object.keys(prev), ...Object.keys(next)]));
+  const out: Array<{ key: string; before: string; after: string }> = [];
+  for (const key of keys) {
+    const a = JSON.stringify(prev[key] ?? null);
+    const b = JSON.stringify(next[key] ?? null);
+    if (a !== b) {
+      out.push({ key, before: a, after: b });
+    }
+  }
+  return out;
 }
 
 interface FilterDraft {
@@ -101,12 +123,22 @@ interface AuditLogPanelProps {
 }
 
 export const AuditLogPanel: React.FC<AuditLogPanelProps> = ({ token, refreshKey }) => {
+  const [searchParams, setSearchParams] = useSearchParams();
+  const initialFilter: FilterDraft = {
+    action: searchParams.get('action') || ANY,
+    targetType: searchParams.get('target_type') || ANY,
+    targetId: searchParams.get('target_id') || '',
+    actorRole: searchParams.get('actor_role') || ANY,
+    from: searchParams.get('from') || '',
+    to: searchParams.get('to') || '',
+  };
+
   const [rows, setRows] = useState<AuditRow[]>([]);
   const [meta, setMeta] = useState<PageMeta | null>(null);
   const [page, setPage] = useState(1);
   const [perPage, setPerPage] = useState(DEFAULT_PER_PAGE);
-  const [draft, setDraft] = useState<FilterDraft>(EMPTY_FILTER);
-  const [applied, setApplied] = useState<FilterDraft>(EMPTY_FILTER);
+  const [draft, setDraft] = useState<FilterDraft>(initialFilter);
+  const [applied, setApplied] = useState<FilterDraft>(initialFilter);
   const [draftErrors, setDraftErrors] = useState<DraftErrors>({});
   const [loading, setLoading] = useState(true);
   const [error, setError] = useState<ApiError | null>(null);
@@ -130,12 +162,32 @@ export const AuditLogPanel: React.FC<AuditLogPanelProps> = ({ token, refreshKey 
     void load();
   }, [load, refreshKey]);
 
+  const syncUrl = (next: FilterDraft) => {
+    const params = new URLSearchParams();
+    if (next.action !== ANY) params.set('action', next.action);
+    if (next.targetType !== ANY) params.set('target_type', next.targetType);
+    if (next.targetId.trim()) params.set('target_id', next.targetId.trim());
+    if (next.actorRole !== ANY) params.set('actor_role', next.actorRole);
+    if (next.from) params.set('from', next.from);
+    if (next.to) params.set('to', next.to);
+    setSearchParams(params, { replace: true });
+  };
+
   const apply = (e: React.FormEvent) => {
     e.preventDefault();
     const errors = check(draft);
     setDraftErrors(errors);
     if (Object.keys(errors).length > 0) return;
     setApplied(draft);
+    syncUrl(draft);
+    setPage(1);
+  };
+
+  const quickTargetType = (targetType: string) => {
+    const next = { ...draft, targetType };
+    setDraft(next);
+    setApplied(next);
+    syncUrl(next);
     setPage(1);
   };
 
@@ -143,6 +195,7 @@ export const AuditLogPanel: React.FC<AuditLogPanelProps> = ({ token, refreshKey 
     setDraft(EMPTY_FILTER);
     setApplied(EMPTY_FILTER);
     setDraftErrors({});
+    setSearchParams(new URLSearchParams(), { replace: true });
     setPage(1);
   };
 
@@ -157,29 +210,68 @@ export const AuditLogPanel: React.FC<AuditLogPanelProps> = ({ token, refreshKey 
       <CardHeader className="flex-row flex-wrap items-start justify-between gap-3 space-y-0">
         <div className="grid gap-1.5">
           <CardTitle id="audit-title">Audit log</CardTitle>
-          <CardDescription>Every recorded change, newest first. The log is read only: entries cannot be edited or deleted.</CardDescription>
+          <CardDescription>Every recorded change, newest first</CardDescription>
         </div>
-        <Button
-          type="button"
-          variant="outline"
-          size="icon"
-          onClick={() => void load()}
-          disabled={loading}
-          aria-label="Refresh audit log"
-          title="Refresh audit log"
-        >
-          <RefreshCw className={loading ? 'animate-spin' : undefined} aria-hidden="true" />
-        </Button>
+        <div className="flex items-center gap-2">
+          {rows.length > 0 && (
+            <Button
+              type="button"
+              variant="outline"
+              size="sm"
+              className="gap-1.5"
+              onClick={() =>
+                downloadCsv(
+                  'swiftdrop-audit-log.csv',
+                  ['When', 'Action', 'Target type', 'Target ID', 'Actor role', 'Reason', 'Request ID'],
+                  rows.map((r) => [
+                    r.created_at,
+                    r.action,
+                    r.target_type ?? '',
+                    r.target_id ?? '',
+                    r.actor_role,
+                    r.reason ?? '',
+                    r.request_id ?? '',
+                  ]),
+                )
+              }
+            >
+              <Download size={14} strokeWidth={1.5} aria-hidden="true" />
+              <span className="hidden sm:inline">Export CSV</span>
+            </Button>
+          )}
+          <Button
+            type="button"
+            variant="outline"
+            size="icon"
+            onClick={() => void load()}
+            disabled={loading}
+            aria-label="Refresh audit log"
+            title="Refresh audit log"
+          >
+            <RefreshCw size={15} strokeWidth={1.5} className={loading ? 'animate-spin' : undefined} aria-hidden="true" />
+          </Button>
+        </div>
       </CardHeader>
 
       <CardContent className="grid gap-4">
+        <Tabs value={applied.targetType} onValueChange={quickTargetType}>
+          <TabsList aria-label="Quick target filters" className="h-auto flex-wrap justify-start">
+            <TabsTrigger value={ANY}>All</TabsTrigger>
+            {TARGET_TYPES.map((t) => (
+              <TabsTrigger key={t} value={t}>
+                {titleCase(t)}
+              </TabsTrigger>
+            ))}
+          </TabsList>
+        </Tabs>
+
         <form
           role="search"
           aria-label="Audit log filters"
           data-testid="admin-audit-filters"
           onSubmit={apply}
           noValidate
-          className="grid gap-4 rounded-md border border-border bg-surface-subtle p-4"
+          className="grid gap-4 border-b border-border pb-4"
         >
           <div className="grid gap-4 sm:grid-cols-2 lg:grid-cols-3">
             <div className="grid gap-1.5">
@@ -282,7 +374,7 @@ export const AuditLogPanel: React.FC<AuditLogPanelProps> = ({ token, refreshKey 
           </div>
           <div className="flex flex-wrap items-center gap-2">
             <Button type="submit" data-testid="admin-audit-apply-btn">
-              <Filter aria-hidden="true" /> Apply filters
+              <Filter size={14} strokeWidth={1.5} aria-hidden="true" /> Apply filters
             </Button>
             <Button type="button" variant="outline" onClick={reset} disabled={isEmpty(draft) && isEmpty(applied)} data-testid="admin-audit-reset-btn">
               Reset filters
@@ -322,18 +414,14 @@ export const AuditLogPanel: React.FC<AuditLogPanelProps> = ({ token, refreshKey 
         )}
 
         {showEmpty ? (
-          <div data-testid="admin-audit-empty" className="flex flex-col items-center gap-2 rounded-md border border-border bg-surface-subtle px-4 py-12 text-center">
-            {filtered ? (
-              <SearchX size={24} strokeWidth={2} className="text-text-muted" aria-hidden="true" />
-            ) : (
-              <History size={24} strokeWidth={2} className="text-text-muted" aria-hidden="true" />
-            )}
+          <div data-testid="admin-audit-empty" className="flex flex-col items-center gap-2 rounded-md border border-border bg-surface-subtle px-4 py-10 text-center">
+            <EmptyStateVector variant={filtered ? 'no-route-match' : 'no-parcels'} />
             <CardTitle>{filtered ? 'No entries match your filters' : 'No changes recorded yet'}</CardTitle>
             <CardDescription>
               {filtered ? 'Try a wider date range or fewer filters.' : 'Zone, setting and account changes appear here as they happen.'}
             </CardDescription>
             {filtered && (
-              <Button type="button" variant="outline" className="mt-2" onClick={reset} data-testid="admin-audit-empty-reset-btn">
+              <Button type="button" variant="outline" className="tp-press mt-2" onClick={reset} data-testid="admin-audit-empty-reset-btn">
                 Reset filters
               </Button>
             )}
@@ -414,7 +502,7 @@ export const AuditLogPanel: React.FC<AuditLogPanelProps> = ({ token, refreshKey 
                 ? filtered
                   ? 'No matching entries'
                   : 'No entries'
-                : `Showing ${first}–${last} of ${meta.total_items} ${filtered ? 'matching ' : ''}${meta.total_items === 1 ? 'entry' : 'entries'} · page ${meta.page} of ${totalPages}`}
+                : `Showing ${first}–${last} of ${meta.total_items} ${filtered ? 'matching ' : ''}${meta.total_items === 1 ? 'entry' : 'entries'} (Page ${meta.page} of ${totalPages})`}
             </span>
             <div className="flex items-center gap-3">
               <div className="flex items-center gap-2">
@@ -448,7 +536,7 @@ export const AuditLogPanel: React.FC<AuditLogPanelProps> = ({ token, refreshKey 
                   aria-label="Previous page"
                   data-testid="admin-audit-prev-btn"
                 >
-                  <ChevronLeft aria-hidden="true" />
+                  <ChevronLeft size={14} strokeWidth={1.5} aria-hidden="true" />
                 </Button>
                 <Button
                   type="button"
@@ -459,7 +547,7 @@ export const AuditLogPanel: React.FC<AuditLogPanelProps> = ({ token, refreshKey 
                   aria-label="Next page"
                   data-testid="admin-audit-next-btn"
                 >
-                  <ChevronRight aria-hidden="true" />
+                  <ChevronRight size={14} strokeWidth={1.5} aria-hidden="true" />
                 </Button>
               </div>
             </div>
@@ -469,8 +557,8 @@ export const AuditLogPanel: React.FC<AuditLogPanelProps> = ({ token, refreshKey 
 
       {detail && (
         <AdminDialog
-          title={`${humanizeAction(detail.action)}${detail.target_id ? ` · ${detail.target_id}` : ''}`}
-          description="Secret-looking values are redacted by the server before they are stored."
+          title={`${humanizeAction(detail.action)}${detail.target_id ? ` — ${detail.target_id}` : ''}`}
+          description="Secret-looking values are redacted by the server before storage"
           onClose={() => setDetail(null)}
           testId="admin-audit-dialog"
         >
@@ -488,6 +576,24 @@ export const AuditLogPanel: React.FC<AuditLogPanelProps> = ({ token, refreshKey 
               <dt className="text-text-muted">Request</dt>
               <dd className="col-span-2 break-all font-mono text-xs">{detail.request_id ?? 'Not recorded'}</dd>
             </dl>
+            {(() => {
+              const diffs = diffFields(detail.previous_state, detail.new_state);
+              if (diffs.length === 0) return null;
+              return (
+                <div className="grid gap-1.5">
+                  <p className="text-xs font-medium text-text-muted">Changed fields</p>
+                  <div className="divide-y divide-border rounded-sm border border-border">
+                    {diffs.map((d) => (
+                      <div key={d.key} className="grid gap-1 px-3 py-2 text-xs sm:grid-cols-3 sm:gap-3">
+                        <span className="font-mono font-medium text-text">{d.key}</span>
+                        <span className="break-all font-mono text-text-muted">{d.before}</span>
+                        <span className="break-all font-mono text-text">{d.after}</span>
+                      </div>
+                    ))}
+                  </div>
+                </div>
+              );
+            })()}
             <div className="grid gap-1.5">
               <p className="text-xs font-medium text-text-muted">Before</p>
               <pre className="overflow-x-auto rounded-sm border border-border bg-surface-subtle p-3 font-mono text-xs">{snapshot(detail.previous_state)}</pre>

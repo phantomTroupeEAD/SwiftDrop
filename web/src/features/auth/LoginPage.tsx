@@ -6,10 +6,11 @@ import {
   AlertCircle,
   Eye,
   EyeOff,
-  Package,
   ArrowRight,
   Loader2,
 } from 'lucide-react';
+import { ThemeToggle } from '@/shared/components/ThemeToggle';
+import { SwiftDropLogoMark } from '@/shared/components/vectors/TransitVectors';
 import { Button } from '@/shared/components/ui/button';
 import { Input } from '@/shared/components/ui/input';
 import { Label } from '@/shared/components/ui/label';
@@ -51,13 +52,13 @@ declare global {
   }
 }
 
-// Where each role lands after sign-in (shown on the right-hand panel).
+// Where each role lands after sign-in (shown on the right-hand visual panel).
 const LOGIN_ROLES = [
-  { name: 'CUSTOMER', does: 'Book pickups, track parcels, print receipts' },
-  { name: 'MERCHANT', does: 'Orders, CSV uploads, API keys and webhooks' },
-  { name: 'DISPATCHER', does: 'Assign waiting parcels to couriers' },
-  { name: 'COURIER', does: 'Today’s run, proof of delivery, failed attempts' },
-  { name: 'ADMIN', does: 'Zones, pricing, users and merchant approvals' },
+  { name: 'Customer', does: 'Book pickups, track parcels, print receipts' },
+  { name: 'Merchant', does: 'Orders, CSV uploads, API keys and webhooks' },
+  { name: 'Dispatcher', does: 'Assign waiting parcels to couriers' },
+  { name: 'Courier', does: 'Today’s run, proof of delivery, failed attempts' },
+  { name: 'Admin', does: 'Zones, pricing, users and merchant approvals' },
 ];
 
 export const LoginPage: React.FC = () => {
@@ -85,7 +86,10 @@ export const LoginPage: React.FC = () => {
   const [onboardingLoading, setOnboardingLoading] = useState(false);
   const [onboardingError, setOnboardingError] = useState<string | null>(null);
 
-  const redirectToDashboard = () => navigate('/dashboard', { replace: true });
+  const redirectToDashboard = useCallback(
+    () => navigate('/dashboard', { replace: true }),
+    [navigate]
+  );
 
   const handleSubmit = async (e: React.FormEvent) => {
     e.preventDefault();
@@ -106,29 +110,32 @@ export const LoginPage: React.FC = () => {
     }
   };
 
-  const handleGoogleSignIn = useCallback(async (token: string) => {
-    setGoogleLoading(true);
-    setError(null);
+  const handleGoogleSignIn = useCallback(
+    async (token: string) => {
+      setGoogleLoading(true);
+      setError(null);
 
-    try {
-      const { requiresPhone } = await loginWithGoogle(token);
-      setGoogleModalOpen(false);
+      try {
+        const { requiresPhone } = await loginWithGoogle(token);
+        setGoogleModalOpen(false);
 
-      if (requiresPhone) {
-        setOnboardingOpen(true);
-      } else {
-        redirectToDashboard();
+        if (requiresPhone) {
+          setOnboardingOpen(true);
+        } else {
+          redirectToDashboard();
+        }
+      } catch (err: unknown) {
+        if (err instanceof Error) {
+          setError(err.message);
+        } else {
+          setError('Google Sign-In failed.');
+        }
+      } finally {
+        setGoogleLoading(false);
       }
-    } catch (err: unknown) {
-      if (err instanceof Error) {
-        setError(err.message);
-      } else {
-        setError('Google Sign-In failed.');
-      }
-    } finally {
-      setGoogleLoading(false);
-    }
-  }, [loginWithGoogle]);
+    },
+    [loginWithGoogle, redirectToDashboard]
+  );
 
   useEffect(() => {
     if (!googleClientId) return;
@@ -149,9 +156,6 @@ export const LoginPage: React.FC = () => {
 
       if (googleButtonContainerRef.current) {
         googleButtonContainerRef.current.innerHTML = '';
-        // Google treats `width` as a minimum, so size the button to the space it has: on a
-        // 375px phone the form is narrower than 360px. The container itself is still hidden
-        // here, so measure its visible parent.
         const available = googleButtonContainerRef.current.parentElement?.clientWidth || 360;
         window.google.accounts.id.renderButton(googleButtonContainerRef.current, {
           theme: 'outline',
@@ -181,7 +185,11 @@ export const LoginPage: React.FC = () => {
   const handleGoogleButtonClick = () => {
     setError(null);
     if (!googleClientId) {
-      setError('Google Sign-In is not configured. Set VITE_GOOGLE_CLIENT_ID.');
+      if (import.meta.env.DEV) {
+        setGoogleModalOpen(true);
+        return;
+      }
+      setError('Google Sign-In is not configured.');
       return;
     }
     if (!googleReady || !window.google?.accounts?.id) {
@@ -212,37 +220,40 @@ export const LoginPage: React.FC = () => {
   };
 
   return (
-    <main data-role="PUBLIC" className="grid min-h-screen bg-canvas text-text lg:grid-cols-2">
-      <div className="flex flex-col px-4 py-6 sm:px-8">
+    <main data-role="PUBLIC" className="grid min-h-screen bg-canvas text-text lg:grid-cols-2 antialiased">
+      {/* Left Column: Auth Form */}
+      <div className="flex flex-col justify-between px-4 py-6 sm:px-8 lg:px-12">
         <header className="flex items-center justify-between gap-4">
           <Link
             to="/"
-            className="inline-flex items-center gap-2.5 font-display text-xl font-bold tracking-tight text-text"
+            className="inline-flex items-center gap-2.5 font-display text-lg font-semibold tracking-tight text-text tp-press"
             aria-label="SwiftDrop Home"
           >
-            <span className="grid size-8 place-items-center rounded-sm bg-chrome text-primary">
-              <Package size={17} strokeWidth={2} aria-hidden="true" />
-            </span>
+            <SwiftDropLogoMark />
             SwiftDrop
           </Link>
-          <Button asChild variant="ghost" size="sm" className="text-text-muted hover:text-text">
-            <Link to="/track">
-              Track a parcel
-              <ArrowRight className="ml-1.5 size-3.5" aria-hidden="true" />
-            </Link>
-          </Button>
+          <div className="flex items-center gap-1.5">
+            <Button asChild variant="ghost" size="sm" className="text-text-muted hover:text-text tp-press">
+              <Link to="/track">
+                Track a parcel
+                <ArrowRight className="ml-1.5 size-3.5" aria-hidden="true" />
+              </Link>
+            </Button>
+            <ThemeToggle />
+          </div>
         </header>
 
-        <div className="mx-auto my-auto flex w-full max-w-[400px] flex-col gap-6 py-12">
-          <div className="space-y-2">
-            <h1 className="font-display text-4xl font-bold tracking-tight">Sign in</h1>
-            <p className="text-text-muted">Use the account you book with or work with.</p>
+        <div className="mx-auto my-auto flex w-full max-w-sm flex-col gap-6 py-10 tp-fade-up">
+          <div className="space-y-1.5">
+            <h1 className="font-display text-3xl font-semibold tracking-tight text-text">Sign in</h1>
+            <p className="text-sm text-text-muted">Use the account you book with or work with.</p>
           </div>
+
           <div className="space-y-4">
             {error && (
               <div
                 role="alert"
-                className="flex items-start gap-2.5 rounded-lg border border-status-error-border bg-status-error-bg p-3 text-xs text-status-error-ink font-medium leading-relaxed"
+                className="flex items-start gap-2.5 rounded-sm border border-status-error-border bg-status-error-bg p-3 text-xs text-status-error-ink font-medium leading-relaxed"
               >
                 <AlertCircle className="size-4 shrink-0 mt-0.5" aria-hidden="true" />
                 <span>{error}</span>
@@ -291,7 +302,7 @@ export const LoginPage: React.FC = () => {
                     type="button"
                     variant="ghost"
                     size="icon"
-                    className="absolute right-0 top-0 h-[38px] w-[38px] text-text-muted hover:text-text hover:bg-transparent"
+                    className="absolute right-0.5 top-0.5 size-9 text-text-muted hover:text-text hover:bg-transparent"
                     aria-controls="login-password"
                     aria-label={showPassword ? 'Hide password' : 'Show password'}
                     onClick={() => setShowPassword((current) => !current)}
@@ -309,7 +320,7 @@ export const LoginPage: React.FC = () => {
                 type="submit"
                 data-testid="login-submit-btn"
                 size="lg"
-                className="w-full mt-2"
+                className="w-full mt-2 tp-press"
                 disabled={loading || googleLoading}
               >
                 {loading ? (
@@ -324,104 +335,78 @@ export const LoginPage: React.FC = () => {
             </form>
 
             {/* Google OAuth Button */}
-            <div className="space-y-3 pt-1">
-              <div className="relative flex items-center justify-center">
-                <Separator className="w-full" />
-                <span className="absolute bg-canvas px-2 text-xs uppercase tracking-wider text-text-muted">
-                  or continue with
-                </span>
-              </div>
-
-              <div className="w-full flex flex-col items-center justify-center min-h-[44px]">
-                <div
-                  ref={googleButtonContainerRef}
-                  className={`w-full flex justify-center ${googleReady ? '' : 'hidden'}`}
-                />
-                {!googleReady && (
-                  <Button
-                    type="button"
-                    variant="outline"
-                    onClick={handleGoogleButtonClick}
-                    disabled={googleLoading}
-                    className="w-full"
-                  >
-                    {googleLoading ? (
-                      <>
-                        <Loader2 className="mr-2 size-4 animate-spin text-primary" aria-hidden="true" />
-                        Connecting…
-                      </>
-                    ) : (
-                      <>
-                        <svg className="size-4 mr-2" viewBox="0 0 24 24" aria-hidden="true">
-                          <path
-                            fill="currentColor"
-                            d="M22.56 12.25c0-.78-.07-1.53-.2-2.25H12v4.26h5.92c-.26 1.37-1.04 2.53-2.21 3.31v2.77h3.57c2.08-1.92 3.28-4.74 3.28-8.09z"
-                          />
-                          <path
-                            fill="currentColor"
-                            d="M12 23c2.97 0 5.46-.98 7.28-2.66l-3.57-2.77c-.98.66-2.23 1.06-3.71 1.06-2.86 0-5.29-1.93-6.16-4.53H2.18v2.84C3.99 20.53 7.7 23 12 23z"
-                          />
-                          <path
-                            fill="currentColor"
-                            d="M5.84 14.09c-.22-.66-.35-1.36-.35-2.09s.13-1.43.35-2.09V7.06H2.18C1.43 8.55 1 10.22 1 12s.43 3.45 1.18 4.94l2.85-2.22.81-.63z"
-                          />
-                          <path
-                            fill="currentColor"
-                            d="M12 5.38c1.62 0 3.06.56 4.21 1.64l3.15-3.15C17.45 2.09 14.97 1 12 1 7.7 1 3.99 3.47 2.18 7.06l3.66 2.84c.87-2.6 3.3-4.52 6.16-4.52z"
-                          />
-                        </svg>
-                        Sign in with Google
-                      </>
-                    )}
-                  </Button>
-                )}
-              </div>
-            </div>
-
-            {import.meta.env.DEV && (
+            {(Boolean(googleClientId) || import.meta.env.DEV) && (
               <div className="space-y-3 pt-1">
                 <div className="relative flex items-center justify-center">
                   <Separator className="w-full" />
-                  <span className="absolute bg-canvas px-2 text-xs uppercase tracking-wider text-text-muted">
-                    developer testing
+                  <span className="absolute bg-canvas px-2.5 text-xs text-text-muted">
+                    Or continue with
                   </span>
                 </div>
 
-                <Button
-                  type="button"
-                  variant="outline"
-                  size="sm"
-                  className="w-full text-xs text-text-muted hover:text-text"
-                  disabled={loading || googleLoading}
-                  onClick={() => setGoogleModalOpen(true)}
-                >
-                  <svg className="size-3.5 mr-2 shrink-0" viewBox="0 0 24 24" aria-hidden="true">
-                    <path
-                      fill="currentColor"
-                      d="M22.56 12.25c0-.78-.07-1.53-.2-2.25H12v4.26h5.92c-.26 1.37-1.04 2.53-2.21 3.31v2.77h3.57c2.08-1.92 3.28-4.74 3.28-8.09z"
-                    />
-                    <path
-                      fill="currentColor"
-                      d="M12 23c2.97 0 5.46-.98 7.28-2.66l-3.57-2.77c-.98.66-2.23 1.06-3.71 1.06-2.86 0-5.29-1.93-6.16-4.53H2.18v2.84C3.99 20.53 7.7 23 12 23z"
-                    />
-                    <path
-                      fill="currentColor"
-                      d="M5.84 14.09c-.22-.66-.35-1.36-.35-2.09s.13-1.43.35-2.09V7.06H2.18C1.43 8.55 1 10.22 1 12s.43 3.45 1.18 4.94l2.85-2.22.81-.63z"
-                    />
-                    <path
-                      fill="currentColor"
-                      d="M12 5.38c1.62 0 3.06.56 4.21 1.64l3.15-3.15C17.45 2.09 14.97 1 12 1 7.7 1 3.99 3.47 2.18 7.06l3.66 2.84c.87-2.6 3.3-4.52 6.16-4.52z"
-                    />
-                  </svg>
-                  Google Sign-In test dialog
-                </Button>
+                <div className="w-full flex flex-col items-center justify-center min-h-11 gap-2">
+                  <div
+                    ref={googleButtonContainerRef}
+                    className={`w-full flex justify-center ${googleReady ? '' : 'hidden'}`}
+                  />
+                  {!googleReady && (
+                    <Button
+                      type="button"
+                      variant="outline"
+                      onClick={handleGoogleButtonClick}
+                      disabled={loading || googleLoading}
+                      className="w-full tp-press"
+                    >
+                      {googleLoading ? (
+                        <>
+                          <Loader2 className="mr-2 size-4 animate-spin text-primary" aria-hidden="true" />
+                          Connecting…
+                        </>
+                      ) : (
+                        <>
+                          <svg className="size-4 mr-2" viewBox="0 0 24 24" aria-hidden="true">
+                            <path
+                              fill="currentColor"
+                              d="M22.56 12.25c0-.78-.07-1.53-.2-2.25H12v4.26h5.92c-.26 1.37-1.04 2.53-2.21 3.31v2.77h3.57c2.08-1.92 3.28-4.74 3.28-8.09z"
+                            />
+                            <path
+                              fill="currentColor"
+                              d="M12 23c2.97 0 5.46-.98 7.28-2.66l-3.57-2.77c-.98.66-2.23 1.06-3.71 1.06-2.86 0-5.29-1.93-6.16-4.53H2.18v2.84C3.99 20.53 7.7 23 12 23z"
+                            />
+                            <path
+                              fill="currentColor"
+                              d="M5.84 14.09c-.22-.66-.35-1.36-.35-2.09s.13-1.43.35-2.09V7.06H2.18C1.43 8.55 1 10.22 1 12s.43 3.45 1.18 4.94l2.85-2.22.81-.63z"
+                            />
+                            <path
+                              fill="currentColor"
+                              d="M12 5.38c1.62 0 3.06.56 4.21 1.64l3.15-3.15C17.45 2.09 14.97 1 12 1 7.7 1 3.99 3.47 2.18 7.06l3.66 2.84c.87-2.6 3.3-4.52 6.16-4.52z"
+                            />
+                          </svg>
+                          Sign in with Google
+                        </>
+                      )}
+                    </Button>
+                  )}
+                  {import.meta.env.DEV && Boolean(googleClientId) && (
+                    <Button
+                      type="button"
+                      variant="link"
+                      size="sm"
+                      className="h-auto p-0 text-xs text-text-muted hover:text-text"
+                      disabled={loading || googleLoading}
+                      onClick={() => setGoogleModalOpen(true)}
+                    >
+                      Use mock Google token
+                    </Button>
+                  )}
+                </div>
               </div>
             )}
           </div>
 
           <p className="text-center text-sm text-text-muted">
             Don’t have an account?{' '}
-            <Button asChild variant="link" className="text-sm font-semibold text-primary-hover">
+            <Button asChild variant="link" className="text-sm font-semibold text-primary p-0 h-auto">
               <Link to="/auth/register">Create one</Link>
             </Button>
           </p>
@@ -432,18 +417,40 @@ export const LoginPage: React.FC = () => {
         </footer>
       </div>
 
-      <aside className="hidden flex-col justify-center gap-8 bg-chrome p-14 text-chrome-foreground lg:flex" aria-labelledby="login-roles-title">
-        <h2 id="login-roles-title" className="max-w-md font-display text-4xl font-bold leading-tight tracking-tight">
-          One sign-in. You land on the workspace for your role.
-        </h2>
-        <dl className="max-w-lg border-b border-chrome-line">
-          {LOGIN_ROLES.map((role) => (
-            <div key={role.name} className="grid grid-cols-[7.5rem_minmax(0,1fr)] gap-4 border-t border-chrome-line py-4">
-              <dt className="font-mono text-sm font-medium text-chrome-accent">{role.name}</dt>
-              <dd className="text-chrome-muted">{role.does}</dd>
-            </div>
-          ))}
-        </dl>
+      {/* Right Column: Ambient Logistics Photography + Role Directory */}
+      <aside
+        className="relative hidden overflow-hidden bg-chrome text-chrome-foreground lg:flex lg:flex-col lg:justify-center lg:p-14"
+        aria-labelledby="login-roles-title"
+      >
+        <img
+          src="/login-bg.jpg"
+          alt="SwiftDrop parcel sorting and dispatch operations"
+          className="absolute inset-0 h-full w-full object-cover object-center"
+        />
+        <div className="tp-chrome-scrim absolute inset-0" aria-hidden="true" />
+
+        <div className="relative z-10 flex flex-col gap-8 max-w-lg tp-fade-up">
+          <div className="space-y-3">
+            <span className="inline-flex items-center rounded-xs border border-chrome-line bg-chrome px-2.5 py-1 font-mono text-xs font-medium text-chrome-accent">
+              Transit Precision
+            </span>
+            <h2 id="login-roles-title" className="font-display text-3xl font-semibold leading-tight tracking-tight text-chrome-foreground">
+              One sign-in. You land on the workspace for your role.
+            </h2>
+          </div>
+
+          <dl className="border-b border-chrome-line">
+            {LOGIN_ROLES.map((role) => (
+              <div
+                key={role.name}
+                className="grid grid-cols-[7.5rem_minmax(0,1fr)] gap-4 border-t border-chrome-line py-3.5"
+              >
+                <dt className="font-mono text-xs font-medium text-chrome-accent">{role.name}</dt>
+                <dd className="text-sm text-chrome-foreground">{role.does}</dd>
+              </div>
+            ))}
+          </dl>
+        </div>
       </aside>
 
       {/* Google Dev Testing Dialog */}
@@ -467,6 +474,7 @@ export const LoginPage: React.FC = () => {
               type="button"
               variant="outline"
               size="sm"
+              className="tp-press"
               disabled={googleLoading}
               onClick={() => handleGoogleSignIn('mock_google_id_token_alice')}
             >
@@ -476,6 +484,7 @@ export const LoginPage: React.FC = () => {
               type="button"
               variant="outline"
               size="sm"
+              className="tp-press"
               disabled={googleLoading}
               onClick={() => handleGoogleSignIn('mock_customer@swiftdrop.local')}
             >
@@ -507,7 +516,7 @@ export const LoginPage: React.FC = () => {
             </div>
             <Button
               type="submit"
-              className="w-full text-xs"
+              className="w-full text-xs tp-press"
               disabled={!googleTokenInput.trim() || googleLoading}
             >
               {googleLoading ? (
@@ -577,7 +586,7 @@ export const LoginPage: React.FC = () => {
 
             <Button
               type="submit"
-              className="w-full text-xs"
+              className="w-full text-xs tp-press"
               disabled={!onboardingTerms || onboardingLoading}
             >
               {onboardingLoading ? (

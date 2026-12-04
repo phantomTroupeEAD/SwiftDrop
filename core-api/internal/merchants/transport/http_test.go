@@ -207,10 +207,14 @@ func (mockBooking) CreateForMerchant(_ context.Context, _, _, _ string, _ applic
 func (mockBooking) ListForMerchant(_ context.Context, _ string) ([]application.OrderResult, error) {
 	return nil, nil
 }
+func (mockBooking) GetForMerchant(_ context.Context, _, _ string) (application.OrderDetailResult, error) {
+	return application.OrderDetailResult{}, nil
+}
 
 type configurableMockBooking struct {
 	createFn func(ctx context.Context, merchantID, idemKey, hash string, req application.OrderRequest) (application.OrderResult, bool, error)
 	listFn   func(ctx context.Context, merchantID string) ([]application.OrderResult, error)
+	getFn    func(ctx context.Context, merchantID, parcelID string) (application.OrderDetailResult, error)
 }
 
 func (m configurableMockBooking) CreateForMerchant(ctx context.Context, merchantID, idemKey, hash string, req application.OrderRequest) (application.OrderResult, bool, error) {
@@ -225,6 +229,13 @@ func (m configurableMockBooking) ListForMerchant(ctx context.Context, merchantID
 		return m.listFn(ctx, merchantID)
 	}
 	return nil, nil
+}
+
+func (m configurableMockBooking) GetForMerchant(ctx context.Context, merchantID, parcelID string) (application.OrderDetailResult, error) {
+	if m.getFn != nil {
+		return m.getFn(ctx, merchantID, parcelID)
+	}
+	return application.OrderDetailResult{}, nil
 }
 
 type mockObserver struct{}
@@ -612,4 +623,144 @@ func TestListOrders_Success(t *testing.T) {
 	if !ok || meta["total_items"] != float64(2) {
 		t.Errorf("expected total_items 2 in meta, got %v", meta)
 	}
+}
+
+func TestGetOrder_Success(t *testing.T) {
+	tenantID := "0192e2b3-7c8a-7890-a123-000000000001"
+	parcelID := "0192e2b3-7c8a-7890-a123-000000000102"
+	claims := Claims{Sub: "user_merchant_1", Role: "MERCHANT", TenantID: tenantID}
+
+	mockBook := configurableMockBooking{
+		getFn: func(ctx context.Context, merchantID, id string) (application.OrderDetailResult, error) {
+			if merchantID != tenantID || id != parcelID {
+				return application.OrderDetailResult{}, application.ErrNotFound
+			}
+			res := application.OrderDetailResult{
+				ParcelID:          parcelID,
+				TrackingNumber:    "SD-20261130-00001",
+				MerchantReference: "ORD-2026-9988",
+				Status:            "CREATED",
+				ServiceLevel:      "STANDARD",
+				Pickup: application.OrderAddressSnapshot{
+					Name:   "Apex Electronics",
+					Phone:  "+94771234567",
+					City:   "Colombo",
+					ZoneID: "ZONE_COLOMBO_01",
+				},
+				Dropoff: application.OrderAddressSnapshot{
+					Name:   "Nimal Perera",
+					Phone:  "+94779876543",
+					City:   "Kandy",
+					ZoneID: "ZONE_KANDY_01",
+				},
+				Parcel: application.OrderParcelSnapshot{
+					WeightKG: 1.5,
+					LengthCM: 25,
+					WidthCM:  20,
+					HeightCM: 10,
+				},
+				CreatedAt: "2026-11-30T15:00:00Z",
+			}
+			res.Fee.Currency = "LKR"
+			res.Fee.AmountMinor = 48750
+			return res, nil
+		},
+	}
+
+	mux, _, mRepo := setupTestMuxWithBooking(claims, mockBook)
+	_ = mRepo.Insert(context.Background(), nil, application.MerchantView{
+		ID:     tenantID,
+		Status: domain.StatusApproved,
+	})
+
+	req := httptest.NewRequest("GET", "/api/v1/merchant/orders/"+parcelID, nil)
+	req.Header.Set("Authorization", "Bearer valid-token")
+	w := httptest.NewRecorder()
+	mux.ServeHTTP(w, req)
+
+	if w.Code != http.StatusOK {
+		t.Fatalf("expected 200 OK, got %d: %s", w.Code, w.Body.String())
+	}
+
+	var resp map[string]any
+	if err := json.Unmarshal(w.Body.Bytes(), &resp); err != nil {
+		t.Fatalf("failed to decode response: %v", err)
+	}
+	data, ok := resp["data"].(map[string]any)
+	if !ok || data["parcel_id"] != parcelID {
+		t.Fatalf("expected parcel_id %s in data, got %v", parcelID, resp)
+	}
+	dropoff, ok := data["dropoff"].(map[string]any)
+	if !ok || dropoff["name"] != "Nimal Perera" {
+		t.Errorf("expected dropoff.name Nimal Perera, got %v", data["dropoff"])
+	}
+}
+
+func TestGetOrder_NotFoundAndValidation(t *testing.T) {
+	tenantID := "0192e2b3-7c8a-7890-a123-000000000001"
+	claims := Claims{Sub: "user_merchant_1", Role: "MERCHANT", TenantID: tenantID}
+
+	mockBook := configurableMockBooking{
+		getFn: func(ctx context.Context, merchantID, id string) (application.OrderDetailResult, error) {
+			return application.OrderDetailResult{}, application.ErrNotFound
+		},
+	}
+
+	mux, _, mRepo := setupTestMuxWithBooking(claims, mockBook)
+	_ = mRepo.Insert(context.Background(), nil, application.MerchantView{
+		ID:     tenantID,
+		Status: domain.StatusApproved,
+	})
+
+	t.Run("missing or foreign parcel returns 404", func(t *testing.T) {
+		req := httptest.NewRequest("GET", "/api/v1/merchant/orders/0192e2b3-7c8a-7890-a123-000000000999", nil)
+		req.Header.Set("Authorization", "Bearer valid-token")
+		w := httptest.NewRecorder()
+		mux.ServeHTTP(w, req)
+		if w.Code != http.StatusNotFound {
+			t.Fatalf("expected 404 Not Found, got %d: %s", w.Code, w.Body.String())
+		}
+	})
+
+	t.Run("invalid UUID returns 422", func(t *testing.T) {
+		req := httptest.NewRequest("GET", "/api/v1/merchant/orders/not-a-uuid", nil)
+		req.Header.Set("Authorization", "Bearer valid-token")
+		w := httptest.NewRecorder()
+		mux.ServeHTTP(w, req)
+		if w.Code != http.StatusUnprocessableEntity {
+			t.Fatalf("expected 422 Unprocessable Entity, got %d: %s", w.Code, w.Body.String())
+		}
+	})
+}
+
+func TestGetOrderProof(t *testing.T) {
+	tenantID := "0192e2b3-7c8a-7890-a123-000000000001"
+	parcelID := "0192e2b3-7c8a-7890-a123-000000000102"
+	claims := Claims{Sub: "user_merchant_1", Role: "MERCHANT", TenantID: tenantID}
+
+	mux, _, mRepo := setupTestMuxWithBooking(claims, configurableMockBooking{})
+	_ = mRepo.Insert(context.Background(), nil, application.MerchantView{
+		ID:     tenantID,
+		Status: domain.StatusApproved,
+	})
+
+	t.Run("missing proof returns 404", func(t *testing.T) {
+		req := httptest.NewRequest("GET", "/api/v1/merchant/orders/"+parcelID+"/proof", nil)
+		req.Header.Set("Authorization", "Bearer valid-token")
+		w := httptest.NewRecorder()
+		mux.ServeHTTP(w, req)
+		if w.Code != http.StatusNotFound {
+			t.Fatalf("expected 404 Not Found, got %d: %s", w.Code, w.Body.String())
+		}
+	})
+
+	t.Run("invalid UUID returns 422", func(t *testing.T) {
+		req := httptest.NewRequest("GET", "/api/v1/merchant/orders/not-a-uuid/proof", nil)
+		req.Header.Set("Authorization", "Bearer valid-token")
+		w := httptest.NewRecorder()
+		mux.ServeHTTP(w, req)
+		if w.Code != http.StatusUnprocessableEntity {
+			t.Fatalf("expected 422 Unprocessable Entity, got %d: %s", w.Code, w.Body.String())
+		}
+	})
 }

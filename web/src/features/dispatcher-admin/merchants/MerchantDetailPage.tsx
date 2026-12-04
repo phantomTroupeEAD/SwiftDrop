@@ -1,6 +1,6 @@
 import React, { useCallback, useEffect, useRef, useState } from 'react';
 import { Link } from 'react-router-dom';
-import { ArrowLeft, RefreshCw } from 'lucide-react';
+import { ArrowLeft, History, RefreshCw } from 'lucide-react';
 import { Button } from '@/shared/components/ui/button';
 import { Card, CardContent, CardDescription, CardHeader, CardTitle } from '@/shared/components/ui/card';
 import { Skeleton } from '@/shared/components/ui/skeleton';
@@ -79,11 +79,11 @@ export const MerchantDetailPage: React.FC<MerchantDetailPageProps & { merchantId
             </Link>
           </Button>
         </div>
-        <div className="grid gap-1.5">
-          <h1 className="text-3xl font-bold tracking-tight" data-testid="merchants-detail-title">
+        <div className="grid gap-1">
+          <h1 className="font-display text-2xl font-semibold tracking-tight text-text" data-testid="merchants-detail-title">
             {merchant ? merchant.business_name : 'Merchant'}
           </h1>
-          <p className="text-sm text-text-muted">Review the application and change the merchant&apos;s status.</p>
+          <p className="text-sm text-text-muted">Review application details and manage account status</p>
         </div>
       </div>
 
@@ -135,7 +135,7 @@ export const MerchantDetailPage: React.FC<MerchantDetailPageProps & { merchantId
             <CardHeader className="flex-row items-start justify-between gap-3 space-y-0">
               <div className="grid gap-1.5">
                 <CardTitle id="merchants-details-title">Details</CardTitle>
-                <CardDescription>What the merchant gave when it applied.</CardDescription>
+                <CardDescription>Submitted business and contact details</CardDescription>
               </div>
               <Button type="button" variant="outline" size="icon" onClick={() => void load()} disabled={loading} aria-label="Refresh merchant" title="Refresh merchant" data-testid="merchants-detail-refresh-btn">
                 <RefreshCw className={loading ? 'animate-spin' : undefined} aria-hidden="true" />
@@ -159,6 +159,14 @@ export const MerchantDetailPage: React.FC<MerchantDetailPageProps & { merchantId
                   <span className="break-all font-mono text-xs">{merchant.merchant_id}</span>
                 </Row>
               </dl>
+              <div className="pt-1">
+                <Button asChild variant="outline" size="sm" className="w-full gap-1.5">
+                  <Link to={`/ops/audit?target_type=MERCHANT&target_id=${encodeURIComponent(merchant.merchant_id)}`}>
+                    <History className="size-3.5" strokeWidth={1.5} aria-hidden="true" />
+                    View audit history
+                  </Link>
+                </Button>
+              </div>
             </CardContent>
           </Card>
 
@@ -198,6 +206,14 @@ export const MerchantDetailPage: React.FC<MerchantDetailPageProps & { merchantId
                   {noActionsText(merchant.status)}
                 </p>
               )}
+              <div className="pt-1">
+                <Button asChild variant="outline" size="sm" className="w-full gap-1.5">
+                  <Link to={`/ops/audit?target_type=MERCHANT&target_id=${encodeURIComponent(merchant.merchant_id)}`}>
+                    <History className="size-3.5" strokeWidth={1.5} aria-hidden="true" />
+                    View audit history
+                  </Link>
+                </Button>
+              </div>
             </CardContent>
           </Card>
         </div>

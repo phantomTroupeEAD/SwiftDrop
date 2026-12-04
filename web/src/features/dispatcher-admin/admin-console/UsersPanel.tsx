@@ -1,5 +1,6 @@
 import React, { useCallback, useEffect, useMemo, useState } from 'react';
-import { ChevronLeft, ChevronRight, RefreshCw, Search, Users } from 'lucide-react';
+import { ChevronLeft, ChevronRight, Download, Plus, RefreshCw, Search } from 'lucide-react';
+import { EmptyStateVector } from '@/shared/components/vectors/TransitVectors';
 import { Badge } from '@/shared/components/ui/badge';
 import { Button } from '@/shared/components/ui/button';
 import { Card, CardContent, CardDescription, CardHeader, CardTitle } from '@/shared/components/ui/card';
@@ -11,7 +12,9 @@ import { Skeleton } from '@/shared/components/ui/skeleton';
 import { Table, TableBody, TableCell, TableHead, TableHeader, TableRow } from '@/shared/components/ui/table';
 import type { Role, User } from '@/shared/types/auth';
 import { ApiError } from '../api';
-import { changeUserRole, listUsers, setUserStatus } from './consoleApi';
+import { listZoneOptions, onboardCourier, type VehicleType, type ZoneOption } from '../fleet/fleetApi';
+import { changeUserRole, createUser, deleteUser, listUsers, setUserStatus } from './consoleApi';
+import { downloadCsv } from './csvExport';
 import { AdminDialog, Banner, Busy, FieldError, FieldHint } from './ui';
 
 const PER_PAGE_CHOICES = ['10', '20', '50', '100'];
@@ -40,14 +43,18 @@ function displayName(u: User): string {
 export const UsersPanel: React.FC<UsersPanelProps> = ({ token, currentUserId, onNotice, onChanged }) => {
   const [users, setUsers] = useState<User[]>([]);
   const [total, setTotal] = useState(0);
+  const [roleCounts, setRoleCounts] = useState<{ all: number; dispatcher: number; courier: number; merchant: number } | null>(null);
   const [page, setPage] = useState(1);
   const [perPage, setPerPage] = useState(20);
   const [loading, setLoading] = useState(true);
   const [loadError, setLoadError] = useState<ApiError | null>(null);
   const [roleFilter, setRoleFilter] = useState<Role | 'ALL'>('ALL');
+  const [statusFilter, setStatusFilter] = useState<'ALL' | 'ACTIVE' | 'SUSPENDED'>('ALL');
   const [query, setQuery] = useState('');
   const [roleUser, setRoleUser] = useState<User | null>(null);
   const [suspendUser, setSuspendUser] = useState<User | null>(null);
+  const [deleteTarget, setDeleteTarget] = useState<User | null>(null);
+  const [creating, setCreating] = useState(false);
   const [rowBusy, setRowBusy] = useState<string | null>(null);
   const [rowError, setRowError] = useState<ApiError | null>(null);
 
@@ -55,9 +62,21 @@ export const UsersPanel: React.FC<UsersPanelProps> = ({ token, currentUserId, on
     setLoading(true);
     setLoadError(null);
     try {
-      const res = await listUsers(token, roleFilter === 'ALL' ? undefined : roleFilter, perPage, (page - 1) * perPage);
+      const [res, allRes, dispRes, courRes, merchRes] = await Promise.all([
+        listUsers(token, roleFilter === 'ALL' ? undefined : roleFilter, perPage, (page - 1) * perPage),
+        listUsers(token, undefined, 1, 0),
+        listUsers(token, 'DISPATCHER', 1, 0),
+        listUsers(token, 'COURIER', 1, 0),
+        listUsers(token, 'MERCHANT', 1, 0),
+      ]);
       setUsers(res.users);
       setTotal(res.total);
+      setRoleCounts({
+        all: allRes.total,
+        dispatcher: dispRes.total,
+        courier: courRes.total,
+        merchant: merchRes.total,
+      });
     } catch (err) {
       setLoadError(err instanceof ApiError ? err : new ApiError(0, 'UNKNOWN', "Couldn't load users. Try again."));
     } finally {
@@ -71,13 +90,18 @@ export const UsersPanel: React.FC<UsersPanelProps> = ({ token, currentUserId, on
 
   const visible = useMemo(() => {
     const q = query.trim().toLowerCase();
-    if (!q) return users;
-    return users.filter((u) => displayName(u).toLowerCase().includes(q) || u.email.toLowerCase().includes(q) || u.id.toLowerCase().includes(q));
-  }, [users, query]);
+    return users.filter((u) => {
+      if (statusFilter === 'ACTIVE' && u.status === 'SUSPENDED') return false;
+      if (statusFilter === 'SUSPENDED' && u.status !== 'SUSPENDED') return false;
+      if (!q) return true;
+      return displayName(u).toLowerCase().includes(q) || u.email.toLowerCase().includes(q) || u.id.toLowerCase().includes(q);
+    });
+  }, [users, query, statusFilter]);
 
-  const filtered = roleFilter !== 'ALL' || query.trim() !== '';
+  const filtered = roleFilter !== 'ALL' || statusFilter !== 'ALL' || query.trim() !== '';
   const resetFilters = () => {
     setRoleFilter('ALL');
+    setStatusFilter('ALL');
     setQuery('');
     setPage(1);
   };
@@ -100,31 +124,85 @@ export const UsersPanel: React.FC<UsersPanelProps> = ({ token, currentUserId, on
   const showEmpty = !loading && !loadError && visible.length === 0;
 
   return (
+    <div className="grid gap-5">
+      <div className="grid gap-4 sm:grid-cols-2 lg:grid-cols-4">
+        {[
+          { key: 'ALL' as const, label: 'All accounts', value: roleCounts?.all ?? total },
+          { key: 'DISPATCHER' as const, label: 'Dispatchers', value: roleCounts?.dispatcher ?? 0 },
+          { key: 'COURIER' as const, label: 'Couriers', value: roleCounts?.courier ?? 0 },
+          { key: 'MERCHANT' as const, label: 'Merchants', value: roleCounts?.merchant ?? 0 },
+        ].map((tile) => {
+          const active = roleFilter === tile.key;
+          return (
+            <Button
+              key={tile.key}
+              type="button"
+              variant="outline"
+              onClick={() => {
+                setRoleFilter(tile.key);
+                setPage(1);
+              }}
+              className={`h-auto flex-col items-start justify-start rounded-lg p-4 text-left font-normal shadow-none transition-colors ${
+                active ? 'border-primary bg-surface ring-1 ring-primary' : 'border-border bg-surface hover:bg-surface-subtle'
+              }`}
+            >
+              <div className="text-xs font-medium text-text-muted">{tile.label}</div>
+              <div className="mt-1 font-mono text-2xl font-semibold tabular-nums text-text">
+                {roleCounts ? tile.value : '—'}
+              </div>
+            </Button>
+          );
+        })}
+      </div>
+
     <Card role="region" aria-labelledby="users-title">
       <CardHeader className="flex-row flex-wrap items-start justify-between gap-3 space-y-0">
         <div className="grid gap-1.5">
           <CardTitle id="users-title">Users and access</CardTitle>
-          <CardDescription>Find an account, change its role, or suspend it.</CardDescription>
+          <CardDescription>Manage user accounts, roles, and access</CardDescription>
         </div>
-        <Button
-          type="button"
-          variant="outline"
-          size="icon"
-          onClick={() => void load()}
-          disabled={loading}
-          aria-label="Refresh users"
-          title="Refresh users"
-        >
-          <RefreshCw className={loading ? 'animate-spin' : undefined} aria-hidden="true" />
-        </Button>
+        <div className="flex items-center gap-2">
+          {visible.length > 0 && (
+            <Button
+              type="button"
+              variant="outline"
+              size="sm"
+              className="gap-1.5"
+              onClick={() =>
+                downloadCsv(
+                  'swiftdrop-users.csv',
+                  ['ID', 'Name', 'Email', 'Role', 'Status', 'Tenant ID'],
+                  visible.map((u) => [u.id, displayName(u), u.email, u.role, u.status, u.tenant_id ?? '']),
+                )
+              }
+            >
+              <Download size={14} strokeWidth={1.5} aria-hidden="true" />
+              <span className="hidden sm:inline">Export CSV</span>
+            </Button>
+          )}
+          <Button
+            type="button"
+            variant="outline"
+            size="icon"
+            onClick={() => void load()}
+            disabled={loading}
+            aria-label="Refresh users"
+            title="Refresh users"
+          >
+            <RefreshCw size={15} strokeWidth={1.5} className={loading ? 'animate-spin' : undefined} aria-hidden="true" />
+          </Button>
+          <Button type="button" onClick={() => setCreating(true)} data-testid="admin-users-add-btn">
+            <Plus size={15} strokeWidth={1.5} aria-hidden="true" /> Add user
+          </Button>
+        </div>
       </CardHeader>
 
       <CardContent className="grid gap-4">
-        <div className="grid gap-4 sm:grid-cols-3">
+        <div className="grid gap-4 sm:grid-cols-4">
           <div className="grid gap-1.5 sm:col-span-2">
             <Label htmlFor="users-search">Search this page</Label>
             <div className="relative">
-              <Search size={15} strokeWidth={2} className="absolute left-3 top-1/2 -translate-y-1/2 text-text-muted" aria-hidden="true" />
+              <Search size={15} strokeWidth={1.5} className="absolute left-3 top-1/2 -translate-y-1/2 text-text-muted" aria-hidden="true" />
               <Input
                 id="users-search"
                 data-testid="admin-users-search"
@@ -160,6 +238,19 @@ export const UsersPanel: React.FC<UsersPanelProps> = ({ token, currentUserId, on
               </SelectContent>
             </Select>
           </div>
+          <div className="grid gap-1.5">
+            <Label htmlFor="users-status">Status</Label>
+            <Select value={statusFilter} onValueChange={(v) => setStatusFilter(v as 'ALL' | 'ACTIVE' | 'SUSPENDED')}>
+              <SelectTrigger id="users-status">
+                <SelectValue />
+              </SelectTrigger>
+              <SelectContent>
+                <SelectItem value="ALL">All statuses</SelectItem>
+                <SelectItem value="ACTIVE">Active</SelectItem>
+                <SelectItem value="SUSPENDED">Suspended</SelectItem>
+              </SelectContent>
+            </Select>
+          </div>
         </div>
 
         <p className="sr-only" role="status">
@@ -188,12 +279,12 @@ export const UsersPanel: React.FC<UsersPanelProps> = ({ token, currentUserId, on
         )}
 
         {showEmpty ? (
-          <div className="flex flex-col items-center gap-2 rounded-md border border-border bg-surface-subtle px-4 py-12 text-center">
-            <Users size={24} strokeWidth={2} className="text-text-muted" aria-hidden="true" />
+          <div className="flex flex-col items-center gap-2 rounded-md border border-border bg-surface-subtle px-4 py-10 text-center">
+            <EmptyStateVector variant={filtered ? 'no-route-match' : 'no-parcels'} />
             <CardTitle>{filtered ? 'No users match your filters' : 'No users yet'}</CardTitle>
             <CardDescription>{filtered ? 'Try a different search or role.' : 'Accounts appear here once people register.'}</CardDescription>
             {filtered && (
-              <Button type="button" variant="outline" className="mt-2" onClick={resetFilters}>
+              <Button type="button" variant="outline" className="tp-press mt-2" onClick={resetFilters}>
                 Reset filters
               </Button>
             )}
@@ -296,6 +387,22 @@ export const UsersPanel: React.FC<UsersPanelProps> = ({ token, currentUserId, on
                                 </Button>
                               )
                             )}
+                            {!isSelf && (
+                              <Button
+                                type="button"
+                                variant="outline"
+                                size="sm"
+                                className="touch:min-h-[44px]"
+                                onClick={() => {
+                                  setRowError(null);
+                                  setDeleteTarget(u);
+                                }}
+                                aria-label={`Delete account ${u.email}`}
+                                data-testid="admin-user-delete-btn"
+                              >
+                                Delete
+                              </Button>
+                            )}
                           </div>
                         </TableCell>
                       </TableRow>
@@ -308,8 +415,8 @@ export const UsersPanel: React.FC<UsersPanelProps> = ({ token, currentUserId, on
         {!loadError && total > 0 && (
           <div className="flex flex-wrap items-center justify-between gap-3 text-sm text-text-muted">
             <span className="tabular-nums" data-testid="admin-users-summary">
-              {`Showing ${(page - 1) * perPage + 1}–${(page - 1) * perPage + users.length} of ${total} ${roleFilter === 'ALL' ? '' : 'matching '}${total === 1 ? 'user' : 'users'} · page ${page} of ${Math.max(Math.ceil(total / perPage), 1)}`}
-              {query.trim() ? ` · ${visible.length} match${visible.length === 1 ? '' : 'es'} your search on this page` : ''}
+              {`Showing ${(page - 1) * perPage + 1}–${(page - 1) * perPage + users.length} of ${total} ${roleFilter === 'ALL' ? '' : 'matching '}${total === 1 ? 'user' : 'users'} (Page ${page} of ${Math.max(Math.ceil(total / perPage), 1)})`}
+              {query.trim() ? ` — ${visible.length} matching on this page` : ''}
             </span>
             <div className="flex flex-wrap items-center gap-3">
               <div className="flex items-center gap-2">
@@ -337,10 +444,10 @@ export const UsersPanel: React.FC<UsersPanelProps> = ({ token, currentUserId, on
               </div>
               <div className="flex items-center gap-2">
                 <Button type="button" variant="outline" size="sm" className="touch:min-h-[44px]" onClick={() => setPage((p) => Math.max(p - 1, 1))} disabled={loading || page <= 1} data-testid="admin-users-prev-btn">
-                  <ChevronLeft aria-hidden="true" /> Previous
+                  <ChevronLeft size={14} strokeWidth={1.5} aria-hidden="true" /> Previous
                 </Button>
                 <Button type="button" variant="outline" size="sm" className="touch:min-h-[44px]" onClick={() => setPage((p) => p + 1)} disabled={loading || page * perPage >= total} data-testid="admin-users-next-btn">
-                  Next <ChevronRight aria-hidden="true" />
+                  Next <ChevronRight size={14} strokeWidth={1.5} aria-hidden="true" />
                 </Button>
               </div>
             </div>
@@ -348,6 +455,18 @@ export const UsersPanel: React.FC<UsersPanelProps> = ({ token, currentUserId, on
         )}
       </CardContent>
 
+      {creating && (
+        <CreateUserDialog
+          token={token}
+          onClose={() => setCreating(false)}
+          onSaved={(message) => {
+            setCreating(false);
+            onNotice(message);
+            onChanged();
+            void load();
+          }}
+        />
+      )}
       {roleUser && (
         <RoleDialog
           user={roleUser}
@@ -356,7 +475,11 @@ export const UsersPanel: React.FC<UsersPanelProps> = ({ token, currentUserId, on
           onSaved={(updated) => {
             setUsers((prev) => prev.map((x) => (x.id === updated.id ? { ...x, role: updated.role, tenant_id: updated.tenant_id } : x)));
             setRoleUser(null);
-            onNotice(`Role for ${updated.email} is now ${updated.role}.`);
+            onNotice(
+              updated.role === 'MERCHANT' && updated.tenant_id
+                ? `Role for ${updated.email} is now MERCHANT (tenant ${updated.tenant_id}).`
+                : `Role for ${updated.email} is now ${updated.role}.`,
+            );
             onChanged();
           }}
         />
@@ -375,7 +498,23 @@ export const UsersPanel: React.FC<UsersPanelProps> = ({ token, currentUserId, on
           }}
         />
       )}
+      {deleteTarget && (
+        <DeleteDialog
+          user={deleteTarget}
+          token={token}
+          onClose={() => setDeleteTarget(null)}
+          onSaved={() => {
+            const u = deleteTarget;
+            setUsers((prev) => prev.filter((x) => x.id !== u.id));
+            setTotal((t) => Math.max(t - 1, 0));
+            setDeleteTarget(null);
+            onNotice(`Account ${u.email} has been deleted.`);
+            onChanged();
+          }}
+        />
+      )}
     </Card>
+    </div>
   );
 };
 
@@ -396,17 +535,13 @@ const RoleDialog: React.FC<RoleDialogProps> = ({ user, token, onClose, onSaved }
   const submit = async (e: React.FormEvent) => {
     e.preventDefault();
     setError(null);
-    if (role === 'MERCHANT' && !tenant.trim()) {
-      setTenantError('Enter the merchant tenant ID.');
-      return;
-    }
     if (role === user.role && (role !== 'MERCHANT' || tenant.trim() === (user.tenant_id ?? ''))) {
       setError(new ApiError(0, 'NO_CHANGE', 'Nothing was changed, so there is nothing to save.'));
       return;
     }
     setSaving(true);
     try {
-      const updated = await changeUserRole(token, user.id, role, role === 'MERCHANT' ? tenant.trim() : null);
+      const updated = await changeUserRole(token, user.id, role, role === 'MERCHANT' && tenant.trim() ? tenant.trim() : null);
       onSaved(updated);
     } catch (err) {
       setError(err instanceof ApiError ? err : new ApiError(0, 'UNKNOWN', "Couldn't change the role. Try again."));
@@ -416,7 +551,7 @@ const RoleDialog: React.FC<RoleDialogProps> = ({ user, token, onClose, onSaved }
   };
 
   return (
-    <AdminDialog title="Change role" description={`${displayName(user)} · ${user.email}`} onClose={onClose} busy={saving} testId="admin-user-role-dialog">
+    <AdminDialog title="Change role" description={`${displayName(user)} (${user.email})`} onClose={onClose} busy={saving} testId="admin-user-role-dialog">
       <form onSubmit={submit} noValidate>
         <div className="grid gap-4 px-5 py-5">
           {error && (
@@ -448,7 +583,7 @@ const RoleDialog: React.FC<RoleDialogProps> = ({ user, token, onClose, onSaved }
           </div>
           {role === 'MERCHANT' && (
             <div className="grid gap-1.5">
-              <Label htmlFor="role-tenant">Merchant tenant ID</Label>
+              <Label htmlFor="role-tenant">Merchant tenant ID (optional)</Label>
               <Input
                 id="role-tenant"
                 className="font-mono"
@@ -458,14 +593,14 @@ const RoleDialog: React.FC<RoleDialogProps> = ({ user, token, onClose, onSaved }
                   setTenantError(null);
                 }}
                 disabled={saving}
-                placeholder="mrc_01HMERCHANTTENANT00001"
+                placeholder="Auto-generated if blank"
                 aria-invalid={Boolean(tenantError)}
                 aria-describedby="role-tenant-note"
               />
               {tenantError ? (
                 <FieldError id="role-tenant-note">{tenantError}</FieldError>
               ) : (
-                <FieldHint id="role-tenant-note">Merchants need a tenant ID so their orders stay separate.</FieldHint>
+                <FieldHint id="role-tenant-note">Leave blank to auto-generate a new tenant ID, or enter an existing merchant&apos;s tenant ID to share access.</FieldHint>
               )}
             </div>
           )}
@@ -520,7 +655,7 @@ const SuspendDialog: React.FC<{ user: User; token: string | null; onClose: () =>
           </Banner>
         )}
         <p className="text-sm text-text-muted">
-          {displayName(user)} · role {user.role}
+          {displayName(user)} ({user.role})
         </p>
       </div>
       <DialogFooter>
@@ -531,6 +666,310 @@ const SuspendDialog: React.FC<{ user: User; token: string | null; onClose: () =>
           {saving ? <Busy label="Suspending…" /> : 'Suspend account'}
         </Button>
       </DialogFooter>
+    </AdminDialog>
+  );
+};
+
+const DeleteDialog: React.FC<{ user: User; token: string | null; onClose: () => void; onSaved: () => void }> = ({
+  user,
+  token,
+  onClose,
+  onSaved,
+}) => {
+  const [error, setError] = useState<ApiError | null>(null);
+  const [saving, setSaving] = useState(false);
+
+  const confirm = async () => {
+    setError(null);
+    setSaving(true);
+    try {
+      await deleteUser(token, user.id);
+      onSaved();
+    } catch (err) {
+      setError(err instanceof ApiError ? err : new ApiError(0, 'UNKNOWN', "Couldn't delete the account. Try again."));
+    } finally {
+      setSaving(false);
+    }
+  };
+
+  return (
+    <AdminDialog
+      title={`Delete account ${user.email}`}
+      description="This permanently deactivates the account and removes it from all directories and operational views."
+      onClose={onClose}
+      busy={saving}
+      testId="admin-user-delete-dialog"
+    >
+      <div className="grid gap-4 px-5 py-5">
+        {error && (
+          <Banner tone="err" reference={error.correlationId}>
+            {error.message}
+          </Banner>
+        )}
+        <p className="text-sm text-text-muted">
+          {displayName(user)} ({user.role})
+        </p>
+      </div>
+      <DialogFooter>
+        <Button type="button" variant="outline" data-autofocus onClick={onClose} disabled={saving}>
+          Cancel
+        </Button>
+        <Button type="button" variant="destructive" onClick={() => void confirm()} disabled={saving} data-testid="admin-user-delete-confirm-btn">
+          {saving ? <Busy label="Deleting…" /> : 'Delete account'}
+        </Button>
+      </DialogFooter>
+    </AdminDialog>
+  );
+};
+
+const CREATE_VEHICLES: { value: VehicleType; label: string }[] = [
+  { value: 'MOTORCYCLE', label: 'Motorcycle' },
+  { value: 'VAN', label: 'Van' },
+  { value: 'TRUCK', label: 'Truck' },
+];
+const STAFF_ROLES: Role[] = ['DISPATCHER', 'COURIER'];
+const E164_PHONE = /^\+[1-9]\d{6,14}$/;
+
+const CreateUserDialog: React.FC<{
+  token: string | null;
+  onClose: () => void;
+  onSaved: (message: string) => void;
+}> = ({ token, onClose, onSaved }) => {
+  const [role, setRole] = useState<Role>('DISPATCHER');
+  const [displayName, setDisplayName] = useState('');
+  const [email, setEmail] = useState('');
+  const [phone, setPhone] = useState('');
+  const [password, setPassword] = useState('');
+  const [zones, setZones] = useState<ZoneOption[]>([]);
+  const [vehicleType, setVehicleType] = useState<VehicleType>('MOTORCYCLE');
+  const [maxCapacity, setMaxCapacity] = useState('');
+  const [zoneId, setZoneId] = useState('');
+  const [errors, setErrors] = useState<Record<string, string | undefined>>({});
+  const [banner, setBanner] = useState<ApiError | null>(null);
+  const [saving, setSaving] = useState(false);
+
+  useEffect(() => {
+    if (role !== 'COURIER' || zones.length > 0) return;
+    listZoneOptions().then(setZones).catch(() => setZones([]));
+  }, [role, zones.length]);
+
+  const validate = (): Record<string, string | undefined> => {
+    const e: Record<string, string | undefined> = {};
+    if (!displayName.trim()) e.displayName = 'Enter a full name.';
+    if (!email.trim() || !email.includes('@')) e.email = 'Enter a valid email address.';
+    if (phone.trim() && !E164_PHONE.test(phone.trim())) e.phone = 'Use international format, e.g. +94771234567.';
+    if (password.length < 8 || !/[A-Za-z]/.test(password) || !/\d/.test(password)) {
+      e.password = 'Use at least 8 characters with a letter and a number.';
+    }
+    if (role === 'COURIER') {
+      if (maxCapacity.trim() !== '') {
+        const n = Number(maxCapacity);
+        if (!Number.isInteger(n) || n < 1 || n > 200) e.maxCapacity = 'Enter a whole number from 1 to 200, or leave blank.';
+      }
+      if (!zoneId) e.zoneId = 'Choose a starting zone.';
+    }
+    return e;
+  };
+
+  const submit = async (ev: React.FormEvent) => {
+    ev.preventDefault();
+    setBanner(null);
+    const found = validate();
+    setErrors(found);
+    if (Object.keys(found).length > 0) return;
+
+    setSaving(true);
+    try {
+      if (role === 'COURIER') {
+        const saved = await onboardCourier(token, {
+          display_name: displayName.trim(),
+          email: email.trim(),
+          password,
+          phone: phone.trim() || undefined,
+          vehicle_type: vehicleType,
+          max_capacity: maxCapacity.trim() === '' ? 0 : Number(maxCapacity),
+          current_zone_id: zoneId,
+        });
+        onSaved(`Courier ${saved.employee_code} (${email.trim()}) created and ready for dispatch.`);
+      } else {
+        const created = await createUser(token, {
+          display_name: displayName.trim(),
+          email: email.trim(),
+          password,
+          phone: phone.trim() || undefined,
+          role,
+        });
+        onSaved(`Account ${created.email} created with role ${created.role}.`);
+      }
+    } catch (err) {
+      const api = err instanceof ApiError ? err : new ApiError(0, 'UNKNOWN', "Couldn't create the account. Try again.");
+      setBanner(api);
+    } finally {
+      setSaving(false);
+    }
+  };
+
+  return (
+    <AdminDialog
+      title="Add staff"
+      description="Create a Dispatcher or Courier account directly."
+      onClose={onClose}
+      busy={saving}
+      testId="admin-user-create-dialog"
+    >
+      <form onSubmit={submit} noValidate>
+        <div className="grid max-h-96 gap-4 overflow-y-auto px-5 py-5">
+          {banner && (
+            <Banner tone="err" reference={banner.correlationId}>
+              {banner.message}
+              {banner.details.length > 0 && (
+                <ul className="mt-1 list-disc pl-4 text-xs">
+                  {banner.details.map((d, i) => (
+                    <li key={i}>
+                      {d.field ? `${d.field}: ` : ''}
+                      {d.issue}
+                    </li>
+                  ))}
+                </ul>
+              )}
+            </Banner>
+          )}
+          <div className="grid gap-1.5">
+            <Label htmlFor="create-role">Role</Label>
+            <Select value={role} onValueChange={(v) => { setRole(v as Role); setErrors({}); }} disabled={saving}>
+              <SelectTrigger id="create-role" data-testid="admin-user-create-role">
+                <SelectValue />
+              </SelectTrigger>
+              <SelectContent>
+                {STAFF_ROLES.map((r) => (
+                  <SelectItem key={r} value={r}>
+                    {r} — {ROLE_HELP[r]}
+                  </SelectItem>
+                ))}
+              </SelectContent>
+            </Select>
+          </div>
+          <div className="grid gap-4 sm:grid-cols-2">
+            <div className="grid content-start gap-1.5">
+              <Label htmlFor="create-name">Full name</Label>
+              <Input
+                id="create-name"
+                data-testid="admin-user-create-name"
+                value={displayName}
+                onChange={(e) => { setDisplayName(e.target.value); setErrors((x) => ({ ...x, displayName: undefined })); }}
+                disabled={saving}
+                placeholder="Nimal Perera"
+                aria-invalid={Boolean(errors.displayName)}
+                aria-describedby={errors.displayName ? 'create-name-error' : undefined}
+              />
+              {errors.displayName && <FieldError id="create-name-error">{errors.displayName}</FieldError>}
+            </div>
+            <div className="grid content-start gap-1.5">
+              <Label htmlFor="create-email">Email</Label>
+              <Input
+                id="create-email"
+                data-testid="admin-user-create-email"
+                type="email"
+                value={email}
+                onChange={(e) => { setEmail(e.target.value); setErrors((x) => ({ ...x, email: undefined })); }}
+                disabled={saving}
+                placeholder="nimal@swiftdrop.local"
+                aria-invalid={Boolean(errors.email)}
+                aria-describedby={errors.email ? 'create-email-error' : undefined}
+              />
+              {errors.email && <FieldError id="create-email-error">{errors.email}</FieldError>}
+            </div>
+            <div className="grid content-start gap-1.5">
+              <Label htmlFor="create-phone">Phone (optional)</Label>
+              <Input
+                id="create-phone"
+                data-testid="admin-user-create-phone"
+                value={phone}
+                onChange={(e) => { setPhone(e.target.value); setErrors((x) => ({ ...x, phone: undefined })); }}
+                disabled={saving}
+                placeholder="+94771234567"
+                aria-invalid={Boolean(errors.phone)}
+                aria-describedby={errors.phone ? 'create-phone-error' : undefined}
+              />
+              {errors.phone && <FieldError id="create-phone-error">{errors.phone}</FieldError>}
+            </div>
+            <div className="grid content-start gap-1.5">
+              <Label htmlFor="create-password">Temporary password</Label>
+              <Input
+                id="create-password"
+                data-testid="admin-user-create-password"
+                type="password"
+                value={password}
+                onChange={(e) => { setPassword(e.target.value); setErrors((x) => ({ ...x, password: undefined })); }}
+                disabled={saving}
+                placeholder="Min 8 chars, letter + digit"
+                aria-invalid={Boolean(errors.password)}
+                aria-describedby={errors.password ? 'create-password-error' : undefined}
+              />
+              {errors.password && <FieldError id="create-password-error">{errors.password}</FieldError>}
+            </div>
+          </div>
+
+          {role === 'COURIER' && (
+            <div className="grid gap-4 rounded-md border border-border bg-surface-subtle p-4 sm:grid-cols-2">
+              <div className="grid content-start gap-1.5">
+                <Label htmlFor="create-vehicle">Vehicle</Label>
+                <Select value={vehicleType} onValueChange={(v) => setVehicleType(v as VehicleType)} disabled={saving}>
+                  <SelectTrigger id="create-vehicle" data-testid="admin-user-create-vehicle">
+                    <SelectValue />
+                  </SelectTrigger>
+                  <SelectContent>
+                    {CREATE_VEHICLES.map((v) => (
+                      <SelectItem key={v.value} value={v.value}>
+                        {v.label}
+                      </SelectItem>
+                    ))}
+                  </SelectContent>
+                </Select>
+              </div>
+              <div className="grid content-start gap-1.5">
+                <Label htmlFor="create-capacity">Capacity (optional)</Label>
+                <Input
+                  id="create-capacity"
+                  className="font-mono tabular-nums"
+                  inputMode="numeric"
+                  value={maxCapacity}
+                  onChange={(e) => { setMaxCapacity(e.target.value); setErrors((x) => ({ ...x, maxCapacity: undefined })); }}
+                  disabled={saving}
+                  placeholder="Vehicle default"
+                  aria-invalid={Boolean(errors.maxCapacity)}
+                  aria-describedby={errors.maxCapacity ? 'create-cap-error' : undefined}
+                />
+                {errors.maxCapacity && <FieldError id="create-cap-error">{errors.maxCapacity}</FieldError>}
+              </div>
+              <div className="grid content-start gap-1.5">
+                <Label htmlFor="create-zone">Starting zone</Label>
+                <Select value={zoneId} onValueChange={(v) => { setZoneId(v); setErrors((x) => ({ ...x, zoneId: undefined })); }} disabled={saving}>
+                  <SelectTrigger id="create-zone" data-testid="admin-user-create-zone" aria-invalid={Boolean(errors.zoneId)} aria-describedby={errors.zoneId ? 'create-zone-error' : undefined}>
+                    <SelectValue placeholder="Choose a zone" />
+                  </SelectTrigger>
+                  <SelectContent>
+                    {zones.map((z) => (
+                      <SelectItem key={z.id} value={z.id}>
+                        {z.name} ({z.code})
+                      </SelectItem>
+                    ))}
+                  </SelectContent>
+                </Select>
+                {errors.zoneId && <FieldError id="create-zone-error">{errors.zoneId}</FieldError>}
+              </div>
+            </div>
+          )}
+        </div>
+        <DialogFooter>
+          <Button type="button" variant="outline" onClick={onClose} disabled={saving}>
+            Cancel
+          </Button>
+          <Button type="submit" disabled={saving} data-testid="admin-user-create-save-btn">
+            {saving ? <Busy label="Creating…" /> : 'Create account'}
+          </Button>
+        </DialogFooter>
+      </form>
     </AdminDialog>
   );
 };

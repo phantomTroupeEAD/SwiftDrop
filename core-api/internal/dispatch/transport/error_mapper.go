@@ -44,6 +44,14 @@ func MapError(w http.ResponseWriter, r *http.Request, err error) {
 		httpx.WriteError(w, r, http.StatusUnprocessableEntity, "USER_NOT_A_COURIER", err.Error())
 	case errors.Is(err, application.ErrCourierProfileExists):
 		httpx.WriteError(w, r, http.StatusConflict, "COURIER_PROFILE_EXISTS", err.Error())
+	case errors.Is(err, application.ErrEmailAlreadyExists):
+		httpx.WriteError(w, r, http.StatusConflict, "EMAIL_ALREADY_EXISTS", err.Error())
+	case errors.Is(err, application.ErrWeakPassword):
+		httpx.WriteError(w, r, http.StatusBadRequest, "WEAK_PASSWORD", "Password does not meet security requirements (minimum 8 chars with letter and digit)")
+	case errors.Is(err, application.ErrInvalidEmail):
+		httpx.WriteError(w, r, http.StatusBadRequest, "INVALID_EMAIL", err.Error())
+	case errors.Is(err, application.ErrInvalidPhone):
+		httpx.WriteError(w, r, http.StatusBadRequest, "INVALID_PHONE", "Phone must be in E.164 format (e.g., +94771234567)")
 	case errors.Is(err, application.ErrAssignmentNotFound):
 		httpx.WriteError(w, r, http.StatusNotFound, "ASSIGNMENT_NOT_FOUND", err.Error())
 	case errors.Is(err, application.ErrParcelNotAssigned):

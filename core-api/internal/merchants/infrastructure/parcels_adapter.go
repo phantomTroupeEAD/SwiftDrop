@@ -1,9 +1,12 @@
 package infrastructure
 
 import (
+	"bytes"
 	"context"
 	"errors"
 	"fmt"
+	"io"
+	"strconv"
 	"strings"
 	"time"
 
@@ -19,8 +22,10 @@ var _ application.ParcelBooking = (*ParcelsBookingAdapter)(nil)
 // ParcelsBookingAdapter adapts Member 2's authoritative parcel booking engine
 // and repository to satisfy Member 4's ParcelBooking port.
 type ParcelsBookingAdapter struct {
-	bookUC     *parcelsapp.BookMerchantParcelUseCase
-	parcelRepo parcelsapp.ParcelRepository
+	bookUC                *parcelsapp.BookMerchantParcelUseCase
+	parcelRepo            parcelsapp.ParcelRepository
+	deliverySummaryReader parcelsapp.DeliverySummaryReader
+	proofObjectReader     parcelsapp.ProofObjectReader
 }
 
 // NewParcelsBookingAdapter constructs a ParcelsBookingAdapter.
@@ -32,6 +37,18 @@ func NewParcelsBookingAdapter(
 		bookUC:     bookUC,
 		parcelRepo: parcelRepo,
 	}
+}
+
+// WithDeliverySummaryReader attaches an optional read-only courier & delivery proof summary reader.
+func (a *ParcelsBookingAdapter) WithDeliverySummaryReader(reader parcelsapp.DeliverySummaryReader) *ParcelsBookingAdapter {
+	a.deliverySummaryReader = reader
+	return a
+}
+
+// WithProofObjectReader attaches an optional storage reader for streaming proof-of-delivery photos.
+func (a *ParcelsBookingAdapter) WithProofObjectReader(reader parcelsapp.ProofObjectReader) *ParcelsBookingAdapter {
+	a.proofObjectReader = reader
+	return a
 }
 
 // CreateForMerchant validates the incoming merchant order request, maps it to the authoritative
@@ -188,15 +205,7 @@ func (a *ParcelsBookingAdapter) CreateForMerchant(
 	}
 
 	// 7. Map to Member 4's OrderResult contract
-	orderResult := application.OrderResult{
-		ParcelID:          res.Parcel.ID,
-		TrackingNumber:    string(res.Parcel.TrackingNumber),
-		MerchantReference: req.MerchantReference,
-		Status:            string(res.Parcel.Status),
-		CreatedAt:         res.Parcel.CreatedAt.Format(time.RFC3339),
-	}
-	orderResult.Fee.Currency = res.Parcel.DeliveryFee.Currency
-	orderResult.Fee.AmountMinor = res.Parcel.DeliveryFee.Amount
+	orderResult := mapParcelToOrderResult(res.Parcel, req.MerchantReference)
 
 	return orderResult, res.Replayed, nil
 }
@@ -223,19 +232,169 @@ func (a *ParcelsBookingAdapter) ListForMerchant(ctx context.Context, merchantID 
 
 	out := make([]application.OrderResult, 0, len(parcels))
 	for _, p := range parcels {
-		item := application.OrderResult{
-			ParcelID:          p.ID,
-			TrackingNumber:    string(p.TrackingNumber),
-			MerchantReference: p.SpecialInstructions,
-			Status:            string(p.Status),
-			CreatedAt:         p.CreatedAt.Format(time.RFC3339),
-		}
-		item.Fee.Currency = p.DeliveryFee.Currency
-		item.Fee.AmountMinor = p.DeliveryFee.Amount
-		out = append(out, item)
+		out = append(out, mapParcelToOrderResult(p, p.SpecialInstructions))
 	}
 
 	return out, nil
+}
+
+// GetForMerchant retrieves a single parcel order belonging to the authenticated merchant tenant.
+// Missing or foreign parcels return ErrNotFound to prevent cross-tenant existence leakage.
+func (a *ParcelsBookingAdapter) GetForMerchant(ctx context.Context, merchantID, parcelID string) (application.OrderDetailResult, error) {
+	if a.parcelRepo == nil {
+		return application.OrderDetailResult{}, errors.New("parcels booking adapter: nil parcel repository")
+	}
+
+	cleanMerchantID := strings.TrimSpace(merchantID)
+	if cleanMerchantID == "" || !events.IsValidUUID(cleanMerchantID) {
+		return application.OrderDetailResult{}, application.ValidationError{
+			Field: "merchant_id",
+			Issue: "authenticated merchant ID is invalid or missing",
+		}
+	}
+
+	cleanParcelID := strings.TrimSpace(parcelID)
+	if cleanParcelID == "" || !events.IsValidUUID(cleanParcelID) {
+		return application.OrderDetailResult{}, application.ValidationError{
+			Field: "parcel_id",
+			Issue: "parcel_id must be a valid UUID",
+		}
+	}
+
+	p, err := a.parcelRepo.FindByID(ctx, nil, cleanParcelID)
+	if err != nil {
+		if errors.Is(err, parcelsdomain.ErrInvalidParcelID) {
+			return application.OrderDetailResult{}, application.ErrNotFound
+		}
+		return application.OrderDetailResult{}, fmt.Errorf("get parcel for merchant: %w", err)
+	}
+	if p.MerchantID == nil || *p.MerchantID != cleanMerchantID {
+		return application.OrderDetailResult{}, application.ErrNotFound
+	}
+
+	detail := mapParcelToOrderDetail(p)
+	if a.deliverySummaryReader != nil {
+		if summary, sumErr := a.deliverySummaryReader.GetSummary(ctx, p.ID, p.Status); sumErr == nil {
+			if summary.Courier != nil {
+				detail.Courier = &application.OrderAssignedCourier{
+					Name:        summary.Courier.Name,
+					VehicleType: summary.Courier.VehicleType,
+					AssignedAt:  summary.Courier.AssignedAt,
+				}
+			}
+			if summary.Delivery != nil {
+				var proofURL string
+				if summary.Delivery.ProofURL != "" {
+					proofURL = "/api/v1/merchant/orders/" + p.ID + "/proof"
+				}
+				detail.Delivery = &application.OrderDeliverySummary{
+					ReceivedByName: summary.Delivery.ReceivedByName,
+					ProofType:      summary.Delivery.ProofType,
+					ProofURL:       proofURL,
+					DeliveredAt:    summary.Delivery.DeliveredAt,
+				}
+			}
+		}
+	}
+	return detail, nil
+}
+
+// GetOrderProof verifies merchant ownership and streams the proof-of-delivery photo or signature.
+func (a *ParcelsBookingAdapter) GetOrderProof(ctx context.Context, merchantID, parcelID string) (io.ReadCloser, string, error) {
+	if _, err := a.GetForMerchant(ctx, merchantID, parcelID); err != nil {
+		return nil, "", err
+	}
+	if a.deliverySummaryReader == nil {
+		return nil, "", application.ErrNotFound
+	}
+	src, err := a.deliverySummaryReader.GetProofSource(ctx, parcelID)
+	if err != nil {
+		return nil, "", application.ErrNotFound
+	}
+	if len(src.InlineData) > 0 {
+		return io.NopCloser(bytes.NewReader(src.InlineData)), src.ContentType, nil
+	}
+	if a.proofObjectReader == nil || src.Key == "" {
+		return nil, "", application.ErrNotFound
+	}
+	rc, contentType, err := a.proofObjectReader.OpenProofPhoto(ctx, src.Key)
+	if err != nil {
+		return nil, "", application.ErrNotFound
+	}
+	return rc, contentType, nil
+}
+
+func addressLines(a parcelsdomain.Address) []string {
+	lines := make([]string, 0, 2)
+	if strings.TrimSpace(a.StreetLine1) != "" {
+		lines = append(lines, a.StreetLine1)
+	}
+	if strings.TrimSpace(a.StreetLine2) != "" {
+		lines = append(lines, a.StreetLine2)
+	}
+	return lines
+}
+
+func mapParcelToOrderDetail(p parcelsdomain.Parcel) application.OrderDetailResult {
+	detail := application.OrderDetailResult{
+		ParcelID:          p.ID,
+		TrackingNumber:    string(p.TrackingNumber),
+		MerchantReference: p.SpecialInstructions,
+		Status:            string(p.Status),
+		ServiceLevel:      string(p.ServiceLevel),
+		Pickup: application.OrderAddressSnapshot{
+			Name:         p.PickupAddress.ContactName,
+			Phone:        p.PickupAddress.ContactPhone,
+			AddressLines: addressLines(p.PickupAddress),
+			City:         p.PickupAddress.City,
+			PostalCode:   p.PickupAddress.PostalCode,
+			ZoneID:       p.OriginZoneID,
+			Latitude:     p.PickupAddress.Latitude,
+			Longitude:    p.PickupAddress.Longitude,
+		},
+		Dropoff: application.OrderAddressSnapshot{
+			Name:         p.RecipientName,
+			Phone:        p.RecipientPhone,
+			AddressLines: addressLines(p.DropoffAddress),
+			City:         p.DropoffAddress.City,
+			PostalCode:   p.DropoffAddress.PostalCode,
+			ZoneID:       p.DestinationZoneID,
+			Latitude:     p.DropoffAddress.Latitude,
+			Longitude:    p.DropoffAddress.Longitude,
+		},
+		Parcel: application.OrderParcelSnapshot{
+			WeightKG:    p.Weight.ActualKg,
+			LengthCM:    p.Dimensions.LengthCm,
+			WidthCM:     p.Dimensions.WidthCm,
+			HeightCM:    p.Dimensions.HeightCm,
+			Description: p.ItemDescription,
+		},
+		CreatedAt: p.CreatedAt.Format(time.RFC3339),
+	}
+	if !p.UpdatedAt.IsZero() {
+		detail.UpdatedAt = p.UpdatedAt.Format(time.RFC3339)
+	}
+	detail.Fee.Currency = p.DeliveryFee.Currency
+	detail.Fee.AmountMinor = p.DeliveryFee.Amount
+	return detail
+}
+
+func mapParcelToOrderResult(p parcelsdomain.Parcel, merchantReference string) application.OrderResult {
+	item := application.OrderResult{
+		ParcelID:          p.ID,
+		TrackingNumber:    string(p.TrackingNumber),
+		MerchantReference: merchantReference,
+		Status:            string(p.Status),
+		ServiceLevel:      string(p.ServiceLevel),
+		RecipientName:     p.RecipientName,
+		DropoffCity:       p.DropoffAddress.City,
+		OriginZoneID:      p.OriginZoneID,
+		DestinationZoneID: p.DestinationZoneID,
+		CreatedAt:         p.CreatedAt.Format(time.RFC3339),
+	}
+	item.Fee.Currency = p.DeliveryFee.Currency
+	item.Fee.AmountMinor = p.DeliveryFee.Amount
+	return item
 }
 
 func extractAddress(m map[string]any, prefix string) (parcelsapp.AddressDTO, error) {
@@ -351,6 +510,15 @@ func extractAddress(m map[string]any, prefix string) (parcelsapp.AddressDTO, err
 
 	instructions := getString("instructions")
 
+	lat, err := extractOptionalCoord(m, prefix, "latitude", "lat")
+	if err != nil {
+		return parcelsapp.AddressDTO{}, err
+	}
+	lng, err := extractOptionalCoord(m, prefix, "longitude", "lng", "lon")
+	if err != nil {
+		return parcelsapp.AddressDTO{}, err
+	}
+
 	return parcelsapp.AddressDTO{
 		ContactName:  contactName,
 		ContactPhone: contactPhone,
@@ -360,5 +528,60 @@ func extractAddress(m map[string]any, prefix string) (parcelsapp.AddressDTO, err
 		PostalCode:   postalCode,
 		ZoneID:       zoneID,
 		Instructions: instructions,
+		Latitude:     lat,
+		Longitude:    lng,
 	}, nil
+}
+
+func extractOptionalCoord(m map[string]any, prefix string, keys ...string) (*float64, error) {
+	lookup := func(src map[string]any) (any, bool) {
+		for _, k := range keys {
+			if v, ok := src[k]; ok && v != nil {
+				return v, true
+			}
+		}
+		return nil, false
+	}
+
+	raw, found := lookup(m)
+	if !found {
+		if nested, ok := m["address"].(map[string]any); ok {
+			raw, found = lookup(nested)
+		}
+	}
+	if !found {
+		return nil, nil
+	}
+
+	var val float64
+	switch v := raw.(type) {
+	case float64:
+		val = v
+	case float32:
+		val = float64(v)
+	case int:
+		val = float64(v)
+	case int64:
+		val = float64(v)
+	case string:
+		trimmed := strings.TrimSpace(v)
+		if trimmed == "" {
+			return nil, nil
+		}
+		parsed, err := strconv.ParseFloat(trimmed, 64)
+		if err != nil {
+			return nil, application.ValidationError{
+				Field: prefix + "." + keys[0],
+				Issue: fmt.Sprintf("%s must be a valid number", keys[0]),
+			}
+		}
+		val = parsed
+	default:
+		return nil, application.ValidationError{
+			Field: prefix + "." + keys[0],
+			Issue: fmt.Sprintf("%s must be a valid number", keys[0]),
+		}
+	}
+
+	return &val, nil
 }

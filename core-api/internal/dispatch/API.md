@@ -53,6 +53,41 @@ Onboards an existing authenticated user into the operational courier delivery fl
 
 ---
 
+## 1.0.1 Onboard New Courier (One-Step Account + Fleet Profile)
+
+Creates a new `COURIER`-role user account and registers their operational fleet profile in one workflow. Allowed for both `DISPATCHER` and `ADMIN` roles (`COURIER` role is hardcoded server-side). `employee_code` is optional on both `POST /api/v1/dispatch/couriers` and `POST /api/v1/dispatch/couriers/onboard`—when omitted or blank, the server auto-generates `CR-1001`, `CR-1002`, etc. via `courier_employee_code_seq`.
+
+- **Method / Path:** `POST /api/v1/dispatch/couriers/onboard`
+- **Auth Required:** Bearer JWT (`ADMIN`, `DISPATCHER`)
+- **Headers:**
+  - `Authorization: Bearer <token>`
+  - `Content-Type: application/json`
+
+### Request Body
+```json
+{
+  "email": "kasun@swiftdrop.local",
+  "password": "SecurePassword123",
+  "display_name": "Kasun Perera",
+  "phone": "+94771234567",
+  "employee_code": "CR-7001",
+  "vehicle_type": "MOTORCYCLE",
+  "max_capacity": 25,
+  "current_zone_id": "ZONE_COLOMBO_01"
+}
+```
+
+### Success Response (`201 Created`)
+Returns the created `CourierProfileResponse` (`{ "data": { user_id, employee_code, vehicle_type, max_capacity, status: "OFF_SHIFT", current_zone_id, is_active: true, created_at } }`).
+
+### Error Responses
+- `400 Bad Request`: `INVALID_EMAIL`, `WEAK_PASSWORD`, `INVALID_PHONE`, `INVALID_VEHICLE_TYPE`, `INVALID_ZONE_ID`
+- `403 Forbidden`: `AUTH_FORBIDDEN`
+- `409 Conflict`: `EMAIL_ALREADY_EXISTS`, `COURIER_PROFILE_EXISTS`
+- `422 Unprocessable Entity`: `VALIDATION_FAILED`
+
+---
+
 ## 1.1 List Eligible Courier Candidates
 
 Retrieves active identity users holding the `COURIER` role who do not yet have an active operational profile in the delivery fleet. Used by the Dispatcher frontend to populate onboarding dropdown selections without requiring manual UUID entry.
@@ -282,7 +317,42 @@ Dispatcher approves and authorizes a new delivery reattempt for a parcel previou
 
 Transitions a courier between operational shift states (`ON_SHIFT`, `OFF_SHIFT`, `ON_BREAK`). Supports self-service toggling by couriers as well as administrative override by dispatchers/admins.
 
-- **Method / Path:** `POST /api/v1/courier/shift`
+- **Method / Path:** `GET /api/v1/courier/shift` (reads the authenticated courier's current shift status) & `POST /api/v1/courier/shift` (transitions shift status)
+
+---
+
+## 7. Reassign Courier (Before Pickup)
+
+Atomically cancels the active assignment for an `ASSIGNED` parcel and assigns it to another eligible courier in a single transaction.
+
+- **Method / Path:** `POST /api/v1/dispatch/assignments/{id}/reassign` (`{id}` is the parcel UUID)
+- **Auth Required:** Bearer JWT (`ADMIN`, `DISPATCHER`)
+- **Request Body:** `{ "courier_id": "<uuid>", "reason": "Courier vehicle breakdown" }`
+- **Success (`200 OK`):** Returns `{ "data": AssignmentResultDTO }`.
+- **Errors:** `409 INVALID_PARCEL_STATE` (if already `PICKED_UP` or later), `409 COURIER_NOT_ON_SHIFT` / `COURIER_CAPACITY_EXCEEDED`, `403 FORBIDDEN`.
+
+---
+
+## 8. List Courier Packages (Assigned, Delivering, Delivered, Cancelled)
+
+Returns courier metadata, per-category counts (`assigned`, `delivering`, `delivered`, `cancelled`, `total`), and paginated parcel history for a specific courier.
+
+- **Method / Path:** `GET /api/v1/dispatch/couriers/{id}/parcels`
+- **Auth Required:** Bearer JWT (`ADMIN`, `DISPATCHER`)
+- **Query Params:** `category` (`ALL` | `ASSIGNED` | `DELIVERING` | `DELIVERED` | `CANCELLED`), `q` (tracking #, recipient, or city), `page` (default `1`), `per_page` (default `20`, max `100`).
+- **Success (`200 OK`):** Returns `{ "data": { courier, summary, items, page, per_page, total_items } }`.
+- **Errors:** `400 INVALID_COMMAND` (invalid UUID or category), `403 FORBIDDEN`, `404 COURIER_NOT_FOUND`.
+
+---
+
+## 9. Parcel Participants & Actor Resolution
+
+Returns involved people for a parcel's journey view (`sender`, `merchant_name`, assigned `courier`, `assigned_by` dispatcher, and `actor_names` map for status history).
+
+- **Method / Path:** `GET /api/v1/dispatch/parcels/{id}/participants`
+- **Auth Required:** Bearer JWT (`ADMIN`, `DISPATCHER`)
+- **Success (`200 OK`):** Returns `{ "data": { parcel_id, sender, merchant_name, courier, assigned_by, assigned_at, actor_names } }`.
+- **Errors:** `400 INVALID_COMMAND`, `403 FORBIDDEN`, `404 PARCEL_NOT_FOUND`.
 - **Auth Required:** Bearer JWT (`COURIER`, `DISPATCHER`, `ADMIN`)
 
 ### Request Body

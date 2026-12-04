@@ -154,6 +154,9 @@ func (uc *BookMerchantParcelUseCase) Execute(ctx context.Context, cmd BookMercha
 		cmd.PickupAddress.ZoneID,
 		cmd.PickupAddress.Instructions,
 	)
+	if err == nil {
+		pickupAddr, err = pickupAddr.WithCoordinates(cmd.PickupAddress.Latitude, cmd.PickupAddress.Longitude)
+	}
 	if err != nil {
 		return BookParcelResult{}, fmt.Errorf("pickup address: %w", err)
 	}
@@ -168,6 +171,9 @@ func (uc *BookMerchantParcelUseCase) Execute(ctx context.Context, cmd BookMercha
 		cmd.DropoffAddress.ZoneID,
 		cmd.DropoffAddress.Instructions,
 	)
+	if err == nil {
+		dropoffAddr, err = dropoffAddr.WithCoordinates(cmd.DropoffAddress.Latitude, cmd.DropoffAddress.Longitude)
+	}
 	if err != nil {
 		return BookParcelResult{}, fmt.Errorf("dropoff address: %w", err)
 	}

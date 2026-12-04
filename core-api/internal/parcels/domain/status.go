@@ -82,7 +82,7 @@ func ValidateTransition(from, to ParcelStatus, attemptCount int) error {
 		}
 
 	case StatusAssigned:
-		if to == StatusPickedUp || to == StatusOutForDelivery {
+		if to == StatusCreated || to == StatusPickedUp || to == StatusOutForDelivery {
 			return nil
 		}
 
@@ -102,7 +102,7 @@ func ValidateTransition(from, to ParcelStatus, attemptCount int) error {
 		}
 
 	case StatusAttemptFailed:
-		if to == StatusOutForDelivery {
+		if to == StatusAssigned || to == StatusOutForDelivery {
 			if attemptCount >= MaxDeliveryAttempts {
 				return ErrMaxDeliveryAttemptsExceeded
 			}

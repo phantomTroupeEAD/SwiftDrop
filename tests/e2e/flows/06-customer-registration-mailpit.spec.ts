@@ -75,26 +75,7 @@ test.describe('Flow 6: Customer Registration & Real Email OTP (Mailpit)', () => 
     await page.locator(testId(SELECTORS.AUTH.REGISTER_SUBMIT_BTN)).click();
 
     // -------------------------------------------------------------------------
-    // 6. Verify Account Created Confirmation Screen
-    // -------------------------------------------------------------------------
-    await expect(page.getByText('Account created')).toBeVisible({ timeout: 10000 });
-    await expect(page.getByText('Your SwiftDrop account is ready. Sign in with your email and password.')).toBeVisible();
-
-    // -------------------------------------------------------------------------
-    // 7. Click Continue to Sign In
-    // -------------------------------------------------------------------------
-    await page.getByRole('button', { name: /Continue to Sign in/i }).click();
-    await expect(page).toHaveURL(/\/auth\/login/, { timeout: 10000 });
-
-    // -------------------------------------------------------------------------
-    // 8. Sign In with Newly Created Customer Account
-    // -------------------------------------------------------------------------
-    await page.locator(testId(SELECTORS.AUTH.INPUT_EMAIL)).fill(testEmail);
-    await page.locator(testId(SELECTORS.AUTH.INPUT_PASSWORD)).fill(testPassword);
-    await page.locator(testId(SELECTORS.AUTH.BTN_LOGIN)).click();
-
-    // -------------------------------------------------------------------------
-    // 9. Verify Entry to Customer Portal Dashboard
+    // 6. Verify Automatic Session & Direct Entry to Customer Portal Dashboard
     // -------------------------------------------------------------------------
     await expect(page).toHaveURL(/\/dashboard/, { timeout: 10000 });
     await expect(page.getByRole('button', { name: /Sign out/i })).toBeVisible({ timeout: 10000 });

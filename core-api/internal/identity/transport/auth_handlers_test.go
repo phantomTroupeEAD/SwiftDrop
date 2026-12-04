@@ -6,6 +6,7 @@ import (
 	"encoding/json"
 	"net/http"
 	"net/http/httptest"
+	"strings"
 	"testing"
 
 	"github.com/swiftdrop/core-api/internal/identity/application"
@@ -233,7 +234,10 @@ func TestRegister(t *testing.T) {
 
 		var res struct {
 			Data struct {
-				User struct {
+				AccessToken string `json:"access_token"`
+				TokenType   string `json:"token_type"`
+				ExpiresIn   int    `json:"expires_in"`
+				User        struct {
 					Email         string      `json:"email"`
 					Role          domain.Role `json:"role"`
 					EmailVerified bool        `json:"email_verified"`
@@ -246,6 +250,18 @@ func TestRegister(t *testing.T) {
 			t.Fatalf("Failed to decode response: %v", err)
 		}
 
+		if res.Data.AccessToken == "" {
+			t.Error("Expected non-empty access_token on registration")
+		}
+		if res.Data.TokenType != "Bearer" {
+			t.Errorf("Expected token_type Bearer, got %q", res.Data.TokenType)
+		}
+		if res.Data.ExpiresIn <= 0 {
+			t.Errorf("Expected positive expires_in, got %d", res.Data.ExpiresIn)
+		}
+		if !strings.Contains(rec.Header().Get("Set-Cookie"), "swiftdrop_refresh_token=") {
+			t.Error("Expected swiftdrop_refresh_token Set-Cookie header on registration")
+		}
 		if res.Data.User.Email != email {
 			t.Errorf("Email mismatch: got %s", res.Data.User.Email)
 		}
