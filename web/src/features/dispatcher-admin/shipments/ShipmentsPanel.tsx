@@ -255,7 +255,7 @@ export const ShipmentsPanel: React.FC<ShipmentsPanelProps> = ({ token, onNotice 
   const totalPages = data ? Math.max(1, Math.ceil(data.total / pageSize)) : 1;
 
   return (
-    <div className="space-y-6">
+    <div className="min-w-0 space-y-6">
       {error && (
         <Banner
           tone="err"
@@ -275,7 +275,7 @@ export const ShipmentsPanel: React.FC<ShipmentsPanelProps> = ({ token, onNotice 
       )}
 
       {/* Unified Shipments Card */}
-      <Card className="rounded-xl border-border">
+      <Card className="min-w-0 rounded-xl border-border">
         <CardHeader className="space-y-4 border-b border-border-subtle pb-4">
           <div className="flex flex-wrap items-center justify-between gap-3">
             <div>
@@ -376,7 +376,7 @@ export const ShipmentsPanel: React.FC<ShipmentsPanelProps> = ({ token, onNotice 
                   setPageSize(Number(e.target.value));
                   setPage(1);
                 }}
-                className="h-9 w-auto text-xs"
+                className="h-9 min-h-0 w-auto text-xs"
               >
                 <option value="20">20 / page</option>
                 <option value="50">50 / page</option>
@@ -458,13 +458,13 @@ export const ShipmentsPanel: React.FC<ShipmentsPanelProps> = ({ token, onNotice 
               <Table>
                 <TableHeader>
                   <TableRow>
-                    <TableHead>Tracking #</TableHead>
-                    <TableHead>Status</TableHead>
-                    <TableHead>Route (Origin &rarr; Destination)</TableHead>
-                    <TableHead>Recipient</TableHead>
-                    <TableHead>Service & Fee</TableHead>
-                    <TableHead>Created</TableHead>
-                    <TableHead className="text-right">Action</TableHead>
+                    <TableHead className="px-3">Tracking #</TableHead>
+                    <TableHead className="px-3">Status</TableHead>
+                    <TableHead className="px-3">Route</TableHead>
+                    <TableHead className="px-3">Recipient</TableHead>
+                    <TableHead className="px-3">Fee</TableHead>
+                    <TableHead className="px-3">Created</TableHead>
+                    <TableHead className="px-3 text-right">Action</TableHead>
                   </TableRow>
                 </TableHeader>
                 <TableBody>
@@ -478,15 +478,15 @@ export const ShipmentsPanel: React.FC<ShipmentsPanelProps> = ({ token, onNotice 
                     })
                     .map((parcel) => (
                     <TableRow key={parcel.id}>
-                      <TableCell className="font-mono text-xs font-semibold tabular-nums text-text">
+                      <TableCell className="px-3 font-mono text-xs font-semibold tabular-nums text-text">
                         {parcel.tracking_number}
                       </TableCell>
-                      <TableCell>
+                      <TableCell className="px-3">
                         <Badge variant={STATUS_VARIANT[parcel.status] ?? 'neutral'}>
                           {humanizeStatus(parcel.status)}
                         </Badge>
                       </TableCell>
-                      <TableCell>
+                      <TableCell className="px-3">
                         <div className="text-xs space-y-0.5">
                           <div className="flex items-center gap-1 text-text font-medium">
                             <span>{parcel.origin_zone_id}</span>
@@ -500,13 +500,13 @@ export const ShipmentsPanel: React.FC<ShipmentsPanelProps> = ({ token, onNotice 
                           </div>
                         </div>
                       </TableCell>
-                      <TableCell>
+                      <TableCell className="px-3">
                         <div className="text-xs space-y-0.5">
                           <div className="font-medium text-text">{parcel.recipient_name}</div>
                           <div className="text-text-muted tabular-nums">{parcel.recipient_phone}</div>
                         </div>
                       </TableCell>
-                      <TableCell>
+                      <TableCell className="px-3">
                         <div className="text-xs space-y-0.5">
                           <div className="font-medium text-text">{parcel.service_level}</div>
                           <div className="text-text-muted tabular-nums">
@@ -514,11 +514,11 @@ export const ShipmentsPanel: React.FC<ShipmentsPanelProps> = ({ token, onNotice 
                           </div>
                         </div>
                       </TableCell>
-                      <TableCell className="text-xs text-text-muted whitespace-nowrap tabular-nums">
+                      <TableCell className="px-3 text-xs text-text-muted whitespace-nowrap tabular-nums">
                         {formatWhen(parcel.created_at)}
                       </TableCell>
-                      <TableCell className="text-right">
-                        <div className="flex items-center justify-end gap-2">
+                      <TableCell className="px-3 text-right">
+                        <div className="flex items-center justify-end gap-1.5">
                           {parcel.status === 'ASSIGNED' && (
                             <Button
                               variant="outline"
@@ -537,7 +537,7 @@ export const ShipmentsPanel: React.FC<ShipmentsPanelProps> = ({ token, onNotice 
                             onClick={() => void handleOpenJourney(parcel)}
                           >
                             <Eye size={14} aria-hidden="true" />
-                            <span>View Journey</span>
+                            <span>Journey</span>
                           </Button>
                         </div>
                       </TableCell>

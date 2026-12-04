@@ -4,6 +4,7 @@ import { Hammer, ShieldAlert } from 'lucide-react';
 import { useAuth } from '@/app/providers/AuthContext';
 import { Button } from '@/shared/components/ui/button';
 import { Card, CardContent, CardDescription, CardTitle } from '@/shared/components/ui/card';
+import { AdminOverviewPanel } from '../admin-console/AdminOverviewPanel';
 import { AuditLogPanel } from '../admin-console/AuditLogPanel';
 import { SettingsPanel } from '../admin-console/SettingsPanel';
 import { UsersPanel } from '../admin-console/UsersPanel';
@@ -28,8 +29,8 @@ const noop = () => undefined;
 
 function PageHeader({ title, description }: { title: string; description: string }) {
   return (
-    <div className="grid gap-1.5">
-      <h1 className="text-3xl font-bold tracking-tight">{title}</h1>
+    <div className="grid gap-1">
+      <h1 className="font-display text-2xl font-semibold tracking-tight text-text">{title}</h1>
       <p className="text-sm text-text-muted">{description}</p>
     </div>
   );
@@ -57,6 +58,17 @@ function navItem(id: string) {
   const item = OPS_NAV.find((n) => n.id === id);
   if (!item) throw new Error(`Unknown ops page ${id}`);
   return item;
+}
+
+export function AdminOverviewPage() {
+  const { accessToken } = useAuth();
+  const item = navItem('overview');
+  return (
+    <>
+      <PageHeader title={item.title} description={item.description} />
+      <AdminOverviewPanel token={accessToken} />
+    </>
+  );
 }
 
 export function ZonesPage() {

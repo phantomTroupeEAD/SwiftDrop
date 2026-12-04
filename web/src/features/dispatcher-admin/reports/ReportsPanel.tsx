@@ -49,7 +49,7 @@ function Stat({ label, value, testId }: { label: string; value: string; testId: 
   return (
     <div className="grid gap-1 rounded-md border border-border bg-surface-subtle p-4">
       <span className="text-xs text-text-muted">{label}</span>
-      <span className="font-mono text-2xl font-bold tabular-nums" data-testid={testId}>
+      <span className="font-mono text-2xl font-semibold tabular-nums" data-testid={testId}>
         {value}
       </span>
     </div>
@@ -106,7 +106,7 @@ export const ReportsPanel: React.FC<ReportsPanelProps> = ({ token }) => {
       <CardHeader className="flex-row flex-wrap items-start justify-between gap-3 space-y-0">
         <div className="grid gap-1.5">
           <CardTitle id="reports-title">Deliveries per day</CardTitle>
-          <CardDescription>Delivered, failed and returned parcels for a period. Days are Sri Lanka days and both ends are included.</CardDescription>
+          <CardDescription>Delivered, failed, and returned parcels for a date range (Sri Lanka time)</CardDescription>
         </div>
         <Button
           type="button"

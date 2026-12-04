@@ -280,6 +280,7 @@ export const FleetPanel: React.FC<FleetPanelProps> = ({ token, canListUsers, onN
             </div>
           ) : (
             !error && (
+              <div className="max-h-96 overflow-auto">
               <Table aria-label="Couriers" data-testid="fleet-table" className="min-w-max">
                 <TableHeader>
                   <TableRow>
@@ -335,7 +336,7 @@ export const FleetPanel: React.FC<FleetPanelProps> = ({ token, canListUsers, onN
                                       e.target.value as 'ON_SHIFT' | 'OFF_SHIFT' | 'ON_BREAK',
                                     )
                                   }
-                                  className="h-8 w-auto text-xs font-medium"
+                                  className="h-8 min-h-0 w-auto text-xs font-medium"
                                 >
                                   <option value="ON_SHIFT">On shift</option>
                                   <option value="ON_BREAK">On break</option>
@@ -368,6 +369,7 @@ export const FleetPanel: React.FC<FleetPanelProps> = ({ token, canListUsers, onN
                       })}
                 </TableBody>
               </Table>
+              </div>
             )
           )}
 

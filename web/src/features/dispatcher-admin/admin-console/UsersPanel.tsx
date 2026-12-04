@@ -1,5 +1,5 @@
 import React, { useCallback, useEffect, useMemo, useState } from 'react';
-import { ChevronLeft, ChevronRight, Plus, RefreshCw, Search } from 'lucide-react';
+import { ChevronLeft, ChevronRight, Download, Plus, RefreshCw, Search } from 'lucide-react';
 import { EmptyStateVector } from '@/shared/components/vectors/TransitVectors';
 import { Badge } from '@/shared/components/ui/badge';
 import { Button } from '@/shared/components/ui/button';
@@ -14,6 +14,7 @@ import type { Role, User } from '@/shared/types/auth';
 import { ApiError } from '../api';
 import { listZoneOptions, onboardCourier, type VehicleType, type ZoneOption } from '../fleet/fleetApi';
 import { changeUserRole, createUser, deleteUser, listUsers, setUserStatus } from './consoleApi';
+import { downloadCsv } from './csvExport';
 import { AdminDialog, Banner, Busy, FieldError, FieldHint } from './ui';
 
 const PER_PAGE_CHOICES = ['10', '20', '50', '100'];
@@ -42,11 +43,13 @@ function displayName(u: User): string {
 export const UsersPanel: React.FC<UsersPanelProps> = ({ token, currentUserId, onNotice, onChanged }) => {
   const [users, setUsers] = useState<User[]>([]);
   const [total, setTotal] = useState(0);
+  const [roleCounts, setRoleCounts] = useState<{ all: number; dispatcher: number; courier: number; merchant: number } | null>(null);
   const [page, setPage] = useState(1);
   const [perPage, setPerPage] = useState(20);
   const [loading, setLoading] = useState(true);
   const [loadError, setLoadError] = useState<ApiError | null>(null);
   const [roleFilter, setRoleFilter] = useState<Role | 'ALL'>('ALL');
+  const [statusFilter, setStatusFilter] = useState<'ALL' | 'ACTIVE' | 'SUSPENDED'>('ALL');
   const [query, setQuery] = useState('');
   const [roleUser, setRoleUser] = useState<User | null>(null);
   const [suspendUser, setSuspendUser] = useState<User | null>(null);
@@ -59,9 +62,21 @@ export const UsersPanel: React.FC<UsersPanelProps> = ({ token, currentUserId, on
     setLoading(true);
     setLoadError(null);
     try {
-      const res = await listUsers(token, roleFilter === 'ALL' ? undefined : roleFilter, perPage, (page - 1) * perPage);
+      const [res, allRes, dispRes, courRes, merchRes] = await Promise.all([
+        listUsers(token, roleFilter === 'ALL' ? undefined : roleFilter, perPage, (page - 1) * perPage),
+        listUsers(token, undefined, 1, 0),
+        listUsers(token, 'DISPATCHER', 1, 0),
+        listUsers(token, 'COURIER', 1, 0),
+        listUsers(token, 'MERCHANT', 1, 0),
+      ]);
       setUsers(res.users);
       setTotal(res.total);
+      setRoleCounts({
+        all: allRes.total,
+        dispatcher: dispRes.total,
+        courier: courRes.total,
+        merchant: merchRes.total,
+      });
     } catch (err) {
       setLoadError(err instanceof ApiError ? err : new ApiError(0, 'UNKNOWN', "Couldn't load users. Try again."));
     } finally {
@@ -75,13 +90,18 @@ export const UsersPanel: React.FC<UsersPanelProps> = ({ token, currentUserId, on
 
   const visible = useMemo(() => {
     const q = query.trim().toLowerCase();
-    if (!q) return users;
-    return users.filter((u) => displayName(u).toLowerCase().includes(q) || u.email.toLowerCase().includes(q) || u.id.toLowerCase().includes(q));
-  }, [users, query]);
+    return users.filter((u) => {
+      if (statusFilter === 'ACTIVE' && u.status === 'SUSPENDED') return false;
+      if (statusFilter === 'SUSPENDED' && u.status !== 'SUSPENDED') return false;
+      if (!q) return true;
+      return displayName(u).toLowerCase().includes(q) || u.email.toLowerCase().includes(q) || u.id.toLowerCase().includes(q);
+    });
+  }, [users, query, statusFilter]);
 
-  const filtered = roleFilter !== 'ALL' || query.trim() !== '';
+  const filtered = roleFilter !== 'ALL' || statusFilter !== 'ALL' || query.trim() !== '';
   const resetFilters = () => {
     setRoleFilter('ALL');
+    setStatusFilter('ALL');
     setQuery('');
     setPage(1);
   };
@@ -104,13 +124,62 @@ export const UsersPanel: React.FC<UsersPanelProps> = ({ token, currentUserId, on
   const showEmpty = !loading && !loadError && visible.length === 0;
 
   return (
+    <div className="grid gap-5">
+      <div className="grid gap-4 sm:grid-cols-2 lg:grid-cols-4">
+        {[
+          { key: 'ALL' as const, label: 'All accounts', value: roleCounts?.all ?? total },
+          { key: 'DISPATCHER' as const, label: 'Dispatchers', value: roleCounts?.dispatcher ?? 0 },
+          { key: 'COURIER' as const, label: 'Couriers', value: roleCounts?.courier ?? 0 },
+          { key: 'MERCHANT' as const, label: 'Merchants', value: roleCounts?.merchant ?? 0 },
+        ].map((tile) => {
+          const active = roleFilter === tile.key;
+          return (
+            <Button
+              key={tile.key}
+              type="button"
+              variant="outline"
+              onClick={() => {
+                setRoleFilter(tile.key);
+                setPage(1);
+              }}
+              className={`h-auto flex-col items-start justify-start rounded-lg p-4 text-left font-normal shadow-none transition-colors ${
+                active ? 'border-primary bg-surface ring-1 ring-primary' : 'border-border bg-surface hover:bg-surface-subtle'
+              }`}
+            >
+              <div className="text-xs font-medium text-text-muted">{tile.label}</div>
+              <div className="mt-1 font-mono text-2xl font-semibold tabular-nums text-text">
+                {roleCounts ? tile.value : '—'}
+              </div>
+            </Button>
+          );
+        })}
+      </div>
+
     <Card role="region" aria-labelledby="users-title">
       <CardHeader className="flex-row flex-wrap items-start justify-between gap-3 space-y-0">
         <div className="grid gap-1.5">
           <CardTitle id="users-title">Users and access</CardTitle>
-          <CardDescription>Find an account, change its role, or suspend it.</CardDescription>
+          <CardDescription>Manage user accounts, roles, and access</CardDescription>
         </div>
         <div className="flex items-center gap-2">
+          {visible.length > 0 && (
+            <Button
+              type="button"
+              variant="outline"
+              size="sm"
+              className="gap-1.5"
+              onClick={() =>
+                downloadCsv(
+                  'swiftdrop-users.csv',
+                  ['ID', 'Name', 'Email', 'Role', 'Status', 'Tenant ID'],
+                  visible.map((u) => [u.id, displayName(u), u.email, u.role, u.status, u.tenant_id ?? '']),
+                )
+              }
+            >
+              <Download size={14} strokeWidth={1.5} aria-hidden="true" />
+              <span className="hidden sm:inline">Export CSV</span>
+            </Button>
+          )}
           <Button
             type="button"
             variant="outline"
@@ -120,20 +189,20 @@ export const UsersPanel: React.FC<UsersPanelProps> = ({ token, currentUserId, on
             aria-label="Refresh users"
             title="Refresh users"
           >
-            <RefreshCw className={loading ? 'animate-spin' : undefined} aria-hidden="true" />
+            <RefreshCw size={15} strokeWidth={1.5} className={loading ? 'animate-spin' : undefined} aria-hidden="true" />
           </Button>
           <Button type="button" onClick={() => setCreating(true)} data-testid="admin-users-add-btn">
-            <Plus aria-hidden="true" /> Add user
+            <Plus size={15} strokeWidth={1.5} aria-hidden="true" /> Add user
           </Button>
         </div>
       </CardHeader>
 
       <CardContent className="grid gap-4">
-        <div className="grid gap-4 sm:grid-cols-3">
+        <div className="grid gap-4 sm:grid-cols-4">
           <div className="grid gap-1.5 sm:col-span-2">
             <Label htmlFor="users-search">Search this page</Label>
             <div className="relative">
-              <Search size={15} strokeWidth={2} className="absolute left-3 top-1/2 -translate-y-1/2 text-text-muted" aria-hidden="true" />
+              <Search size={15} strokeWidth={1.5} className="absolute left-3 top-1/2 -translate-y-1/2 text-text-muted" aria-hidden="true" />
               <Input
                 id="users-search"
                 data-testid="admin-users-search"
@@ -166,6 +235,19 @@ export const UsersPanel: React.FC<UsersPanelProps> = ({ token, currentUserId, on
                     {r}
                   </SelectItem>
                 ))}
+              </SelectContent>
+            </Select>
+          </div>
+          <div className="grid gap-1.5">
+            <Label htmlFor="users-status">Status</Label>
+            <Select value={statusFilter} onValueChange={(v) => setStatusFilter(v as 'ALL' | 'ACTIVE' | 'SUSPENDED')}>
+              <SelectTrigger id="users-status">
+                <SelectValue />
+              </SelectTrigger>
+              <SelectContent>
+                <SelectItem value="ALL">All statuses</SelectItem>
+                <SelectItem value="ACTIVE">Active</SelectItem>
+                <SelectItem value="SUSPENDED">Suspended</SelectItem>
               </SelectContent>
             </Select>
           </div>
@@ -333,8 +415,8 @@ export const UsersPanel: React.FC<UsersPanelProps> = ({ token, currentUserId, on
         {!loadError && total > 0 && (
           <div className="flex flex-wrap items-center justify-between gap-3 text-sm text-text-muted">
             <span className="tabular-nums" data-testid="admin-users-summary">
-              {`Showing ${(page - 1) * perPage + 1}–${(page - 1) * perPage + users.length} of ${total} ${roleFilter === 'ALL' ? '' : 'matching '}${total === 1 ? 'user' : 'users'} · page ${page} of ${Math.max(Math.ceil(total / perPage), 1)}`}
-              {query.trim() ? ` · ${visible.length} match${visible.length === 1 ? '' : 'es'} your search on this page` : ''}
+              {`Showing ${(page - 1) * perPage + 1}–${(page - 1) * perPage + users.length} of ${total} ${roleFilter === 'ALL' ? '' : 'matching '}${total === 1 ? 'user' : 'users'} (Page ${page} of ${Math.max(Math.ceil(total / perPage), 1)})`}
+              {query.trim() ? ` — ${visible.length} matching on this page` : ''}
             </span>
             <div className="flex flex-wrap items-center gap-3">
               <div className="flex items-center gap-2">
@@ -362,10 +444,10 @@ export const UsersPanel: React.FC<UsersPanelProps> = ({ token, currentUserId, on
               </div>
               <div className="flex items-center gap-2">
                 <Button type="button" variant="outline" size="sm" className="touch:min-h-[44px]" onClick={() => setPage((p) => Math.max(p - 1, 1))} disabled={loading || page <= 1} data-testid="admin-users-prev-btn">
-                  <ChevronLeft aria-hidden="true" /> Previous
+                  <ChevronLeft size={14} strokeWidth={1.5} aria-hidden="true" /> Previous
                 </Button>
                 <Button type="button" variant="outline" size="sm" className="touch:min-h-[44px]" onClick={() => setPage((p) => p + 1)} disabled={loading || page * perPage >= total} data-testid="admin-users-next-btn">
-                  Next <ChevronRight aria-hidden="true" />
+                  Next <ChevronRight size={14} strokeWidth={1.5} aria-hidden="true" />
                 </Button>
               </div>
             </div>
@@ -432,6 +514,7 @@ export const UsersPanel: React.FC<UsersPanelProps> = ({ token, currentUserId, on
         />
       )}
     </Card>
+    </div>
   );
 };
 
@@ -468,7 +551,7 @@ const RoleDialog: React.FC<RoleDialogProps> = ({ user, token, onClose, onSaved }
   };
 
   return (
-    <AdminDialog title="Change role" description={`${displayName(user)} · ${user.email}`} onClose={onClose} busy={saving} testId="admin-user-role-dialog">
+    <AdminDialog title="Change role" description={`${displayName(user)} (${user.email})`} onClose={onClose} busy={saving} testId="admin-user-role-dialog">
       <form onSubmit={submit} noValidate>
         <div className="grid gap-4 px-5 py-5">
           {error && (
@@ -572,7 +655,7 @@ const SuspendDialog: React.FC<{ user: User; token: string | null; onClose: () =>
           </Banner>
         )}
         <p className="text-sm text-text-muted">
-          {displayName(user)} · role {user.role}
+          {displayName(user)} ({user.role})
         </p>
       </div>
       <DialogFooter>
@@ -624,7 +707,7 @@ const DeleteDialog: React.FC<{ user: User; token: string | null; onClose: () => 
           </Banner>
         )}
         <p className="text-sm text-text-muted">
-          {displayName(user)} · role {user.role}
+          {displayName(user)} ({user.role})
         </p>
       </div>
       <DialogFooter>

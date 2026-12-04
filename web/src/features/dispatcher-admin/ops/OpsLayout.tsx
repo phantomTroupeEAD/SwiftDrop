@@ -22,6 +22,7 @@ import { useBodyRole } from '../admin-console/useBodyRole';
 import { ForbiddenPage } from './OpsPages';
 import { OpsCommandPalette } from './OpsCommandPalette';
 import { getBoard } from '../dispatch/dispatchApi';
+import { listMerchants } from '../merchants/merchantsApi';
 import { homePathFor, isOpsRole, itemForPath, navFor, type OpsGroup, type OpsNavItem, type OpsRole } from './opsNav';
 import { useSessionKeepAlive } from './useSessionKeepAlive';
 
@@ -30,7 +31,7 @@ import { useSessionKeepAlive } from './useSessionKeepAlive';
 // Sessions: the access token stays in memory (AuthContext) and is renewed through the HttpOnly
 // refresh cookie before it expires; if the renewal fails the user goes back to sign-in.
 
-const GROUPS: OpsGroup[] = ['Operations', 'Administration'];
+const GROUPS: OpsGroup[] = ['Overview', 'Operations', 'Administration'];
 
 function OpsSidebarNav({
   role,
@@ -56,12 +57,12 @@ function OpsSidebarNav({
       <Link
         to={homePathFor(role)}
         onClick={onNavigate}
-        className="flex items-center gap-2.5 px-2 font-display text-lg font-semibold tracking-tight text-chrome-foreground"
+        className="flex items-center gap-2.5 px-2 font-display text-lg font-semibold tracking-tight text-text"
       >
-        <SwiftDropLogoMark className="border border-chrome-line" />
+        <SwiftDropLogoMark className="border border-border" />
         <span>SwiftDrop</span>
       </Link>
-      <span className="mx-2 self-start rounded-sm border border-chrome-line px-2 py-1 font-mono text-xs font-medium tracking-wide text-chrome-accent">
+      <span className="mx-2 self-start rounded-full border border-border bg-surface-subtle px-2.5 py-0.5 text-xs font-medium text-text-muted">
         {role === 'ADMIN' ? 'Admin' : 'Dispatcher'}
       </span>
       <nav aria-label={ariaLabel} data-testid={navTestId} className="grid gap-5">
@@ -70,7 +71,9 @@ function OpsSidebarNav({
           if (rows.length === 0) return null;
           return (
             <div key={group} className="grid gap-1">
-              <p className="px-3 pb-1 font-mono text-xs font-medium tracking-wide text-chrome-muted">{group}</p>
+              {group !== 'Overview' && (
+                <p className="px-3 pb-1 text-xs font-medium tracking-wide text-text-subtle">{group}</p>
+              )}
               {rows.map((item) => {
                 const active = isActive(item);
                 return (
@@ -81,17 +84,17 @@ function OpsSidebarNav({
                     aria-current={active ? 'page' : undefined}
                     data-testid={`${testIdPrefix}-${item.id}`}
                     className={cn(
-                      'tp-press flex min-h-11 items-center gap-2.5 rounded-sm px-3 py-2 text-sm font-medium transition-colors',
+                      'tp-press flex min-h-10 items-center gap-2.5 rounded-md px-3 py-2 text-sm font-medium transition-colors',
                       active
-                        ? 'bg-canvas text-text'
-                        : 'text-chrome-muted hover:bg-chrome-hover hover:text-chrome-foreground',
+                        ? 'bg-primary-tint font-semibold text-primary'
+                        : 'text-text-muted hover:bg-surface-subtle hover:text-text',
                     )}
                   >
                     <item.icon size={16} strokeWidth={1.5} aria-hidden="true" />
                     <span className="flex-1 truncate">{item.label}</span>
                     {badges?.[item.id] ? (
                       <Badge
-                        variant={item.id === 'failed-deliveries' ? 'warning' : 'neutral'}
+                        variant={item.id === 'failed-deliveries' || item.id === 'merchants' ? 'warning' : 'neutral'}
                         showDot={false}
                         className="font-mono text-xs tabular-nums"
                       >
@@ -130,10 +133,21 @@ export const OpsLayout: React.FC = () => {
     queryFn: () => getBoard(accessToken),
   });
 
+  const pendingMerchantsQuery = useQuery({
+    queryKey: ['ops-sidebar-pending-merchants', accessToken],
+    enabled: Boolean(accessToken && isAuthenticated && user?.role === 'ADMIN'),
+    staleTime: 30_000,
+    refetchInterval: 45_000,
+    retry: false,
+    queryFn: () => listMerchants(accessToken, 'PENDING', 1, 1),
+  });
+
   const sidebarBadges: Partial<Record<string, number>> = {
     dispatch: boardBadgeQuery.data?.parcels.length || undefined,
     'failed-deliveries':
       boardBadgeQuery.data?.parcels.filter((p) => p.status === 'ATTEMPT_FAILED').length || undefined,
+    merchants:
+      user?.role === 'ADMIN' ? pendingMerchantsQuery.data?.meta.total_items || undefined : undefined,
   };
 
   // Close mobile drawer on route navigation
@@ -195,7 +209,7 @@ export const OpsLayout: React.FC = () => {
 
   return (
     <div data-role={role} className="flex min-h-screen bg-canvas text-sm text-text">
-      <aside className="hidden w-60 shrink-0 flex-col gap-6 border-r border-chrome-line bg-chrome px-3 py-5 text-chrome-foreground lg:flex">
+      <aside className="hidden w-60 shrink-0 flex-col gap-5 border-r border-border bg-surface px-3 py-5 text-text lg:sticky lg:top-0 lg:flex lg:h-screen lg:overflow-y-auto">
         <OpsSidebarNav
           role={role}
           items={items}
@@ -209,7 +223,7 @@ export const OpsLayout: React.FC = () => {
 
       <Dialog open={drawerOpen} onOpenChange={setDrawerOpen}>
         <DialogContent
-          className="fixed inset-y-0 left-0 top-0 flex h-full w-72 max-w-xs translate-x-0 translate-y-0 flex-col gap-5 overflow-y-auto rounded-none rounded-r-lg border-y-0 border-l-0 border-r border-chrome-line bg-chrome p-4 text-chrome-foreground"
+          className="fixed inset-y-0 left-0 top-0 flex h-full w-72 max-w-xs translate-x-0 translate-y-0 flex-col gap-5 overflow-y-auto rounded-none rounded-r-lg border-y-0 border-l-0 border-r border-border bg-surface p-4 text-text"
           data-testid="ops-mobile-drawer"
         >
           <DialogHeader className="sr-only">
@@ -241,7 +255,7 @@ export const OpsLayout: React.FC = () => {
                   data-testid="ops-menu-btn"
                   aria-label="Open menu"
                 >
-                  <Menu size={16} strokeWidth={1.75} aria-hidden="true" />
+                  <Menu size={16} strokeWidth={1.5} aria-hidden="true" />
                   <span>Menu</span>
                 </Button>
               </div>
@@ -254,7 +268,7 @@ export const OpsLayout: React.FC = () => {
               </Link>
               <nav aria-label="Breadcrumb" className="hidden items-center gap-1.5 text-xs text-text-muted sm:flex">
                 <span>Ops</span>
-                <ChevronRight size={14} strokeWidth={1.75} aria-hidden="true" />
+                <ChevronRight size={14} strokeWidth={1.5} aria-hidden="true" />
                 <span className="font-medium text-text">{current?.label ?? 'Workspace'}</span>
               </nav>
               <Badge variant="secondary" data-testid="ops-role-badge">
@@ -290,7 +304,7 @@ export const OpsLayout: React.FC = () => {
                 <span className="relative grid size-4 place-items-center" aria-hidden="true">
                   <Sun
                     size={16}
-                    strokeWidth={1.75}
+                    strokeWidth={1.5}
                     className={
                       isDark
                         ? 'rotate-0 scale-100 opacity-100 transition-[transform,opacity] duration-200'
@@ -299,7 +313,7 @@ export const OpsLayout: React.FC = () => {
                   />
                   <Moon
                     size={16}
-                    strokeWidth={1.75}
+                    strokeWidth={1.5}
                     className={
                       !isDark
                         ? 'rotate-0 scale-100 opacity-100 transition-[transform,opacity] duration-200'
@@ -320,7 +334,7 @@ export const OpsLayout: React.FC = () => {
                 onClick={endSession}
                 data-testid="ops-signout-btn"
               >
-                <LogOut size={15} strokeWidth={1.75} aria-hidden="true" />
+                <LogOut size={15} strokeWidth={1.5} aria-hidden="true" />
                 <span className="hidden sm:inline">Sign out</span>
               </Button>
             </div>
@@ -328,7 +342,7 @@ export const OpsLayout: React.FC = () => {
         </header>
 
         <main className="min-w-0 flex-1 px-4 py-5 sm:px-8 sm:py-8 lg:px-10">
-          <div className="tp-fade-up mx-auto grid w-full max-w-screen-2xl gap-5">{blocked ? <ForbiddenPage /> : <Outlet />}</div>
+          <div className="tp-fade-up mx-auto grid w-full min-w-0 max-w-screen-2xl gap-5">{blocked ? <ForbiddenPage /> : <Outlet />}</div>
         </main>
       </div>
 

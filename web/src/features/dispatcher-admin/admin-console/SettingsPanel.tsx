@@ -1,5 +1,6 @@
-import React, { useCallback, useEffect, useState } from 'react';
-import { RefreshCw } from 'lucide-react';
+import React, { useCallback, useEffect, useMemo, useState } from 'react';
+import { Link } from 'react-router-dom';
+import { History, RefreshCw, Search } from 'lucide-react';
 import { EmptyStateVector } from '@/shared/components/vectors/TransitVectors';
 import { Badge } from '@/shared/components/ui/badge';
 import { Button } from '@/shared/components/ui/button';
@@ -27,6 +28,7 @@ interface SettingsPanelProps {
 
 export const SettingsPanel: React.FC<SettingsPanelProps> = ({ token, onNotice, onChanged }) => {
   const [settings, setSettings] = useState<Setting[]>([]);
+  const [query, setQuery] = useState('');
   const [loading, setLoading] = useState(true);
   const [loadError, setLoadError] = useState<ApiError | null>(null);
   const [editing, setEditing] = useState<Setting | null>(null);
@@ -47,14 +49,27 @@ export const SettingsPanel: React.FC<SettingsPanelProps> = ({ token, onNotice, o
     void load();
   }, [load]);
 
-  const showEmpty = !loading && !loadError && settings.length === 0;
+  const visibleSettings = useMemo(() => {
+    const q = query.trim().toLowerCase();
+    if (!q) return settings;
+    return settings.filter((s) => {
+      const rule = ruleFor(s.key);
+      return (
+        s.key.toLowerCase().includes(q) ||
+        s.description.toLowerCase().includes(q) ||
+        (rule?.label ?? '').toLowerCase().includes(q)
+      );
+    });
+  }, [settings, query]);
+
+  const showEmpty = !loading && !loadError && visibleSettings.length === 0;
 
   return (
     <Card role="region" aria-labelledby="settings-title">
       <CardHeader className="flex-row flex-wrap items-start justify-between gap-3 space-y-0">
         <div className="grid gap-1.5">
           <CardTitle id="settings-title">System settings</CardTitle>
-          <CardDescription>Values the platform reads at run time. Each change needs a reason and is kept in the audit log.</CardDescription>
+          <CardDescription>Platform defaults and operational limits</CardDescription>
         </div>
         <Button
           type="button"
@@ -65,11 +80,26 @@ export const SettingsPanel: React.FC<SettingsPanelProps> = ({ token, onNotice, o
           aria-label="Refresh settings"
           title="Refresh settings"
         >
-          <RefreshCw className={loading ? 'animate-spin' : undefined} aria-hidden="true" />
+          <RefreshCw size={15} strokeWidth={1.5} className={loading ? 'animate-spin' : undefined} aria-hidden="true" />
         </Button>
       </CardHeader>
 
       <CardContent className="grid gap-4">
+        <div className="grid gap-1.5 sm:max-w-sm">
+          <Label htmlFor="settings-search">Filter settings</Label>
+          <div className="relative">
+            <Search size={15} strokeWidth={1.5} className="absolute left-3 top-1/2 -translate-y-1/2 text-text-muted" aria-hidden="true" />
+            <Input
+              id="settings-search"
+              type="search"
+              className="pl-9"
+              value={query}
+              onChange={(e) => setQuery(e.target.value)}
+              placeholder="Setting name, key, or description"
+            />
+          </div>
+        </div>
+
         <p className="sr-only" role="status">
           {loading ? 'Loading settings…' : ''}
         </p>
@@ -92,9 +122,16 @@ export const SettingsPanel: React.FC<SettingsPanelProps> = ({ token, onNotice, o
 
         {showEmpty ? (
           <div className="flex flex-col items-center gap-2 rounded-md border border-border bg-surface-subtle px-4 py-10 text-center">
-            <EmptyStateVector variant="no-parcels" />
-            <CardTitle>No settings found</CardTitle>
-            <CardDescription>The settings list is empty. Run the database migrations, then refresh.</CardDescription>
+            <EmptyStateVector variant={query.trim() ? 'no-route-match' : 'no-parcels'} />
+            <CardTitle>{query.trim() ? 'No settings match your search' : 'No settings found'}</CardTitle>
+            <CardDescription>
+              {query.trim() ? 'Try another keyword or clear the search box.' : 'The settings list is empty. Run the database migrations, then refresh.'}
+            </CardDescription>
+            {query.trim() && (
+              <Button type="button" variant="outline" className="mt-2" onClick={() => setQuery('')}>
+                Clear search
+              </Button>
+            )}
           </div>
         ) : (
           <Table aria-label="System settings" data-testid="admin-settings-table" className="min-w-max">
@@ -125,7 +162,7 @@ export const SettingsPanel: React.FC<SettingsPanelProps> = ({ token, onNotice, o
                       </TableCell>
                     </TableRow>
                   ))
-                : settings.map((s) => {
+                : visibleSettings.map((s) => {
                     const rule = ruleFor(s.key);
                     return (
                       <TableRow key={s.key}>
@@ -138,21 +175,28 @@ export const SettingsPanel: React.FC<SettingsPanelProps> = ({ token, onNotice, o
                         <TableCell className="font-mono tabular-nums">{displayValue(s)}</TableCell>
                         <TableCell className="font-mono tabular-nums">{s.version}</TableCell>
                         <TableCell className="text-right">
-                          {rule ? (
-                            <Button
-                              type="button"
-                              variant="outline"
-                              size="sm"
-                              className="touch:min-h-[44px]"
-                              onClick={() => setEditing(s)}
-                              aria-label={`Change ${rule.label}`}
-                              data-testid="admin-setting-edit-btn"
-                            >
-                              Change value
+                          <div className="flex items-center justify-end gap-2">
+                            <Button asChild variant="ghost" size="sm" className="touch:min-h-[44px]" title="View audit history">
+                              <Link to={`/ops/audit?target_type=SETTING&target_id=${encodeURIComponent(s.key)}`}>
+                                <History size={14} strokeWidth={1.5} aria-hidden="true" />
+                              </Link>
                             </Button>
-                          ) : (
-                            <Badge variant="neutral">Read only</Badge>
-                          )}
+                            {rule ? (
+                              <Button
+                                type="button"
+                                variant="outline"
+                                size="sm"
+                                className="touch:min-h-[44px]"
+                                onClick={() => setEditing(s)}
+                                aria-label={`Change ${rule.label}`}
+                                data-testid="admin-setting-edit-btn"
+                              >
+                                Change value
+                              </Button>
+                            ) : (
+                              <Badge variant="neutral">Read only</Badge>
+                            )}
+                          </div>
                         </TableCell>
                       </TableRow>
                     );

@@ -24,10 +24,10 @@ const TONE_CLASS: Record<Tone, string> = {
 };
 
 const TONE_ICON: Record<Tone, React.ReactNode> = {
-  info: <Info size={15} strokeWidth={2} aria-hidden="true" />,
-  ok: <CheckCircle2 size={15} strokeWidth={2} aria-hidden="true" />,
-  attn: <TriangleAlert size={15} strokeWidth={2} aria-hidden="true" />,
-  err: <AlertCircle size={15} strokeWidth={2} aria-hidden="true" />,
+  info: <Info size={15} strokeWidth={1.5} aria-hidden="true" />,
+  ok: <CheckCircle2 size={15} strokeWidth={1.5} aria-hidden="true" />,
+  attn: <TriangleAlert size={15} strokeWidth={1.5} aria-hidden="true" />,
+  err: <AlertCircle size={15} strokeWidth={1.5} aria-hidden="true" />,
 };
 
 interface BannerProps {
@@ -59,7 +59,7 @@ export const Banner: React.FC<BannerProps> = ({ tone, children, reference, actio
 /** Spinner plus a visible verb, for a disabled Button while a request is pending. */
 export const Busy: React.FC<{ label: string }> = ({ label }) => (
   <>
-    <Loader2 size={15} strokeWidth={2} className="animate-spin" aria-hidden="true" />
+    <Loader2 size={15} strokeWidth={1.5} className="animate-spin" aria-hidden="true" />
     <span>{label}</span>
   </>
 );

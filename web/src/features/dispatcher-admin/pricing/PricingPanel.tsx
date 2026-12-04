@@ -1,15 +1,17 @@
 import React, { useCallback, useEffect, useMemo, useState } from 'react';
-import { ChevronLeft, ChevronRight, Plus, RefreshCw } from 'lucide-react';
+import { ChevronLeft, ChevronRight, Download, Plus, RefreshCw, Search } from 'lucide-react';
 import { EmptyStateVector } from '@/shared/components/vectors/TransitVectors';
 import { Badge } from '@/shared/components/ui/badge';
 import { Button } from '@/shared/components/ui/button';
 import { Card, CardContent, CardDescription, CardHeader, CardTitle } from '@/shared/components/ui/card';
+import { Input } from '@/shared/components/ui/input';
 import { Label } from '@/shared/components/ui/label';
 import { Select, SelectContent, SelectItem, SelectTrigger, SelectValue } from '@/shared/components/ui/select';
 import { Skeleton } from '@/shared/components/ui/skeleton';
 import { Table, TableBody, TableCell, TableHead, TableHeader, TableRow } from '@/shared/components/ui/table';
 import { ApiError } from '../api';
 import { Banner } from '../admin-console/ui';
+import { downloadCsv } from '../admin-console/csvExport';
 import { listZoneOptions, type ZoneOption } from '../fleet/fleetApi';
 import { DeactivateRuleModal } from './DeactivateRuleModal';
 import { PricingRuleFormModal, dayOf } from './PricingRuleFormModal';
@@ -42,6 +44,7 @@ export const PricingPanel: React.FC<PricingPanelProps> = ({ token, onNotice }) =
   const [origin, setOrigin] = useState(ANY);
   const [destination, setDestination] = useState(ANY);
   const [active, setActive] = useState('true');
+  const [query, setQuery] = useState('');
   const [page, setPage] = useState(1);
   const [perPage, setPerPage] = useState(20);
   const [loading, setLoading] = useState(true);
@@ -86,15 +89,27 @@ export const PricingPanel: React.FC<PricingPanelProps> = ({ token, onNotice }) =
   const label = (id: string) => zoneName.get(id) ?? id;
   const routeLabel = (r: PricingRule) => `${label(r.origin_zone_id)} to ${label(r.destination_zone_id)}`;
 
-  const filtered = origin !== ANY || destination !== ANY || active !== 'true';
+  const visibleRows = useMemo(() => {
+    const q = query.trim().toLowerCase();
+    if (!q) return rows;
+    return rows.filter(
+      (r) =>
+        routeLabel(r).toLowerCase().includes(q) ||
+        r.id.toLowerCase().includes(q) ||
+        formatLkr(r.base_fee_cents).toLowerCase().includes(q),
+    );
+  }, [rows, query, zoneName]);
+
+  const filtered = origin !== ANY || destination !== ANY || active !== 'true' || query.trim() !== '';
   const reset = () => {
     setOrigin(ANY);
     setDestination(ANY);
     setActive('true');
+    setQuery('');
     setPage(1);
   };
   const totalPages = Math.max(meta?.total_pages ?? 1, 1);
-  const showEmpty = !loading && !error && rows.length === 0;
+  const showEmpty = !loading && !error && visibleRows.length === 0;
   const first = meta && rows.length > 0 ? (meta.page - 1) * meta.per_page + 1 : 0;
   const last = first > 0 ? first + rows.length - 1 : 0;
 
@@ -136,41 +151,118 @@ export const PricingPanel: React.FC<PricingPanelProps> = ({ token, onNotice }) =
     <>
       {sample && (
         <Banner tone="attn" testId="pricing-sample-banner">
-          Sample data. The pricing rules service is not available yet, so this screen is using made-up rules that live only in this browser tab and reset when you reload. Nothing you change here reaches the real prices.
+          Sample data mode: changes stay in this browser tab until the pricing service is connected.
         </Banner>
       )}
 
       {!sample && !canWrite && !error && meta && (
         <Banner tone="info" testId="pricing-readonly-banner">
-          Read only. These are the live pricing rules, read from the server, and quotes already use them. The server can list rules but cannot yet add, change or deactivate them, so those buttons are hidden until it can.
+          Read-only view: live quotes use these rules, and editing is currently disabled by the server.
         </Banner>
       )}
+
+      <div className="grid gap-4 sm:grid-cols-2 lg:grid-cols-4">
+        {[
+          { key: 'true', label: 'Active rules', value: active === 'true' ? (meta?.total_items ?? rows.length) : rows.filter((r) => r.is_active).length, clickable: true },
+          { key: 'false', label: 'Inactive rules', value: active === 'false' ? (meta?.total_items ?? rows.length) : rows.filter((r) => !r.is_active).length, clickable: true },
+          { key: ANY, label: 'All rules', value: active === ANY ? (meta?.total_items ?? rows.length) : meta?.total_items ?? rows.length, clickable: true },
+          { key: 'ZONES', label: 'Delivery zones', value: zones.length, clickable: false },
+        ].map((tile) => {
+          const selected = tile.clickable && active === tile.key;
+          if (!tile.clickable) {
+            return (
+              <div key={tile.key} className="rounded-lg border border-border bg-surface p-4">
+                <div className="text-xs font-medium text-text-muted">{tile.label}</div>
+                <div className="mt-1 font-mono text-2xl font-semibold tabular-nums text-text">{tile.value}</div>
+              </div>
+            );
+          }
+          return (
+            <Button
+              key={tile.key}
+              type="button"
+              variant="outline"
+              onClick={() => {
+                setActive(tile.key);
+                setPage(1);
+              }}
+              className={`h-auto flex-col items-start justify-start rounded-lg p-4 text-left font-normal shadow-none transition-colors ${
+                selected ? 'border-primary bg-surface ring-1 ring-primary' : 'border-border bg-surface hover:bg-surface-subtle'
+              }`}
+            >
+              <div className="text-xs font-medium text-text-muted">{tile.label}</div>
+              <div className="mt-1 font-mono text-2xl font-semibold tabular-nums text-text">{tile.value}</div>
+            </Button>
+          );
+        })}
+      </div>
 
       <Card role="region" aria-labelledby="pricing-title">
         <CardHeader className="flex-row flex-wrap items-start justify-between gap-3 space-y-0">
           <div className="grid gap-1.5">
             <CardTitle id="pricing-title">Pricing rules</CardTitle>
-            <CardDescription>A base fee and a rate per kilogram for each route. The server uses these to work out every quote.</CardDescription>
+            <CardDescription>Base fee and per-kilogram rate for each route</CardDescription>
           </div>
           <div className="flex items-center gap-2">
+            {rows.length > 0 && (
+              <Button
+                type="button"
+                variant="outline"
+                size="sm"
+                className="gap-1.5"
+                onClick={() =>
+                  downloadCsv(
+                    'swiftdrop-pricing-rules.csv',
+                    ['ID', 'Route', 'Base fee (LKR)', 'Per kg (LKR)', 'Active', 'Effective from', 'Effective until', 'Version'],
+                    rows.map((r) => [
+                      r.id,
+                      routeLabel(r),
+                      formatLkr(r.base_fee_cents),
+                      formatLkr(r.per_kg_rate_cents),
+                      r.is_active ? 'Active' : 'Inactive',
+                      dayOf(r.effective_from),
+                      r.effective_until ? dayOf(r.effective_until) : '',
+                      r.version,
+                    ]),
+                  )
+                }
+              >
+                <Download size={14} strokeWidth={1.5} aria-hidden="true" />
+                <span className="hidden sm:inline">Export CSV</span>
+              </Button>
+            )}
             <Button type="button" variant="outline" size="icon" onClick={() => {
                 resetWritesProbe();
                 void load();
               }}
               disabled={loading}
               aria-label="Refresh pricing rules" title="Refresh pricing rules" data-testid="pricing-refresh-btn">
-              <RefreshCw className={loading ? 'animate-spin' : undefined} aria-hidden="true" />
+              <RefreshCw size={15} strokeWidth={1.5} className={loading ? 'animate-spin' : undefined} aria-hidden="true" />
             </Button>
             {canWrite && (
               <Button type="button" onClick={() => setEditing('new')} disabled={Boolean(error) && rows.length === 0 && !meta} data-testid="pricing-add-btn">
-                <Plus aria-hidden="true" /> Add rule
+                <Plus size={15} strokeWidth={1.5} aria-hidden="true" /> Add rule
               </Button>
             )}
           </div>
         </CardHeader>
 
         <CardContent className="grid gap-4">
-          <div role="group" aria-label="Pricing filters" data-testid="pricing-filters" className="grid gap-4 rounded-md border border-border bg-surface-subtle p-4 sm:grid-cols-2 lg:grid-cols-4 lg:items-end">
+          <div role="group" aria-label="Pricing filters" data-testid="pricing-filters" className="grid gap-3 sm:grid-cols-2 lg:grid-cols-5 lg:items-end">
+            <div className="grid content-start gap-1.5">
+              <Label htmlFor="pricing-search">Filter loaded rules</Label>
+              <div className="relative">
+                <Search size={15} strokeWidth={1.5} className="absolute left-3 top-1/2 -translate-y-1/2 text-text-muted" aria-hidden="true" />
+                <Input
+                  id="pricing-search"
+                  type="search"
+                  className="pl-9"
+                  value={query}
+                  onChange={(e) => setQuery(e.target.value)}
+                  placeholder="Zone, rule ID, or fee"
+                />
+              </div>
+            </div>
             <div className="grid content-start gap-1.5">
               <Label htmlFor="pricing-filter-origin">From zone</Label>
               {zoneSelect('pricing-filter-origin', 'pricing-filter-origin', origin, setOrigin, 'Any zone')}
@@ -278,14 +370,14 @@ export const PricingPanel: React.FC<PricingPanelProps> = ({ token, onNotice }) =
                           )}
                         </TableRow>
                       ))
-                    : rows.map((r) => (
+                    : visibleRows.map((r) => (
                         <TableRow key={`${r.id}-${r.version}`} data-testid="pricing-row">
                           <TableCell>
                             <div className="font-medium">{routeLabel(r)}</div>
                             <div className="mt-1 flex flex-wrap items-center gap-2">
                               <Badge variant={r.is_active ? 'success' : 'neutral'}>{r.is_active ? 'Active' : 'Inactive'}</Badge>
                               <span className="font-mono text-xs tabular-nums text-text-muted">
-                                {r.id} · version {r.version}
+                                {r.id} (v{r.version})
                               </span>
                             </div>
                           </TableCell>
@@ -320,7 +412,7 @@ export const PricingPanel: React.FC<PricingPanelProps> = ({ token, onNotice }) =
           {meta && !error && (
             <div className="flex flex-wrap items-center justify-between gap-3 text-sm text-text-muted">
               <span className="tabular-nums" data-testid="pricing-summary">
-                {meta.total_items === 0 ? (filtered ? 'No matching rules' : 'No rules') : `Showing ${first}–${last} of ${meta.total_items} ${filtered ? 'matching ' : ''}${meta.total_items === 1 ? 'rule' : 'rules'} · page ${meta.page} of ${totalPages}`}
+                {meta.total_items === 0 ? (filtered ? 'No matching rules' : 'No rules') : `Showing ${first}–${last} of ${meta.total_items} ${filtered ? 'matching ' : ''}${meta.total_items === 1 ? 'rule' : 'rules'} (Page ${meta.page} of ${totalPages})`}
               </span>
               <div className="flex flex-wrap items-center gap-3">
                 <div className="flex items-center gap-2">
@@ -348,10 +440,10 @@ export const PricingPanel: React.FC<PricingPanelProps> = ({ token, onNotice }) =
                 </div>
                 <div className="flex items-center gap-2">
                   <Button type="button" variant="outline" size="sm" className="touch:min-h-[44px]" onClick={() => setPage((p) => Math.max(p - 1, 1))} disabled={loading || page <= 1} data-testid="pricing-prev-btn">
-                    <ChevronLeft aria-hidden="true" /> Previous
+                    <ChevronLeft size={14} strokeWidth={1.5} aria-hidden="true" /> Previous
                   </Button>
                   <Button type="button" variant="outline" size="sm" className="touch:min-h-[44px]" onClick={() => setPage((p) => p + 1)} disabled={loading || page >= totalPages} data-testid="pricing-next-btn">
-                    Next <ChevronRight aria-hidden="true" />
+                    Next <ChevronRight size={14} strokeWidth={1.5} aria-hidden="true" />
                   </Button>
                 </div>
               </div>

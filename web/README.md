@@ -384,3 +384,9 @@ Implemented an authenticated in-web notification pipeline for all user consoles 
 - **Member 6** synchronously updates this document and [`web/API.md`](./API.md) whenever new customer or merchant routes, workflows, or views are introduced.
 - **Member 7** synchronously updates this document and [`web/API.md`](./API.md) whenever new dispatcher boards, courier mobile workflows, or admin views are added.
 - **Zero Drift:** Any change affecting routing, shared API contracts, or role guards must be documented here synchronously with code modifications.
+
+### Admin Portal UX Refinement (December 2026)
+- **Unified Entry & Overview (`/ops/overview`)**: Redirected `/admin/dashboard` to `/ops` (`homePathFor('ADMIN')` → `/ops/overview`). Added `AdminOverviewPanel` with a 4-tile clickable KPI strip (`Pending merchants`, `Active zones`, `Pricing rules`, `Accounts`), live attention queue, and recent audit changes. Added live `Pending merchants` sidebar badge in `OpsLayout` and Admin quick actions in `OpsCommandPalette` (`⌘K`).
+- **Merchants & Users (`MerchantsPanel`, `MerchantDetailPage`, `UsersPanel`)**: Added 4-tile clickable KPI strips, client-side search on loaded rows, URL `?status=` sync, CSV export via `csvExport.ts`, `1.5px` Lucide stroke alignment, and `View audit history` deep links on `MerchantDetailPage`.
+- **Delivery Zones & Pricing (`ZonesPanel`, `PricingPanel`, `zonesApi`)**: Added 4-tile KPI strips, zone search/status filters, live 5-digit postal code coverage checker (`GET /api/v1/zones?postal_code=...`), flattened pricing filter toolbar, CSV exports, and per-zone audit history links.
+- **Settings & Audit Log (`SettingsPanel`, `AuditLogPanel`)**: Simplified settings copy with per-setting audit history links; upgraded `AuditLogPanel` with URL query-parameter deep linking, quick target-type filter pills, Before/After changed-field diff view, and CSV export.

@@ -85,6 +85,7 @@ export const DispatchBoardPanel: React.FC<DispatchBoardPanelProps> = ({ token, o
 
   const [waitingSearch, setWaitingSearch] = useState('');
   const [activeSearch, setActiveSearch] = useState('');
+  const [courierSearch, setCourierSearch] = useState('');
   const [waitingFilter, setWaitingFilter] = useState<'all' | 'failed'>('all');
   const [selectedIds, setSelectedIds] = useState<string[]>([]);
   const [batchOpen, setBatchOpen] = useState(false);
@@ -194,6 +195,16 @@ export const DispatchBoardPanel: React.FC<DispatchBoardPanelProps> = ({ token, o
         .includes(q),
     );
   }, [assigned, activeSearch]);
+
+  const filteredCouriers = useMemo(() => {
+    const q = courierSearch.trim().toLowerCase();
+    if (!q) return couriers;
+    return couriers.filter((c) =>
+      `${c.courier_name ?? ''} ${c.employee_code ?? ''} ${zoneName.get(c.current_zone_id) ?? c.current_zone_id ?? ''} ${c.status}`
+        .toLowerCase()
+        .includes(q),
+    );
+  }, [couriers, courierSearch, zoneName]);
 
   const failedCount = useMemo(() => parcels.filter((p) => p.status === 'ATTEMPT_FAILED').length, [parcels]);
   const eligibleCouriers = useMemo(
@@ -517,7 +528,7 @@ export const DispatchBoardPanel: React.FC<DispatchBoardPanelProps> = ({ token, o
       )}
 
       {!blocked && (
-        <div className="grid gap-5 xl:grid-cols-5">
+        <div className="grid items-start gap-5 xl:grid-cols-5">
           {/* Waiting Parcels */}
           <Card className="min-w-0 rounded-xl border-border xl:col-span-3" role="region" aria-labelledby="dispatch-parcels-title">
             <CardHeader className="space-y-3">
@@ -575,11 +586,11 @@ export const DispatchBoardPanel: React.FC<DispatchBoardPanelProps> = ({ token, o
                   </CardDescription>
                 </div>
               ) : (
-                <div className="overflow-x-auto">
-                  <Table aria-label="Waiting parcels" data-testid="dispatch-parcels-table" className="min-w-max">
+                <div className="max-h-96 overflow-auto">
+                  <Table aria-label="Waiting parcels" data-testid="dispatch-parcels-table">
                     <TableHeader>
                       <TableRow>
-                        <TableHead className="w-10">
+                        <TableHead className="w-8 px-2">
                           <Checkbox
                             checked={allVisibleSelected}
                             onCheckedChange={(v) =>
@@ -588,10 +599,10 @@ export const DispatchBoardPanel: React.FC<DispatchBoardPanelProps> = ({ token, o
                             aria-label="Select all waiting parcels"
                           />
                         </TableHead>
-                        <TableHead>Parcel</TableHead>
-                        <TableHead>Deliver to</TableHead>
-                        <TableHead>Waiting</TableHead>
-                        <TableHead className="text-right">Action</TableHead>
+                        <TableHead className="px-2">Parcel</TableHead>
+                        <TableHead className="px-2">Deliver to</TableHead>
+                        <TableHead className="px-2">Waiting</TableHead>
+                        <TableHead className="px-2 text-right">Action</TableHead>
                       </TableRow>
                     </TableHeader>
                     <TableBody>
@@ -611,7 +622,7 @@ export const DispatchBoardPanel: React.FC<DispatchBoardPanelProps> = ({ token, o
                             const checked = selectedIds.includes(p.id);
                             return (
                               <TableRow key={p.id} data-testid="dispatch-parcel-row" className={failed ? 'bg-status-warning-bg/20' : undefined}>
-                                <TableCell>
+                                <TableCell className="px-2">
                                   <Checkbox
                                     checked={checked}
                                     onCheckedChange={(v) =>
@@ -622,17 +633,17 @@ export const DispatchBoardPanel: React.FC<DispatchBoardPanelProps> = ({ token, o
                                     aria-label={`Select parcel ${p.tracking_number}`}
                                   />
                                 </TableCell>
-                                <TableCell>
-                                  <div className="font-mono tabular-nums">{p.tracking_number}</div>
+                                <TableCell className="px-2">
+                                  <div className="font-mono text-xs tabular-nums">{p.tracking_number}</div>
                                   <Badge variant={failed ? 'warning' : 'neutral'} className="mt-1">
                                     {failed ? 'Attempt failed' : 'Waiting'}
                                   </Badge>
                                 </TableCell>
-                                <TableCell>
+                                <TableCell className="px-2">
                                   <div>{p.recipient_city || <span className="text-text-muted">Not recorded</span>}</div>
                                   <div className="font-mono text-xs tabular-nums text-text-muted">{p.weight_kg} kg</div>
                                 </TableCell>
-                                <TableCell className="whitespace-nowrap">
+                                <TableCell className="whitespace-nowrap px-2">
                                   <Badge
                                     variant={
                                       urgency === 'overdue'
@@ -646,15 +657,15 @@ export const DispatchBoardPanel: React.FC<DispatchBoardPanelProps> = ({ token, o
                                     {waitedFor(p.created_at, now)}
                                   </Badge>
                                 </TableCell>
-                                <TableCell className="text-right">
-                                  <div className="inline-flex items-center justify-end gap-1.5">
+                                <TableCell className="px-2 text-right">
+                                  <div className="inline-flex items-center justify-end gap-1">
                                     {bestFitCourier && (
                                       <Button
                                         type="button"
                                         size="sm"
                                         variant="secondary"
                                         disabled={quickAssignId === p.id}
-                                        className="gap-1 rounded-full px-3 text-xs tp-press"
+                                        className="gap-1 rounded-full px-2 text-xs tp-press"
                                         onClick={() => void handleQuickAssign(p, bestFitCourier)}
                                         title={`Quick assign to ${bestFitCourier.courier_name || bestFitCourier.employee_code}`}
                                       >
@@ -668,7 +679,7 @@ export const DispatchBoardPanel: React.FC<DispatchBoardPanelProps> = ({ token, o
                                       type="button"
                                       size="sm"
                                       variant={failed ? 'outline' : 'default'}
-                                      className="tp-press min-h-10 sm:min-h-8"
+                                      className="tp-press min-h-10 px-2 sm:min-h-8"
                                       onClick={() => setAssigning(p)}
                                       aria-label={`${failed ? 'Reassign' : 'Assign'} parcel ${p.tracking_number}`}
                                       data-testid="dispatch-assign-btn"
@@ -689,11 +700,37 @@ export const DispatchBoardPanel: React.FC<DispatchBoardPanelProps> = ({ token, o
 
           {/* Couriers Panel */}
           <Card className="min-w-0 rounded-xl border-border xl:col-span-2" role="region" aria-labelledby="dispatch-couriers-title">
-            <CardHeader className="space-y-0">
-              <CardTitle id="dispatch-couriers-title">Couriers</CardTitle>
-              <CardDescription data-testid="dispatch-couriers-summary">
-                {board ? `${couriers.length} ${couriers.length === 1 ? 'courier' : 'couriers'}, ${onShift} on shift` : 'Shift and workload'}
-              </CardDescription>
+            <CardHeader className="space-y-3">
+              <div>
+                <CardTitle id="dispatch-couriers-title">Couriers</CardTitle>
+                <CardDescription data-testid="dispatch-couriers-summary">
+                  {board ? `${couriers.length} ${couriers.length === 1 ? 'courier' : 'couriers'}, ${onShift} on shift` : 'Shift and workload'}
+                </CardDescription>
+              </div>
+              {couriers.length > 0 && (
+                <div className="relative">
+                  <Search className="pointer-events-none absolute left-3 top-1/2 size-4 -translate-y-1/2 text-text-subtle" strokeWidth={1.5} />
+                  <Input
+                    value={courierSearch}
+                    onChange={(e) => setCourierSearch(e.target.value)}
+                    placeholder="Search couriers by name, code, or zone"
+                    className="h-9 pl-9 pr-9 text-sm"
+                    aria-label="Search couriers"
+                  />
+                  {courierSearch && (
+                    <Button
+                      type="button"
+                      variant="ghost"
+                      size="icon"
+                      onClick={() => setCourierSearch('')}
+                      className="absolute right-1 top-1/2 size-7 -translate-y-1/2 rounded-full"
+                      aria-label="Clear courier search"
+                    >
+                      <X className="size-3.5" strokeWidth={1.5} />
+                    </Button>
+                  )}
+                </div>
+              )}
             </CardHeader>
             <CardContent className="grid gap-3">
               {board && couriers.length === 0 ? (
@@ -705,11 +742,19 @@ export const DispatchBoardPanel: React.FC<DispatchBoardPanelProps> = ({ token, o
                     <Link to="/ops/couriers">Go to Fleet</Link>
                   </Button>
                 </div>
+              ) : board && filteredCouriers.length === 0 ? (
+                <div className="flex flex-col items-center gap-2 rounded-xl border border-border bg-surface-subtle px-4 py-10 text-center">
+                  <CardTitle>No matching couriers</CardTitle>
+                  <CardDescription>Try another name, employee code, or zone.</CardDescription>
+                  <Button type="button" variant="outline" size="sm" className="mt-1" onClick={() => setCourierSearch('')}>
+                    Clear search
+                  </Button>
+                </div>
               ) : initialLoading || !board ? (
                 [0, 1, 2].map((i) => <Skeleton key={i} className="h-16" aria-hidden="true" />)
               ) : (
-                <ul className="divide-y divide-border-subtle" aria-label="Couriers" data-testid="dispatch-couriers">
-                  {couriers.map((c) => {
+                <ul className="max-h-96 divide-y divide-border-subtle overflow-y-auto pr-1" aria-label="Couriers" data-testid="dispatch-couriers">
+                  {filteredCouriers.map((c) => {
                     const known = c.active_count !== null;
                     const count = c.active_count ?? 0;
                     const ratio = known && c.max_capacity > 0 ? Math.min(1, count / c.max_capacity) : 0;
@@ -804,7 +849,7 @@ export const DispatchBoardPanel: React.FC<DispatchBoardPanelProps> = ({ token, o
                 </CardDescription>
               </div>
             ) : (
-              <div className="overflow-x-auto">
+              <div className="max-h-96 overflow-auto">
                 <Table aria-label="Active deliveries" data-testid="dispatch-active-table" className="min-w-max">
                   <TableHeader>
                     <TableRow>

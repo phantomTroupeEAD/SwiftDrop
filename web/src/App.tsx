@@ -8,7 +8,6 @@ import { LoginPage } from '@/features/auth/LoginPage';
 import { RegisterPage } from '@/features/auth/RegisterPage';
 import { ForgotPasswordPage } from '@/features/auth/ForgotPasswordPage';
 import { LandingPage } from '@/features/landing/LandingPage';
-import { AdminDashboard } from '@/features/dashboards/AdminDashboard';
 import { DispatcherDashboard } from '@/features/dashboards/DispatcherDashboard';
 import { CourierDashboard } from '@/features/dashboards/CourierDashboard';
 import { RoleHome } from '@/features/dashboards/RoleHome';
@@ -109,7 +108,7 @@ export const AppRoutes: React.FC = () => {
         path="/admin/dashboard"
         element={
           <ProtectedRoute role="ADMIN">
-            <AdminDashboard />
+            <Navigate to="/ops" replace />
           </ProtectedRoute>
         }
       />
