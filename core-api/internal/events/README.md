@@ -21,6 +21,19 @@ The `events` module provides the shared integration plumbing used by all Core AP
 - **Merchant Webhook Delivery History:** Tenant-isolated endpoints for merchants to inspect their webhook deliveries and per-attempt debug logs.
 - **Unified Swagger UI Registry (`swagger/`):** Pluggable, modular documentation registry hosting interactive Swagger UI documentation at `/swagger/` without external build tools.
 
+### Transactional Outbox & Monitoring Architecture
+
+```mermaid
+flowchart LR
+    Domains["Core API Domains<br/>(parcels · dispatch · delivery · merchants)"] -->|Write(ctx, tx, env)| Writer["events.PostgresOutboxWriter"]
+    Writer -->|Same *sql.Tx| Outbox[("outbox_events")]
+    Outbox -->|Polled by Singleton| Relay["services/messaging<br/>Outbox Relay"]
+    Relay --> MQ[["RabbitMQ Topic Exchange"]]
+    MQ --> Worker["services/messaging<br/>Event Worker"]
+    Worker --> Ledgers[("processed_events<br/>notification_deliveries<br/>webhook_deliveries")]
+    Ledgers -->|Read & Retry APIs| AdminAPI["events/transport<br/>(/admin/events/* · /merchant/webhook-deliveries)"]
+```
+
 ---
 
 ## 2. Business Invariants & Guarantees
@@ -198,7 +211,7 @@ All endpoints return uniform envelope responses:
 | `GET` | `/swagger/{module}/` | Public | Interactive Swagger UI client loaded for `{module}` |
 | `GET` | `/swagger/{module}/spec.json` | Public | Raw OpenAPI 3.0 specification JSON |
 
-For detailed payload schemas, query parameters, and example responses, see the co-located [`API.md`](file:///c:/Users/kesha/OneDrive/Documents/GitHub/SwiftDrop/core-api/internal/events/API.md).
+For detailed payload schemas, query parameters, and example responses, see the co-located [`API.md`](API.md).
 
 ---
 
@@ -208,7 +221,7 @@ The `swagger` package provides a standalone, zero-dependency Swagger UI document
 - Automatically serves the unified specification generated from code docstring annotations (`swaggo/swag`).
 - Serves interactive Swagger UI via official CDN assets (`swagger-ui-dist@5.18.2`) at `/swagger/`.
 - Raw unified OpenAPI specification served at `/swagger/spec.json`, `/swagger/swagger.json`, and `/api/v1/openapi.json`.
-- Developers update endpoints by annotating handlers and running `make swagger`. See [`docs/contracts/swagger-guide.md`](file:///c:/Users/kesha/OneDrive/Documents/GitHub/SwiftDrop/docs/contracts/swagger-guide.md).
+- Developers update endpoints by annotating handlers and running `make swagger`. See [`docs/contracts/swagger-guide.md`](../../../docs/contracts/swagger-guide.md).
 - Preserves pluggable modular spec fallback via `swagger.Register(name, specBytes)` for isolated module endpoints.
 
 ---
