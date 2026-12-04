@@ -187,8 +187,8 @@ test.describe('Master CQA: Every Button, Every Action & Strict RBAC Privileges M
       await expect(startRunBtn).toBeVisible();
       await startRunBtn.click();
 
-      // Verify status moves to OUT_FOR_DELIVERY
-      await expect(taskCard.getByText(/Out for delivery/i)).toBeVisible({ timeout: 6000 });
+      // Verify status moves to OUT_FOR_DELIVERY ("Delivering")
+      await expect(taskCard.getByText(/Delivering|Out for delivery/i)).toBeVisible({ timeout: 6000 });
 
       // Step F: Test Digital Signature POD Modal & Canvas
       const recordDeliveryBtn = taskCard.getByRole('button', { name: 'Delivered' });
@@ -260,7 +260,7 @@ test.describe('Master CQA: Every Button, Every Action & Strict RBAC Privileges M
 
       // Start delivery for Parcel 2
       await taskCard2.locator('[data-testid="courier-start-run"]').click();
-      await expect(taskCard2.getByText(/Out for delivery/i)).toBeVisible({ timeout: 6000 });
+      await expect(taskCard2.getByText(/Delivering|Out for delivery/i)).toBeVisible({ timeout: 6000 });
 
       // Click "Can't deliver"
       const reportFailureBtn = taskCard2.getByRole('button', { name: "Can't deliver" });
@@ -379,7 +379,7 @@ test.describe('Master CQA: Every Button, Every Action & Strict RBAC Privileges M
       const editSettingBtn = page.locator('[data-testid="admin-setting-edit-btn"]').first();
       if (await editSettingBtn.isVisible()) {
         await editSettingBtn.click();
-        await expect(page.getByText(/Reason for the change/i)).toBeVisible();
+        await expect(page.locator('[data-testid="admin-setting-reason-input"]')).toBeVisible();
         // Click Cancel to leave unchanged
         await page.getByRole('button', { name: 'Cancel' }).click();
       }
