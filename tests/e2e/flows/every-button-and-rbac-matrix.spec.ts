@@ -159,6 +159,10 @@ test.describe('Master CQA: Every Button, Every Action & Strict RBAC Privileges M
         await expect(endShiftBtn).toBeVisible({ timeout: 5000 });
       } else if (await endShiftBtn.isVisible()) {
         await endShiftBtn.click();
+        const confirmEndBtn = page.getByRole('dialog').getByRole('button', { name: 'End shift' });
+        if (await confirmEndBtn.isVisible({ timeout: 1000 }).catch(() => false)) {
+          await confirmEndBtn.click();
+        }
         await expect(startShiftBtn).toBeVisible({ timeout: 5000 });
         // Restore to ON_SHIFT
         await startShiftBtn.click();
@@ -211,7 +215,7 @@ test.describe('Master CQA: Every Button, Every Action & Strict RBAC Privileges M
       // Test validation: submitting without signature shows error
       const confirmBtn = podDialog.getByRole('button', { name: 'Confirm delivery' });
       await confirmBtn.click();
-      await expect(podDialog.getByText(/draw their signature/i)).toBeVisible();
+      await expect(podDialog.getByText(/sign in the pad/i)).toBeVisible();
 
       // Draw signature on Canvas (simulate mouse pointer events)
       const canvas = podDialog.locator('canvas');
