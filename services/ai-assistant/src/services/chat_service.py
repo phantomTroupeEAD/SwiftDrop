@@ -17,6 +17,7 @@ from src.domain.chat import (
     StreamChunkEvent,
     StreamEventType,
 )
+from src.domain.errors import AuthException, RateLimitException, UpstreamServiceException
 from src.llm import get_llm_client
 from src.llm.base import BaseLLMClient
 from src.llm.guardrails import sanitize_assistant_identity
@@ -136,6 +137,8 @@ class ChatService:
         context = self._build_execution_context(user=user, auth_token=auth_token)
 
         accumulated_reply = ""
+        errored = False
+        disconnected = False
 
         try:
             generator = self.llm_client.generate_reply_stream(
@@ -148,6 +151,7 @@ class ChatService:
             async for chunk in generator:
                 # EC-1: Check client disconnection mid-stream
                 if is_disconnected and await is_disconnected():
+                    disconnected = True
                     break
 
                 if chunk.event == StreamEventType.TOKEN:
@@ -156,18 +160,71 @@ class ChatService:
                     delta_clean = sanitize_assistant_identity(delta)
                     accumulated_reply += delta_clean
                     chunk.data["delta"] = delta_clean
+                elif chunk.event == StreamEventType.ERROR:
+                    errored = True
+                elif chunk.event == StreamEventType.DONE and not accumulated_reply.strip() and not errored:
+                    errored = True
+                    yield StreamChunkEvent(
+                        event=StreamEventType.ERROR,
+                        data={
+                            "code": "EMPTY_MODEL_RESPONSE",
+                            "message": "I couldn't generate a response for that request. Please try rephrasing or try again in a moment.",
+                        },
+                    ).to_sse_frame()
+                    return
 
                 yield chunk.to_sse_frame()
 
+            if not disconnected and not errored and not accumulated_reply.strip():
+                yield StreamChunkEvent(
+                    event=StreamEventType.ERROR,
+                    data={
+                        "code": "EMPTY_MODEL_RESPONSE",
+                        "message": "I couldn't generate a response for that request. Please try rephrasing or try again in a moment.",
+                    },
+                ).to_sse_frame()
+                return
+
+        except RateLimitException:
+            if not errored:
+                yield StreamChunkEvent(
+                    event=StreamEventType.ERROR,
+                    data={
+                        "code": "RATE_LIMIT_EXCEEDED",
+                        "message": "Too many requests right now. Please wait a moment and try again.",
+                    },
+                ).to_sse_frame()
+            return
+        except UpstreamServiceException:
+            if not errored:
+                yield StreamChunkEvent(
+                    event=StreamEventType.ERROR,
+                    data={
+                        "code": "UPSTREAM_SERVICE_UNAVAILABLE",
+                        "message": "The assistant service is temporarily unavailable. Please try again in a moment.",
+                    },
+                ).to_sse_frame()
+            return
+        except AuthException as exc:
+            if not errored:
+                yield StreamChunkEvent(
+                    event=StreamEventType.ERROR,
+                    data={
+                        "code": "UNAUTHORIZED",
+                        "message": exc.message,
+                    },
+                ).to_sse_frame()
+            return
         except Exception:
-            err_frame = StreamChunkEvent(
-                event=StreamEventType.ERROR,
-                data={
-                    "code": "INTERNAL_STREAM_ERROR",
-                    "message": "An error occurred during stream generation. Please try again.",
-                },
-            ).to_sse_frame()
-            yield err_frame
+            if not errored:
+                err_frame = StreamChunkEvent(
+                    event=StreamEventType.ERROR,
+                    data={
+                        "code": "INTERNAL_STREAM_ERROR",
+                        "message": "Something went wrong while generating a response. Please try again.",
+                    },
+                ).to_sse_frame()
+                yield err_frame
             return
 
         # 3. Atomically persist conversation turns into cache on successful stream

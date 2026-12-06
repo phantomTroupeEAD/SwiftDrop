@@ -27,7 +27,6 @@ import { Table, TableBody, TableCell, TableHead, TableHeader, TableRow } from '@
 import { EmptyStateVector } from '@/shared/components/vectors/TransitVectors';
 import { errorMessage } from '@/features/customer-merchant/portal/api';
 import { PortalFooter, PortalHeader, PortalStatus } from '@/features/customer-merchant/portal/PortalLayout';
-import { AssistantChat } from '@/features/customer-merchant/portal/AssistantChat';
 import { OrderDetailDialog } from '@/features/customer-merchant/portal/OrderDetailDialog';
 import {
   copyOrderTrackingUrl,
@@ -699,7 +698,6 @@ export function MerchantHome() {
       </main>
 
       <PortalFooter profile="merchant" />
-      {accessToken && <AssistantChat key={`${user.id}:${user.role}`} token={accessToken} role={user.role} />}
 
       {selected && (
         <OrderDetailDialog

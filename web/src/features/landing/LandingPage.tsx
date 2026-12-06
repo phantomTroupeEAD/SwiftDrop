@@ -18,7 +18,6 @@ import {
   type RouteProgressStage,
 } from '@/shared/components/vectors/TransitVectors';
 import { TransitNetworkCanvas } from '@/shared/components/vectors/TransitNetworkCanvas';
-import { AssistantChat } from '@/features/customer-merchant/portal/AssistantChat';
 import { useAuth } from '@/app/providers/AuthContext';
 
 const STAGE_OPTIONS: {
@@ -105,7 +104,7 @@ const CITIES = ['Colombo', 'Kandy', 'Galle', 'Negombo', 'Kurunegala', 'Matara'];
 
 export const LandingPage: React.FC = () => {
   const navigate = useNavigate();
-  const { accessToken, user, isAuthenticated, isRestoringSession, logout } = useAuth();
+  const { isAuthenticated, isRestoringSession, logout } = useAuth();
   const [trackingNumber, setTrackingNumber] = useState('');
   const [previewStage, setPreviewStage] = useState<RouteProgressStage>('out_for_delivery');
   const [activeStoryIndex, setActiveStoryIndex] = useState(0);
@@ -607,8 +606,6 @@ export const LandingPage: React.FC = () => {
           </div>
         </div>
       </footer>
-
-      <AssistantChat token={accessToken} role={user?.role ?? 'PUBLIC'} />
     </div>
   );
 };

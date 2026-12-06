@@ -109,12 +109,33 @@ function FormattedMessage({ text }: { text: string }) {
   );
 }
 
+function friendlyAssistantError(status?: number, code?: string, detail?: string): string {
+  if (status === 429 || code === 'RATE_LIMIT_EXCEEDED') {
+    return 'Too many requests right now. Please wait a moment and try again.';
+  }
+  if (status === 401 || status === 403 || code === 'UNAUTHORIZED') {
+    return 'Please sign in to your SwiftDrop account to continue.';
+  }
+  if (status === 400 || status === 422 || code === 'VALIDATION_ERROR') {
+    return detail || 'Please check your message and try again.';
+  }
+  if ((status && status >= 500) || code === 'UPSTREAM_SERVICE_UNAVAILABLE') {
+    return 'The assistant is temporarily unavailable. Please try again in a moment.';
+  }
+  if (code === 'EMPTY_MODEL_RESPONSE') {
+    return "I couldn't generate a response for that request. Please try rephrasing or try again in a moment.";
+  }
+  return detail || 'Something went wrong while contacting the assistant. Please try again.';
+}
+
 export function AssistantChat({
   token,
   role,
+  hidden = false,
 }: {
   token?: string | null;
   role?: string;
+  hidden?: boolean;
 }) {
   const [open, setOpen] = useState(false);
   const launcher = useRef<HTMLButtonElement>(null);
@@ -168,6 +189,19 @@ export function AssistantChat({
     };
     if (token) headers['Authorization'] = `Bearer ${token}`;
 
+    const history = turns
+      .flatMap(turn => [
+        ...(turn.prompt.trim() ? [{ role: 'user' as const, content: turn.prompt.trim() }] : []),
+        ...(turn.reply.trim() ? [{ role: 'assistant' as const, content: turn.reply.trim() }] : []),
+      ])
+      .slice(-10);
+
+    const requestBody = {
+      prompt,
+      conversation_id: conversation,
+      ...(history.length > 0 ? { history } : {}),
+    };
+
     try {
       // 1. Attempt SSE Streaming endpoint first for lively Apple HIG UX
       let streamResponse: Response | undefined;
@@ -175,7 +209,7 @@ export function AssistantChat({
         streamResponse = await fetch(apiBase + '/ai/chat/stream', {
           method: 'POST',
           headers,
-          body: JSON.stringify({ prompt, conversation_id: conversation }),
+          body: JSON.stringify(requestBody),
           signal: controller.signal,
         });
       } catch {
@@ -194,6 +228,7 @@ export function AssistantChat({
         let accumulatedReply = '';
         const accumulatedActions: AssistantAction[] = [];
         let nextConvId = conversation;
+        let currentEvent = 'message';
 
         let reading = true;
         while (reading) {
@@ -206,7 +241,6 @@ export function AssistantChat({
           const lines = buffer.split('\n');
           buffer = lines.pop() ?? '';
 
-          let currentEvent = 'message';
           for (const line of lines) {
             const trimmed = line.trim();
             if (!trimmed) {
@@ -217,31 +251,40 @@ export function AssistantChat({
               currentEvent = trimmed.slice(6).trim();
             } else if (trimmed.startsWith('data:')) {
               const dataStr = trimmed.slice(5).trim();
+              let data: Record<string, unknown> | null = null;
               try {
-                const data = JSON.parse(dataStr);
-                if (currentEvent === 'token') {
-                  if (typeof data.delta === 'string') {
-                    accumulatedReply += data.delta;
-                    setStreamingReply(accumulatedReply);
-                  }
-                } else if (currentEvent === 'tool_start') {
-                  setActiveTool(formatToolLabel(data.tool));
-                } else if (currentEvent === 'tool_end') {
-                  setActiveTool(null);
-                } else if (currentEvent === 'action_card') {
-                  if (data.action_type && data.target_url) {
-                    accumulatedActions.push(data);
-                  }
-                } else if (currentEvent === 'done') {
-                  if (data.conversation_id) nextConvId = data.conversation_id;
-                } else if (currentEvent === 'error') {
-                  throw new Error(data.message || 'Error occurred during streaming');
-                }
+                data = JSON.parse(dataStr) as Record<string, unknown>;
               } catch {
                 // Ignore ping or non-json framing lines
               }
+              if (!data) continue;
+
+              if (currentEvent === 'token') {
+                if (typeof data.delta === 'string') {
+                  accumulatedReply += data.delta;
+                  setStreamingReply(accumulatedReply);
+                }
+              } else if (currentEvent === 'tool_start') {
+                setActiveTool(formatToolLabel(typeof data.tool === 'string' ? data.tool : ''));
+              } else if (currentEvent === 'tool_end') {
+                setActiveTool(null);
+              } else if (currentEvent === 'action_card') {
+                if (typeof data.action_type === 'string' && typeof data.target_url === 'string') {
+                  accumulatedActions.push(data as unknown as AssistantAction);
+                }
+              } else if (currentEvent === 'done') {
+                if (typeof data.conversation_id === 'string') nextConvId = data.conversation_id;
+              } else if (currentEvent === 'error') {
+                const code = typeof data.code === 'string' ? data.code : undefined;
+                const msg = typeof data.message === 'string' ? data.message : undefined;
+                throw new Error(friendlyAssistantError(undefined, code, msg));
+              }
             }
           }
+        }
+
+        if (!accumulatedReply.trim()) {
+          throw new Error(friendlyAssistantError(undefined, 'EMPTY_MODEL_RESPONSE'));
         }
 
         if (accumulatedReply.startsWith('Unable to calculate shipping estimate:')) {
@@ -282,13 +325,31 @@ export function AssistantChat({
         return;
       }
 
+      // Surface non-OK streaming responses directly instead of retrying /ai/chat (except 404/405/501)
+      if (streamResponse && !streamResponse.ok && ![404, 405, 501].includes(streamResponse.status)) {
+        let code: string | undefined;
+        let detail: string | undefined;
+        try {
+          const errJson = (await streamResponse.json()) as {
+            error?: { code?: string; message?: string };
+            detail?: string;
+            message?: string;
+          };
+          code = errJson?.error?.code;
+          detail = errJson?.error?.message || errJson?.detail || errJson?.message;
+        } catch {
+          // Non-JSON error body
+        }
+        throw new Error(friendlyAssistantError(streamResponse.status, code, detail));
+      }
+
       // 2. Fallback to standard blocking /ai/chat (also preserves compatibility with test mocks)
       const response = await portalRequest<ChatResponse>('/ai/chat', {
         method: 'POST',
         token,
         signal: controller.signal,
         allowUnwrapped: true,
-        body: { prompt, conversation_id: conversation },
+        body: requestBody,
       });
 
       if (!response?.reply || !response.conversation_id) {
@@ -355,6 +416,10 @@ export function AssistantChat({
     launcher.current?.focus();
   }
 
+  if (hidden) return null;
+
+  const resolvedRole = role === 'MERCHANT' || role === 'CUSTOMER' ? role : 'PUBLIC';
+
   const roleContextLabel =
     role === 'MERCHANT'
       ? 'Merchant Portal'
@@ -368,6 +433,7 @@ export function AssistantChat({
         ref={launcher}
         type="button"
         variant="default"
+        data-role={resolvedRole}
         className="fixed bottom-5 right-4 z-30 min-h-11 rounded-full border border-border px-4 tp-press sm:right-6"
         aria-expanded={open}
         aria-controls={open ? 'assistant-chat' : undefined}
@@ -386,6 +452,7 @@ export function AssistantChat({
           id="assistant-chat"
           aria-labelledby="assistant-chat-title"
           data-testid="assistant-panel"
+          data-role={resolvedRole}
           onKeyDown={event => {
             if (event.key === 'Escape') close();
           }}

@@ -34,7 +34,6 @@ import {
   statusLabel,
 } from './api';
 import { PortalErrorMessage, PortalLayout, PortalStatus } from './PortalLayout';
-import { AssistantChat } from './AssistantChat';
 import { OfficialReceiptDialog, type ReceiptData } from './OfficialReceiptDialog';
 import {
   CourierDeliverySection,
@@ -691,7 +690,6 @@ export function TrackingPage({ privateView = false }: { privateView?: boolean })
         )}
       </div>
 
-      <AssistantChat token={token} role={user?.role} />
       {receipt && (
         <OfficialReceiptDialog
           open
