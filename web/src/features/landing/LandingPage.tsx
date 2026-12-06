@@ -105,7 +105,7 @@ const CITIES = ['Colombo', 'Kandy', 'Galle', 'Negombo', 'Kurunegala', 'Matara'];
 
 export const LandingPage: React.FC = () => {
   const navigate = useNavigate();
-  const { accessToken, user } = useAuth();
+  const { accessToken, user, isAuthenticated, isRestoringSession, logout } = useAuth();
   const [trackingNumber, setTrackingNumber] = useState('');
   const [previewStage, setPreviewStage] = useState<RouteProgressStage>('out_for_delivery');
   const [activeStoryIndex, setActiveStoryIndex] = useState(0);
@@ -240,9 +240,28 @@ export const LandingPage: React.FC = () => {
 
           <div className="flex items-center gap-2">
             <ThemeToggle />
-            <Button asChild variant="ghost" size="sm" className="hidden rounded-full sm:inline-flex tp-press">
-              <Link to="/auth/login">Sign in</Link>
-            </Button>
+            {!isRestoringSession && (
+              isAuthenticated ? (
+                <>
+                  <Button asChild variant="ghost" size="sm" className="hidden rounded-full sm:inline-flex tp-press">
+                    <Link to="/dashboard">Dashboard</Link>
+                  </Button>
+                  <Button
+                    type="button"
+                    variant="ghost"
+                    size="sm"
+                    onClick={logout}
+                    className="hidden rounded-full sm:inline-flex tp-press"
+                  >
+                    Sign out
+                  </Button>
+                </>
+              ) : (
+                <Button asChild variant="ghost" size="sm" className="hidden rounded-full sm:inline-flex tp-press">
+                  <Link to="/auth/login">Sign in</Link>
+                </Button>
+              )
+            )}
             <Button asChild size="sm" className="h-9 rounded-full px-4 tp-press">
               <Link to="/portal/book">Book a pickup</Link>
             </Button>
@@ -571,12 +590,20 @@ export const LandingPage: React.FC = () => {
             <Link to="/portal/book" className="hover:text-text">
               Book
             </Link>
-            <Link to="/auth/login" className="hover:text-text">
-              Sign in
-            </Link>
-            <Link to="/auth/register" className="hover:text-text">
-              Create account
-            </Link>
+            {isAuthenticated ? (
+              <Link to="/dashboard" className="hover:text-text">
+                Dashboard
+              </Link>
+            ) : (
+              <>
+                <Link to="/auth/login" className="hover:text-text">
+                  Sign in
+                </Link>
+                <Link to="/auth/register" className="hover:text-text">
+                  Create account
+                </Link>
+              </>
+            )}
           </div>
         </div>
       </footer>
