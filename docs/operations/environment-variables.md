@@ -126,6 +126,7 @@ React Single-Page Application (Vite build variables, prefixed with `VITE_`):
 | `VITE_API_GATEWAY_URL` | Alias for `VITE_API_BASE_URL`. | `http://localhost/api/v1` | **Yes** |
 | `VITE_TRACKING_SSE_URL` | URL for Server-Sent Events live tracking stream. | `/api/v1/tracking/public` | **Yes** |
 | `VITE_GOOGLE_CLIENT_ID`| Public Google OAuth Client ID for sign-in button. | `123456789-abc.apps...` | **Yes** |
+| `VITE_GOOGLE_MAPS_API_KEY` | Browser Google Maps key for the `LocationPicker` (Maps JavaScript, Places (New), Geocoding). Empty = map picker hidden. Production: repository variable `GOOGLE_MAPS_API_KEY`, passed as a build argument by `release-images.yml`. Restrict it in Google Cloud to HTTP referrers `https://swiftdrop.work/*` (+ `http://localhost:*/*` for dev) and those three APIs. | `AIza...` | **Yes** (public in the bundle) |
 | `VITE_APP_TITLE` | Application branding title in browser header. | `SwiftDrop Courier Logistics` | **Yes** |
 
 ---

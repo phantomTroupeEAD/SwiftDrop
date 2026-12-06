@@ -17,6 +17,17 @@ The `notifications` module manages in-app notifications delivered to authenticat
 - Batch mark-all-as-read operations scoped strictly to the authenticated caller.
 - Support for operational broadcast notifications targeting operations staff (e.g. `role:DISPATCHER`).
 
+### Event-to-Inbox Delivery Flow
+
+```mermaid
+flowchart LR
+    Core["Core API Domain TX<br/>(parcels / dispatch / delivery)"] -->|writes| Outbox[("outbox_events")]
+    Outbox -->|Outbox Relay| MQ[["RabbitMQ<br/>q.inapp.notifications"]]
+    MQ -->|Idempotent Worker| Table[("user_notifications<br/>(user_id / role:DISPATCHER)")]
+    Table -->|Keyset Cursor Query| API["GET /api/v1/notifications<br/>GET /unread-count<br/>PATCH /read"]
+    API --> UI["Web SPA Notification Bell<br/>& /notifications Inbox"]
+```
+
 ---
 
 ## 2. Domain Invariants & Business Rules

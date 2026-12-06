@@ -15,10 +15,20 @@ go test -v -count=1 ./...
 ```
 
 ### End-to-End Integration Tests (`INTEGRATION=1`)
-End-to-end integration tests execute full transactional lifecycles across PostgreSQL and RabbitMQ.
-1. Start local dependencies:
+End-to-end integration tests execute full transactional lifecycles across PostgreSQL and RabbitMQ:
+
+```mermaid
+flowchart LR
+    Test["go test ./tests/... (INTEGRATION=1)"] --> PG[("PostgreSQL 16")]
+    Test --> MQ[["RabbitMQ 3.13"]]
+    Test --> MockHook["Loopback HMAC<br/>Webhook Receiver"]
+    PG -->|Outbox Relay| MQ -->|Event Worker| MockHook
+```
+
+1. Start local dependencies (either standalone messaging compose or the root stack):
    ```bash
    docker compose -f docker-compose.dev.yml up -d
+   # or from repo root: docker compose -f deploy/docker-compose.yml up -d postgres rabbitmq mailpit
    ```
 2. Run with `INTEGRATION=1`:
    ```bash

@@ -24,32 +24,30 @@ The **SwiftDrop Cross-Module E2E Test Suite** (`tests/e2e/`) is the central qual
 
 ---
 
-## 2. System Architecture
+## 2. System Architecture & CI Execution Flow
 
+```mermaid
+flowchart TD
+    subgraph Runner ["Playwright Multi-Actor Runner (Isolated Browser Contexts)"]
+        C["Customer Portal<br/>1280×800"]
+        M["Merchant Portal<br/>1366×768"]
+        D["Dispatcher Board<br/>1440×900"]
+        P["Courier PWA<br/>Pixel 7 Touch + Offline IDB"]
+        A["Admin Console<br/>1440×900"]
+    end
+
+    GW["Traefik Edge Gateway (:80)"]
+    C & M & D & P & A --> GW
+    GW --> Core["Core API (:8080)<br/>PostgreSQL 16"]
+    GW --> Track["Tracking API (:8081)<br/>SSE + Redis"]
+    GW --> AI["AI Assistant (:8000)<br/>FastMCP"]
+    Core -->|Transactional Outbox| Relay["Outbox Relay"]
+    Relay --> MQ[["RabbitMQ"]]
+    MQ --> Worker["Event Worker"]
+    Worker -->|Signed HMAC Webhooks| Hook["mock-webhook (:9999)<br/>Examiner Dashboard"]
 ```
-                               CROSS-MODULE E2E TEST ARCHITECTURE
-                               
- ┌────────────────────────────────────────────────────────────────────────────────────────┐
- │                         Playwright Multi-Actor Test Runner                             │
- │                                                                                        │
- │  [Customer Portal]    [Merchant Portal]   [Dispatcher Board]  [Courier PWA]  [Admin]   │
- │   Desktop 1280x800     Desktop 1366x768    Desktop 1440x900    Pixel 7 (Touch)1440x900 │
- └─────────────┬─────────────────┬───────────────────┬──────────────────┬───────────┬─────┘
-               │                 │                   │                  │           │
-               ▼                 ▼                   ▼                  ▼           ▼
- ┌────────────────────────────────────────────────────────────────────────────────────────┐
- │                      Traefik Edge API Gateway & Ingress (:80)                          │
- └─────────────┬─────────────────────────────┬──────────────────────────────┬─────────────┘
-               │                             │                              │
-               ▼                             ▼                              ▼
-        [Core API: 8080]             [Tracking API: 8081]          [AI Assistant: 8000]
-      PostgreSQL Monolith            SSE Projection Streams        FastMCP Natural Language
-               │                                                            │
-               ▼ (Atomic Outbox Commit)                                     ▼ (Read-Only)
-        [Outbox Relay] ──► [RabbitMQ Bus] ──► [Event Worker] ──────► [mock-webhook:9999]
-                                                                     Multi-Tenant Receiver &
-                                                                     Visual Examiner Dashboard
-```
+
+> **CI Integration (`.github/workflows/e2e.yml`):** Every pull request runs the full live Docker Compose stack through **Schemathesis OpenAPI Contract Fuzzing**, **3-Tier Playwright E2E** (Master RBAC & Button Matrix, Core Flows, Resiliency/Offline PWA/Concurrency/Chaos DLQ), and **Cross-Engine Firefox & WebKit** verification.
 
 ---
 

@@ -7,14 +7,36 @@
 ---
 
 ## 1. Module Overview & Responsibilities
-The `dispatch` module governs operational logistics: managing active courier fleet capacity, dispatch board aggregation, and assigning/reassigning parcels to couriers.
+The `dispatch` module governs operational logistics: managing active courier fleet capacity, dispatch board aggregation, one-step courier onboarding, and assigning/reassigning parcels to couriers.
 
 ### Key Responsibilities:
-- Courier profiles, vehicle classifications, and active shift statuses.
+- Courier profiles, auto-sequenced employee codes (`courier_employee_code_seq`), vehicle classifications, and active shift statuses (`ON_SHIFT`, `OFF_SHIFT`, `ON_BREAK`).
 - Courier load/capacity tracking (maximum concurrent deliveries).
-- Dispatcher assignment, cancellation, and reattempt scheduling operations.
+- Dispatcher assignment, reassignment, cancellation, and ADR-004 reattempt scheduling operations.
 - Out-for-delivery milestone trigger in coordination with `internal/parcels`.
-- Dispatcher board query aggregation.
+- Dispatcher board query aggregation and per-courier parcel history inspection.
+
+### Dispatch Assignment & Concurrency Flow (AT-013)
+
+```mermaid
+sequenceDiagram
+    autonumber
+    actor Dispatcher as Dispatcher UI
+    participant HTTP as dispatch/transport
+    participant UC as AssignCourierUseCase
+    participant PG as PostgreSQL (couriers, courier_assignments)
+    participant Parcel as parcels.ParcelLifecycleService
+
+    Dispatcher->>HTTP: POST /api/v1/dispatch/assignments
+    HTTP->>UC: Execute(parcelID, courierID)
+    UC->>PG: BEGIN TX + SELECT courier FOR UPDATE
+    UC->>UC: Check ON_SHIFT & active_count < max_capacity
+    UC->>PG: INSERT courier_assignments (unique active parcel index)
+    UC->>Parcel: ExecuteTx(tx, CREATED/ATTEMPT_FAILED -> ASSIGNED)
+    Parcel->>PG: UPDATE parcels + INSERT parcel_status_history + INSERT outbox_events
+    UC->>PG: COMMIT TX
+    UC-->>HTTP: 201 Created (or 409 PARCEL_ALREADY_ASSIGNED on race)
+```
 
 ---
 
@@ -75,8 +97,8 @@ internal/dispatch/
 ---
 
 ## 4. Database Ownership
-- `couriers`: Courier ID, user ID reference (`users.id`), vehicle type, max capacity, active shift status, `current_zone_id` (`delivery_zones.id`). Migrated via `20261110000004_create_couriers.up.sql` (Canonical Sequence 000004).
-- `courier_assignments`: Courier ID, parcel ID, assigned by, status (`ACTIVE`, `COMPLETED`, `REASSIGNED`, `CANCELLED`), assigned at, ended at. Concurrency-guarded via partial unique index `idx_assignments_parcel_single_active`. Migrated via `20261110000005_create_dispatch_and_delivery.up.sql` (Canonical Sequence 000005).
+- `couriers`: Courier ID, user ID reference (`users.id`), auto-sequenced `employee_code` (`courier_employee_code_seq` via `20261126000001_courier_employee_code_seq.up.sql`), vehicle type, max capacity, active shift status, `current_zone_id` (`delivery_zones.id`). Migrated via `20261110000004_create_couriers.up.sql`.
+- `courier_assignments`: Courier ID, parcel ID, assigned by, status (`ACTIVE`, `COMPLETED`, `REASSIGNED`, `CANCELLED`), assigned at, ended at. Concurrency-guarded via partial unique index `idx_assignments_parcel_single_active`. Migrated via `20261110000005_create_dispatch_and_delivery.up.sql`.
 
 ---
 
