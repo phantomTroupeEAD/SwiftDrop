@@ -36,6 +36,7 @@ patches:
   # production serves swiftdrop.work. Same 11 routes in the same order as Member 7's ingressroutes.yaml,
   # only the Host() changes. These patches go by index: when a route is added or moved in the base,
   # update this list too, or a route keeps the example host and 404s in production.
+  # scripts/check-prod-routes.sh (run in CI) fails if any route still renders with swiftdrop.example.com.
   - target:
       kind: IngressRoute
       name: swiftdrop

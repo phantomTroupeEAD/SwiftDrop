@@ -203,6 +203,7 @@ Rotates the refresh token and mints a fresh JWT access token. Replay detection a
 - **Method / Path:** `POST /api/v1/auth/refresh`
 - **Auth Required:** Refresh Token Cookie (`swiftdrop_refresh_token`) or optional JSON body `{"refresh_token": "..."}`
 - **Success Response (`200 OK`):** Rotates cookie and returns fresh `access_token`.
+- **No session (`204 No Content`):** neither the cookie nor a body token was sent, so there is nothing to restore (signed-out visitor). The SPA calls this on every page load; 204 keeps the browser console clean.
 - **Error Responses:**
   - `401 Unauthorized`: `AUTH_TOKEN_REUSED` — Replay detected, family revoked.
   - `401 Unauthorized`: `AUTH_TOKEN_EXPIRED` — Session expired, re-login required.

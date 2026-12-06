@@ -217,12 +217,16 @@ export function TrackingPage({ privateView = false }: { privateView?: boolean })
       };
       stream.addEventListener('status_update', refreshOnUpdate);
       stream.addEventListener('tracking-update', refreshOnUpdate);
+      let hasOpened = false;
       stream.onopen = () => {
+        const reconnected = hasOpened || failures > 0;
+        hasOpened = true;
         failures = 0;
         setDegraded(false);
         window.clearInterval(poll);
         poll = undefined;
-        void refresh();
+        // The first connect follows a lookup we just made; only catch up after a reconnect.
+        if (reconnected) void refresh();
       };
       stream.onerror = () => {
         if (++failures >= 3 || stream?.readyState === EventSource.CLOSED) {
@@ -339,7 +343,7 @@ export function TrackingPage({ privateView = false }: { privateView?: boolean })
                 aria-label="Tracking number"
                 className="tp-input-bare h-11 border-0 bg-transparent pl-10 pr-9 font-mono text-sm tabular-nums shadow-none"
                 data-testid="tracking-search-input"
-                placeholder="Enter tracking number (SD-YYYYMMDD-XXXXX)"
+                placeholder="Enter tracking number (SD-YYYYMMDD-XXXXXX)"
               />
               {input && (
                 <Button

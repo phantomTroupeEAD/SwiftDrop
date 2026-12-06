@@ -78,3 +78,8 @@ go -C core-api test -v ./migrations/...
 INTEGRATION=1 TEST_DATABASE_URL="postgres://swiftdrop:swiftdrop_dev_password@localhost:5433/swiftdrop_db?sslmode=disable" \
   go -C core-api test -v -count=1 ./migrations/...
 ```
+
+### `20261206000001_grant_worker_user_notifications`
+- **Direction:** `20261206000001_grant_worker_user_notifications.up.sql` / `.down.sql`
+- **Why:** the event worker (`swiftdrop_worker`) inserts rows into `user_notifications` (in-app handler), but the table migration only granted `swiftdrop_app`. On Kubernetes the insert failed with `permission denied`, so no in-app notification was stored.
+- **Change:** `GRANT SELECT, INSERT, UPDATE ON user_notifications TO swiftdrop_worker`, guarded by a `pg_roles` check so local databases without the role still migrate. Down revokes the same.
