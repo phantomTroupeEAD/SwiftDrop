@@ -147,7 +147,7 @@ The following items are strictly **prohibited** from carriage, sortation, or sto
 | Capability / Area | Public Visitor (Signed Out) | Customer (`CUSTOMER`) | Merchant (`MERCHANT`) |
 | :--- | :--- | :--- | :--- |
 | **Landing & Public Tracking** | Browse `/`, search & track on `/track/:trackingNumber` | Full access | Full access |
-| **Account & Auth** | Sign in (`/auth/login`), Register (`/auth/register`), Reset password (`/auth/forgot-password`) | Signed in; redirected to `/dashboard` | Signed in; redirected to `/dashboard` |
+| **Account & Auth** | Sign in (`/auth/login`), Register (`/auth/register`), Account recovery (via "Forgot?" link on `/auth/login`) | Signed in; redirected to `/dashboard` | Signed in; redirected to `/dashboard` |
 | **Dashboard** | Redirects to `/auth/login` | Personal shipment overview (`/dashboard`) | Business KPIs, recent orders & profile (`/dashboard`) |
 | **Single Parcel Booking** | Redirects to `/auth/login` | 4-step booking wizard (`/portal/book` / `/customer/book`) with Google Maps pin/link picker & quote lock | **Retains full access** to `/portal/book` **plus** B2B single order (`/portal/merchants/new`) |
 | **Private Tracking & Receipts** | None | `/portal/tracking/:trackingNumber`, Customer Parcel Detail modal, **Official Receipt & Quotation** (HTML/Print PDF) | `/portal/tracking/:trackingNumber`, Order Detail modal, **4×6 QR Waybill Labels** |
@@ -161,21 +161,21 @@ The following items are strictly **prohibited** from carriage, sortation, or sto
 
 ---
 
-## 9. Public Pages, Sign-In, Registration & Password Recovery
+## 9. Public Pages, Sign-In, Registration & Account Recovery
 
 1. **Landing Page (`/`):**
    - Top navigation provides quick links to **Track** (`/track`), **Send** (`/portal/book`), **How it works** (`#how-it-works`), **Merchants** (`#merchants`), a Light/Dark **Theme toggle**, **Sign in** (`/auth/login`) when signed out, or **Dashboard** (`/dashboard`) + **Sign out** when signed in.
    - Includes a hero tracking search bar, interactive 4-stage preview (`Booked`, `In transit`, `Out for delivery`, `Delivered`), and quick CTAs for **Check rate and book** (`/portal/book`) and **Apply as a merchant** (`/portal/merchants/apply`).
 2. **Sign In (`/auth/login`):**
-   - Sign in with email and password (with password visibility toggle) or **Sign in with Google**.
+   - Sign in with email and your account credentials (with visibility toggle) or **Sign in with Google**.
    - If signing in with Google for the first time without a phone number on file, a quick **Progressive Onboarding** modal prompts for your mobile phone number and Terms & Privacy acceptance before entering `/dashboard`.
 3. **Create a Customer Account (`/auth/register`, aliases `/register`, `/portal/register`):**
    - 3-step verified registration:
      1. **Email:** Enter your email to receive a 6-digit verification OTP.
      2. **Verify:** Enter the 6-digit code (includes **Change** email and cooldown-protected **Resend**).
-     3. **Details:** Enter First name, Last name, Mobile phone (`+94`), Password, and accept Terms & Privacy. Signs you in automatically upon completion.
-4. **Forgot / Reset Password (`/auth/forgot-password`, alias `/forgot-password`):**
-   - 2-step OTP recovery: request a 6-digit reset code by email, enter the OTP (with **Resend code** cooldown) plus your new password and confirmation, then return to `/auth/login`.
+     3. **Details:** Enter First name, Last name, Mobile phone (`+94`), login credentials, and accept Terms & Privacy. Signs you in automatically upon completion.
+4. **Forgot / Account Recovery (via the recovery link on `/auth/login`):**
+   - 2-step OTP recovery: request a 6-digit reset code by email, enter the OTP (with **Resend code** cooldown) plus your new credentials and confirmation, then return to `/auth/login`.
 
 ---
 
