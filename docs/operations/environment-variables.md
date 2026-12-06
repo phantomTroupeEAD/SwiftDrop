@@ -89,7 +89,7 @@ Read-optimized public milestone and SSE projection service (HTTP Port `8081`, Pr
 | `SMTP_PORT` | SMTP server port (e.g. `1025` for Mailpit). | `1025` | No | No |
 | `SMTP_USER` | SMTP username. | `swiftdrop` | No | No |
 | `SMTP_PASSWORD` | SMTP password. | *(Password)* | No | **Yes** |
-| `SMTP_FROM` | Transactional sender email address. | `no-reply@swiftdrop.com` | No | No |
+| `SMTP_FROM` | Transactional sender email address. | `no-reply@swiftdrop.work` | No | No |
 | `SENDGRID_API_KEY` | Optional SendGrid API key for production transactional emails. | `SG.abc...` | If SendGrid | **Yes** |
 | `TWILIO_ACCOUNT_SID` | Optional Twilio Account SID for production transactional SMS. | `ACabc...` | If Twilio | **Yes** |
 | `TWILIO_AUTH_TOKEN` | Optional Twilio Auth Token. | `xyz...` | If Twilio | **Yes** |

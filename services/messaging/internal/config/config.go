@@ -187,7 +187,7 @@ func LoadConfig(defaultProbePort int) (*Config, error) {
 		SMTPSecurity:               smtpSecurity,
 		SMTPUsername:               getEnv("SMTP_USERNAME", ""),
 		SMTPPassword:               getEnv("SMTP_PASSWORD", ""),
-		SMTPFromEmail:              getEnv("SMTP_FROM_EMAIL", "notifications@swiftdrop.io"),
+		SMTPFromEmail:              getEnv("SMTP_FROM_EMAIL", "notifications@swiftdrop.work"),
 		SMTPFromName:               getEnv("SMTP_FROM_NAME", "SwiftDrop Deliveries"),
 		ProbePort:                  probePort,
 		SwaggerEnabled:             swaggerEnabled,

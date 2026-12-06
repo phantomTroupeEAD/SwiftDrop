@@ -135,7 +135,7 @@ export function formatLkr(amountMinor?: number, currency = 'LKR'): string {
 }
 
 export function copyOrderTrackingUrl(trackingNumber: string): Promise<void> {
-  const origin = typeof window !== 'undefined' ? window.location.origin : 'https://swiftdrop.lk';
+  const origin = typeof window !== 'undefined' ? window.location.origin : 'https://swiftdrop.work';
   const url = `${origin}/track/${encodeURIComponent(trackingNumber)}`;
   return navigator.clipboard.writeText(url);
 }

@@ -25,7 +25,7 @@ data:
   SMTP_HOST: "mail.swiftdrop.internal"
   SMTP_PORT: "587"
   SMTP_SECURITY: "starttls"
-  SMTP_FROM_EMAIL: "notifications@swiftdrop.com"
+  SMTP_FROM_EMAIL: "notifications@swiftdrop.work"
   SMTP_FROM_NAME: "SwiftDrop Courier"
 
 ---
@@ -69,6 +69,6 @@ stringData:
   WEBHOOK_SECRET_ENCRYPTION_KEY: "MDEyMzQ1Njc4OTAxMjM0NTY3ODkwMTIzNDU2Nzg5MDE="
   # Fallbacks for zero-downtime rotation (optional): "1=old_hex_key_32bytes"
   WEBHOOK_SECRET_ENCRYPTION_KEY_FALLBACKS: ""
-  SMTP_USERNAME: "notifications@swiftdrop.com"
+  SMTP_USERNAME: "notifications@swiftdrop.work"
   SMTP_PASSWORD: "REPLACE_WITH_SMTP_PASSWORD"
 

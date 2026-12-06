@@ -19,7 +19,7 @@ export type ParcelQrPayloadInput = {
 };
 
 export function buildParcelQrPayload(input: ParcelQrPayloadInput): string {
-  const origin = typeof window !== 'undefined' ? window.location.origin : 'https://swiftdrop.lk';
+  const origin = typeof window !== 'undefined' ? window.location.origin : 'https://swiftdrop.work';
   const lines = [
     'SWIFTDROP OFFICIAL WAYBILL',
     `Tracking: ${input.trackingNumber}`,
