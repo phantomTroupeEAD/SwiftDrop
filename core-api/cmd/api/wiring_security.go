@@ -38,10 +38,11 @@ func resolveJWTSecret() (string, error) {
 	return secret, nil
 }
 
-// seedPasswordsFromEnv reads the optional replacement passwords for the demo accounts
-// (SEED_PASSWORD_ADMIN, _DISPATCHER, _COURIER, _MERCHANT, _CUSTOMER). Empty values are skipped.
+// seedPasswordsFromEnv reads the replacement password for the one demo account kept in
+// production, the admin (SEED_PASSWORD_ADMIN). The other demo accounts are always suspended, so
+// their SEED_PASSWORD_<ROLE> variables are ignored. Empty values are skipped.
 func seedPasswordsFromEnv() map[domain.Role]string {
-	roles := []domain.Role{domain.RoleAdmin, domain.RoleDispatcher, domain.RoleCourier, domain.RoleMerchant, domain.RoleCustomer}
+	roles := []domain.Role{domain.RoleAdmin}
 	out := make(map[domain.Role]string, len(roles))
 	for _, role := range roles {
 		if pw := os.Getenv("SEED_PASSWORD_" + string(role)); pw != "" {

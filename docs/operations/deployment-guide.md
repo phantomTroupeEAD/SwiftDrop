@@ -65,7 +65,7 @@ GitHub shows a secret only once, so **keep a private backup of the values** (pas
 | `POSTGRES_PASSWORD`, `RABBITMQ_PASSWORD` | Superuser/broker password. **Must equal the value the running instance was first started with**; changing it here does not change the password inside Postgres/RabbitMQ. Letters, digits and `. _ ~ -` only. |
 | `MIGRATOR_PASSWORD`, `APP_PASSWORD`, `TRACKING_PASSWORD`, `RELAY_PASSWORD`, `WORKER_PASSWORD`, `RECONCILER_PASSWORD` | One Postgres role per service. The bootstrap Job applies them on every deploy (rotation = change the secret, deploy). Same character rule. |
 | `JWT_SECRET` (≥32 chars), `MERCHANT_API_KEY_PEPPER`, `WEBHOOK_SECRET_ENCRYPTION_KEY` (base64, 32 bytes) | core-api (+ tracking, messaging). Changing the webhook key makes already-stored webhook secrets unreadable. |
-| `SEED_PASSWORD_ADMIN/DISPATCHER/COURIER/MERCHANT/CUSTOMER` (≥12 chars) | New passwords for the five demo accounts (only applied while an account still has its published default password). The smoke test reuses them. |
+| `SEED_PASSWORD_ADMIN` (≥12 chars) | New password for the demo admin, which production renames to `admin@swiftdrop.work` (applied while it still has the published default). The other four demo accounts are always suspended. The smoke test reuses it. |
 | `GRAFANA_ADMIN_PASSWORD` | Grafana login. |
 | `GHCR_PULL_TOKEN` + variable `GHCR_USER` | Pulling private images from ghcr.io (`read:packages`). |
 | `ORIGIN_CERT_PEM`, `ORIGIN_KEY_PEM` | Cloudflare Origin certificate and key (whole PEM text) for `traefik-origin-tls`. |
@@ -106,7 +106,7 @@ shred -u ~/sd-secrets.yaml ~/sd-messaging.yaml ~/sd-ai.yaml
 | :--- | :--- | :--- |
 | `postgres-secrets` | `POSTGRES_USER`, `POSTGRES_PASSWORD`, `POSTGRES_DB`, `MIGRATOR_/APP_/TRACKING_/RELAY_/WORKER_/RECONCILER_PASSWORD`, matching `*_DATABASE_URL` | Each `*_PASSWORD` must equal the password inside its `*_DATABASE_URL`. The bootstrap Job sets the role passwords from these keys. |
 | `rabbitmq-secrets` | `RABBITMQ_DEFAULT_USER`, `RABBITMQ_DEFAULT_PASS`, `RABBITMQ_URL` | The URL must contain the same user and password. Defined only in `secrets.example.yaml`. |
-| `core-api-secrets` | `JWT_SECRET` (≥ 32 chars), `MERCHANT_API_KEY_PEPPER` (≥ 32 bytes), `WEBHOOK_SECRET_ENCRYPTION_KEY` (base64 of 32 bytes), optional `SEED_PASSWORD_ADMIN/_DISPATCHER/_COURIER/_MERCHANT/_CUSTOMER` (≥ 12 chars) | tracking-api and ai-assistant read `JWT_SECRET` from here too. Production suspends every demo account whose `SEED_PASSWORD_<ROLE>` is not set (their default passwords are public). |
+| `core-api-secrets` | `JWT_SECRET` (≥ 32 chars), `MERCHANT_API_KEY_PEPPER` (≥ 32 bytes), `WEBHOOK_SECRET_ENCRYPTION_KEY` (base64 of 32 bytes), `SEED_PASSWORD_ADMIN` (≥ 12 chars) | tracking-api and ai-assistant read `JWT_SECRET` from here too. Production keeps only the admin (`admin@swiftdrop.work`) and suspends the other demo accounts (their default passwords are public). |
 | `integrations-secrets` | `WEBHOOK_SECRET_ENCRYPTION_KEY`, SMTP credentials | Same webhook key as `core-api-secrets`. |
 | `outbox-relay-secrets`, `event-worker-secrets` | `DATABASE_URL` | Passwords equal `RELAY_PASSWORD` / `WORKER_PASSWORD`. |
 | `ai-assistant-secrets` | `LLM_API_KEY`, `SWIFTDROP_API_KEY`, `AI_SERVICE_ROLE_TOKEN` | Values from Member 10. |
@@ -204,5 +204,5 @@ merge dev -> main ──> release-images.yml builds <service>:<sha7> ──> dep
 1. `kubectl apply -f deploy/cd/deployer-rbac.yaml` (admin kubeconfig).
 2. GitHub → Settings → Actions → Runners → *New self-hosted runner* (Linux x64): copy the registration token.
 3. On the VM: `bash install-runner.sh` (copied from `deploy/cd/install-runner.sh`), paste the token when asked. The runner `swiftdrop-azure` must show **Idle**.
-4. GitHub → Settings → Environments → `production`: required reviewer = Minidu; deployment branches = `main`; variable `SMOKE_URL` (`none` until the site is public, then `https://swiftdrop.work`); secrets `SMOKE_PASSWORD_<ROLE>` = the `SEED_PASSWORD_<ROLE>` values (optional).
+4. GitHub → Settings → Environments → `production`: required reviewer = Minidu; deployment branches = `main`; variable `SMOKE_URL` (`none` until the site is public, then `https://swiftdrop.work`); secret `SMOKE_PASSWORD_ADMIN` = the `SEED_PASSWORD_ADMIN` value (optional).
 5. GitHub → Settings → Actions → General: fork pull request workflows → *Require approval for all outside collaborators*.

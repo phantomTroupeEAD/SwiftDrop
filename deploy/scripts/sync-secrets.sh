@@ -27,7 +27,7 @@ REQUIRED=(
   MIGRATOR_PASSWORD APP_PASSWORD TRACKING_PASSWORD RELAY_PASSWORD WORKER_PASSWORD RECONCILER_PASSWORD
   RABBITMQ_PASSWORD
   JWT_SECRET MERCHANT_API_KEY_PEPPER WEBHOOK_SECRET_ENCRYPTION_KEY
-  SEED_PASSWORD_ADMIN SEED_PASSWORD_DISPATCHER SEED_PASSWORD_COURIER SEED_PASSWORD_MERCHANT SEED_PASSWORD_CUSTOMER
+  SEED_PASSWORD_ADMIN
   GRAFANA_ADMIN_PASSWORD
 )
 # Optional: GHCR_USER + GHCR_PULL_TOKEN (private images), ORIGIN_CERT_PEM + ORIGIN_KEY_PEM (Cloudflare TLS),
@@ -46,7 +46,7 @@ fi
 for v in WEBHOOK_SECRET_ENCRYPTION_KEY; do
   printf '%s' "${!v}" | base64 -d >/dev/null 2>&1 || { echo "ERROR: $v must be base64 (32 bytes)" >&2; exit 1; }
 done
-for v in SEED_PASSWORD_ADMIN SEED_PASSWORD_DISPATCHER SEED_PASSWORD_COURIER SEED_PASSWORD_MERCHANT SEED_PASSWORD_CUSTOMER; do
+for v in SEED_PASSWORD_ADMIN; do
   val="${!v}"; ((${#val} >= 12)) || { echo "ERROR: $v must be at least 12 characters" >&2; exit 1; }
 done
 # Passwords go inside postgres:// and amqp:// URLs: only URL-safe characters are allowed.
@@ -94,7 +94,7 @@ apply_secret rabbitmq-secrets "$TMP/rabbitmq-secrets.env"
 {
   echo "JWT_SECRET=$JWT_SECRET"; echo "MERCHANT_API_KEY_PEPPER=$MERCHANT_API_KEY_PEPPER"
   echo "WEBHOOK_SECRET_ENCRYPTION_KEY=$WEBHOOK_SECRET_ENCRYPTION_KEY"
-  for r in ADMIN DISPATCHER COURIER MERCHANT CUSTOMER; do v="SEED_PASSWORD_$r"; echo "$v=${!v}"; done
+  echo "SEED_PASSWORD_ADMIN=$SEED_PASSWORD_ADMIN"
 } > "$TMP/core-api-secrets.env"
 apply_secret core-api-secrets "$TMP/core-api-secrets.env"
 

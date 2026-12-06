@@ -34,6 +34,9 @@ DEV_DEFAULTS = {
     "MERCHANT": ("merchant@vendor.com", "Merchant123!"),
     "CUSTOMER": ("customer@swiftdrop.local", "CustomerPassword123!"),
 }
+# Production keeps only the admin, renamed to admin@swiftdrop.work; the other demo accounts are suspended.
+if not IS_LOCAL:
+    DEV_DEFAULTS["ADMIN"] = ("admin@swiftdrop.work", "")
 USERS = {}
 for _role, (_email, _default) in DEV_DEFAULTS.items():
     _pw = os.environ.get(f"SMOKE_PASSWORD_{_role}") or (_default if IS_LOCAL else None)
@@ -116,7 +119,7 @@ for role, (email, password) in USERS.items():
 
 st, _, _ = call("GET", "/api/v1/auth/me")
 check("no token -> 401", st == 401, f"HTTP {st}")
-st, _, raw = call("POST", "/api/v1/auth/login", {"email": "admin@swiftdrop.local", "password": "wrong-password"})
+st, _, raw = call("POST", "/api/v1/auth/login", {"email": DEV_DEFAULTS["ADMIN"][0], "password": "wrong-password"})
 check("wrong password -> 401", st == 401, f"HTTP {st}")
 try:
     err = json.loads(raw).get("error", {})
