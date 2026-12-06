@@ -145,10 +145,12 @@ export function AssistantChat({
   token,
   role,
   hidden = false,
+  resetKey = 0,
 }: {
   token?: string | null;
   role?: string;
   hidden?: boolean;
+  resetKey?: number;
 }) {
   const [open, setOpen] = useState(false);
   const [expanded, setExpanded] = useState(false);
@@ -169,6 +171,21 @@ export function AssistantChat({
   const transcript = useRef<HTMLDivElement>(null);
 
   useEffect(() => () => request.current?.abort(), []);
+
+  useEffect(() => {
+    if (!resetKey) return;
+    request.current?.abort();
+    request.current = undefined;
+    setTurns([]);
+    setConversation(undefined);
+    setDraft('');
+    setPendingPrompt('');
+    setLastFailedPrompt('');
+    setActiveTool(null);
+    setStreamingReply('');
+    setError('');
+    setPending(false);
+  }, [resetKey]);
 
   useEffect(() => {
     const element = transcript.current;

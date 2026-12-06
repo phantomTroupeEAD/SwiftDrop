@@ -9,6 +9,7 @@ import re
 import tempfile
 from typing import Optional
 
+from src.core.config import get_settings
 from src.domain.errors import AppException
 from src.domain.policies import PolicyDocumentResponse
 from src.tools.policy_tool import reset_policy_cache
@@ -40,8 +41,46 @@ class PolicyService:
     """Manages safe, atomic, concurrency-checked access to company_policies.md."""
 
     def __init__(self, policy_path: Optional[Path] = None) -> None:
-        self._policy_path = (policy_path or DEFAULT_POLICY_FILE_PATH).resolve()
+        if policy_path is not None:
+            resolved = policy_path.resolve()
+            self._seed_from_default = False
+        else:
+            configured = (get_settings().POLICY_FILE_PATH or "").strip()
+            if configured:
+                resolved = Path(configured).expanduser().resolve()
+                self._seed_from_default = resolved != DEFAULT_POLICY_FILE_PATH
+            else:
+                resolved = DEFAULT_POLICY_FILE_PATH
+                self._seed_from_default = False
+        self._policy_path = resolved
         self._lock = asyncio.Lock()
+
+    def _ensure_seeded(self) -> None:
+        """Seed configured persistent policy path from bundled default on first access."""
+        if not self._seed_from_default or self._policy_path.exists():
+            return
+        if not DEFAULT_POLICY_FILE_PATH.exists():
+            return
+        seed_bytes = DEFAULT_POLICY_FILE_PATH.read_bytes()
+        self._policy_path.parent.mkdir(parents=True, exist_ok=True)
+        fd, temp_path = tempfile.mkstemp(
+            dir=str(self._policy_path.parent),
+            prefix=".company_policies_seed_",
+            suffix=".tmp",
+        )
+        try:
+            with os.fdopen(fd, "wb") as tmp_file:
+                tmp_file.write(seed_bytes)
+                tmp_file.flush()
+                os.fsync(tmp_file.fileno())
+            os.replace(temp_path, self._policy_path)
+        except OSError:
+            if os.path.exists(temp_path):
+                try:
+                    os.remove(temp_path)
+                except OSError:
+                    pass
+            raise
 
     @property
     def policy_path(self) -> Path:
@@ -62,6 +101,15 @@ class PolicyService:
 
     async def get_policy(self) -> PolicyDocumentResponse:
         """Read the current company_policies.md document with ETag metadata."""
+        try:
+            self._ensure_seeded()
+        except OSError as exc:
+            raise AppException(
+                message=f"Failed to initialize company policy document: {exc}",
+                status_code=500,
+                code="POLICY_READ_ERROR",
+            ) from exc
+
         if not self._policy_path.exists():
             raise AppException(
                 message=f"Company policy document '{self._policy_path.name}' not found.",
@@ -88,6 +136,15 @@ class PolicyService:
     ) -> PolicyDocumentResponse:
         """Atomically update company_policies.md with optional ETag concurrency check."""
         async with self._lock:
+            try:
+                self._ensure_seeded()
+            except OSError as exc:
+                raise AppException(
+                    message=f"Failed to initialize company policy document: {exc}",
+                    status_code=500,
+                    code="POLICY_WRITE_ERROR",
+                ) from exc
+
             if not self._policy_path.exists():
                 raise AppException(
                     message=f"Company policy document '{self._policy_path.name}' not found.",
@@ -147,6 +204,8 @@ _default_policy_service: Optional[PolicyService] = None
 def get_policy_service() -> PolicyService:
     """Return the singleton PolicyService instance for FastAPI dependency injection."""
     global _default_policy_service
-    if _default_policy_service is None:
+    configured = (get_settings().POLICY_FILE_PATH or "").strip()
+    expected_path = Path(configured).expanduser().resolve() if configured else DEFAULT_POLICY_FILE_PATH
+    if _default_policy_service is None or _default_policy_service.policy_path != expected_path:
         _default_policy_service = PolicyService()
     return _default_policy_service

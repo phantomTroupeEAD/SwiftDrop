@@ -4,6 +4,7 @@ import logging
 from typing import Optional
 from fastapi import APIRouter, Depends, Header, Request, Response, status
 
+from src.api.middleware.rate_limit import get_dynamic_rate_limit, limiter
 from src.core.security import AuthenticatedUser
 from src.domain.errors import AppException, AuthException
 from src.domain.policies import PolicyDocumentResponse, PolicyUpdateRequest
@@ -35,7 +36,9 @@ def require_admin(request: Request) -> AuthenticatedUser:
     response_model=PolicyDocumentResponse,
     status_code=status.HTTP_200_OK,
 )
+@limiter.limit(get_dynamic_rate_limit)
 async def get_company_policies(
+    request: Request,
     response: Response,
     admin: AuthenticatedUser = Depends(require_admin),
     policy_service: PolicyService = Depends(get_policy_service),
@@ -58,7 +61,9 @@ async def get_company_policies(
     response_model=PolicyDocumentResponse,
     status_code=status.HTTP_200_OK,
 )
+@limiter.limit(get_dynamic_rate_limit)
 async def update_company_policies(
+    request: Request,
     body: PolicyUpdateRequest,
     response: Response,
     if_match: Optional[str] = Header(default=None, alias="If-Match"),

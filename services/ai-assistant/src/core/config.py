@@ -159,6 +159,10 @@ class Settings(BaseSettings):
         le=1440,
         description="In-memory cache TTL for company policy overrides",
     )
+    POLICY_FILE_PATH: Optional[str] = Field(
+        default=None,
+        description="Optional writable path for company_policies.md on a mounted persistent volume",
+    )
 
     @field_validator("LOG_LEVEL", mode="before")
     @classmethod

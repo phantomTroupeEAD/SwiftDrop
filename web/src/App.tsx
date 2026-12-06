@@ -229,7 +229,22 @@ const ASSISTANT_HIDDEN_PREFIXES = [
 
 function GlobalAssistant() {
   const { pathname } = useLocation();
-  const { accessToken, user } = useAuth();
+  const { accessToken, user, isRestoringSession } = useAuth();
+  const prevUserIdRef = React.useRef<string | null>(null);
+  const [sessionResetKey, setSessionResetKey] = React.useState(0);
+
+  React.useEffect(() => {
+    if (isRestoringSession) return;
+    const currentUserId = user?.id ?? null;
+    const prevUserId = prevUserIdRef.current;
+
+    // Keep Anonymous -> Sign-up/Sign-in continuity; clear on Logout or switching to a different user.id.
+    if (prevUserId !== null && prevUserId !== currentUserId) {
+      setSessionResetKey(k => k + 1);
+    }
+    prevUserIdRef.current = currentUserId;
+  }, [user?.id, isRestoringSession]);
+
   const isStaffRole = user?.role === 'ADMIN' || user?.role === 'DISPATCHER' || user?.role === 'COURIER';
   const isHiddenRoute = ASSISTANT_HIDDEN_PREFIXES.some(
     prefix => pathname === prefix || pathname.startsWith(`${prefix}/`),
@@ -240,6 +255,7 @@ function GlobalAssistant() {
       token={accessToken}
       role={user?.role ?? 'PUBLIC'}
       hidden={isStaffRole || isHiddenRoute}
+      resetKey={sessionResetKey}
     />
   );
 }

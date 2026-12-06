@@ -313,3 +313,31 @@ async def test_policy_update_invalidates_policy_tool_cache(isolated_policy_file,
 
     result = await policy_tool(CompanyPolicyInput(query="packaging weight limit"))
     assert "45.0 kg" in result["policy_content"]
+
+
+@pytest.mark.asyncio
+async def test_policy_file_path_seeds_from_default_and_updates_policy_tool(tmp_path: Path, monkeypatch):
+    """Verify POLICY_FILE_PATH auto-seeds from bundled default and is read by policy_tool."""
+    import importlib
+
+    policy_tool_module = importlib.import_module("src.tools.policy_tool")
+    custom_path = tmp_path / "volume" / "company_policies.md"
+    assert not custom_path.exists()
+
+    settings = policy_tool_module.get_settings()
+    monkeypatch.setattr(settings, "POLICY_FILE_PATH", str(custom_path))
+    monkeypatch.setattr(settings, "AI_SERVICE_ROLE_TOKEN", type(settings.AI_SERVICE_ROLE_TOKEN)(""))
+    reset_policy_cache()
+
+    service = get_policy_service()
+    assert service.policy_path == custom_path.resolve()
+
+    initial = await service.get_policy()
+    assert custom_path.exists()
+    assert "SwiftDrop Courier Services" in initial.content
+
+    updated_md = "# SwiftDrop Policies\n\n## 1. Packaging Standards\nPersistent volume max weight: 42.0 kg.\n"
+    await service.update_policy(updated_md, expected_etag=initial.etag)
+
+    result = await policy_tool(CompanyPolicyInput(query="persistent volume max weight"))
+    assert "42.0 kg" in result["policy_content"]
