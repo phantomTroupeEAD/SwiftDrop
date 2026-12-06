@@ -242,6 +242,7 @@ Key environment variables in [`.env.example`](./.env.example):
 4. **Least Privilege Container:** Executes under an unprivileged user (`appuser`, UID 10001).
 5. **Strict Auth Boundary:** Offline mock authorization bypass is strictly gated to `development` and `test` environments.
 6. **W3C CORS Compliance:** Explicitly configured origin validation and regex matching preventing insecure wildcard origin reflections.
+7. **Admin Policy Editor (`/api/v1/ai/admin/policies`):** Strictly enforces `ADMIN` RBAC (`401`/`403`), rate limiting, atomic `os.replace()` writes to `POLICY_FILE_PATH` (seeding from `src/tools/company_policies.md` when configured on a persistent volume), SHA-256 `ETag` / `If-Match` optimistic concurrency (`412`), and immediate `policy_tool` cache invalidation.
 
 ---
 

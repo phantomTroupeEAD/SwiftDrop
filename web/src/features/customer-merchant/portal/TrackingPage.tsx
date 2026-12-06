@@ -1,6 +1,6 @@
-import { useEffect, useState } from 'react';
+import { useEffect, useRef, useState } from 'react';
 import { Link, Navigate, useLocation, useNavigate, useParams } from 'react-router-dom';
-import { useQuery } from '@tanstack/react-query';
+import { useQuery, useQueryClient } from '@tanstack/react-query';
 import {
   AlertTriangle,
   ArrowLeft,
@@ -34,7 +34,6 @@ import {
   statusLabel,
 } from './api';
 import { PortalErrorMessage, PortalLayout, PortalStatus } from './PortalLayout';
-import { AssistantChat } from './AssistantChat';
 import { OfficialReceiptDialog, type ReceiptData } from './OfficialReceiptDialog';
 import {
   CourierDeliverySection,
@@ -47,6 +46,7 @@ import {
 
 type Snapshot = {
   tracking_number: string;
+  parcel_id?: string;
   status: string;
   destination?: { city: string; postal_code?: string; zone_id?: string };
   milestones: Array<{ status: string; timestamp: string; actor_role?: string; reason_code?: string }>;
@@ -145,6 +145,8 @@ export function TrackingPage({ privateView = false }: { privateView?: boolean })
   const [copied, setCopied] = useState(false);
   const [linkCopied, setLinkCopied] = useState(false);
   const setCommandPaletteOpen = usePortalStore((s) => s.setCommandPaletteOpen);
+  const queryClient = useQueryClient();
+  const resolvedParcelIdRef = useRef<string | undefined>(stateParcelId);
 
   useEffect(() => setInput(trackingNumber), [trackingNumber]);
 
@@ -159,15 +161,18 @@ export function TrackingPage({ privateView = false }: { privateView?: boolean })
     }
     const controller = new AbortController();
     const path = `/tracking/${privateView ? '' : 'public/'}${encodeURIComponent(trackingNumber)}`;
+    const streamPath = `/tracking/public/${encodeURIComponent(trackingNumber)}/stream`;
     let stream: EventSource | undefined;
     let poll: number | undefined;
     let inFlight = false;
     let refreshQueued = false;
+    let syncDetailQueued = false;
     setLoading(true);
 
-    async function refresh() {
+    async function refresh(syncDetail = false) {
       if (inFlight) {
         refreshQueued = true;
+        if (syncDetail) syncDetailQueued = true;
         return false;
       }
       inFlight = true;
@@ -179,6 +184,12 @@ export function TrackingPage({ privateView = false }: { privateView?: boolean })
         }
         setSnapshot(next);
         setError('');
+        if (syncDetail && privateView) {
+          const targetParcelId = resolvedParcelIdRef.current || next.parcel_id;
+          if (targetParcelId) {
+            void queryClient.invalidateQueries({ queryKey: ['parcel-detail', targetParcelId] });
+          }
+        }
         return true;
       } catch (cause) {
         if (!controller.signal.aborted) setError(errorMessage(cause));
@@ -188,8 +199,10 @@ export function TrackingPage({ privateView = false }: { privateView?: boolean })
         if (!controller.signal.aborted) {
           setLoading(false);
           if (refreshQueued) {
+            const nextSyncDetail = syncDetailQueued;
             refreshQueued = false;
-            void refresh();
+            syncDetailQueued = false;
+            void refresh(nextSyncDetail);
           }
         }
       }
@@ -198,13 +211,13 @@ export function TrackingPage({ privateView = false }: { privateView?: boolean })
     void refresh().then(found => {
       if (!found || controller.signal.aborted) return;
       const startPolling = () => {
-        if (poll === undefined) poll = window.setInterval(() => void refresh(), 30_000);
+        if (poll === undefined) poll = window.setInterval(() => void refresh(true), 30_000);
       };
-      if (privateView || typeof EventSource === 'undefined') {
+      if (typeof EventSource === 'undefined') {
         startPolling();
         return;
       }
-      stream = new EventSource(apiBase + path + '/stream');
+      stream = new EventSource(apiBase + streamPath);
       let failures = 0;
       const seen = new Set<string>();
       const refreshOnUpdate = (event: MessageEvent) => {
@@ -213,7 +226,7 @@ export function TrackingPage({ privateView = false }: { privateView?: boolean })
           if (seen.size >= 256) seen.clear();
           seen.add(event.lastEventId);
         }
-        void refresh();
+        void refresh(true);
       };
       stream.addEventListener('status_update', refreshOnUpdate);
       stream.addEventListener('tracking-update', refreshOnUpdate);
@@ -226,7 +239,7 @@ export function TrackingPage({ privateView = false }: { privateView?: boolean })
         window.clearInterval(poll);
         poll = undefined;
         // The first connect follows a lookup we just made; only catch up after a reconnect.
-        if (reconnected) void refresh();
+        if (reconnected) void refresh(true);
       };
       stream.onerror = () => {
         if (++failures >= 3 || stream?.readyState === EventSource.CLOSED) {
@@ -240,7 +253,7 @@ export function TrackingPage({ privateView = false }: { privateView?: boolean })
       stream?.close();
       window.clearInterval(poll);
     };
-  }, [trackingNumber, revision, privateView, token, portalRole]);
+  }, [trackingNumber, revision, privateView, token, portalRole, queryClient]);
 
   const { data: recentParcels = [] } = useQuery({
     queryKey: ['parcels', 'tracking-quickpick', portalRole, token],
@@ -262,7 +275,9 @@ export function TrackingPage({ privateView = false }: { privateView?: boolean })
   });
 
   const matchedId = recentParcels.find(item => item.tracking_number?.toUpperCase() === trackingNumber);
-  const resolvedParcelId = stateParcelId || matchedId?.parcel_id || matchedId?.id;
+  const snapshotParcelId = snapshot?.tracking_number === trackingNumber ? snapshot.parcel_id : undefined;
+  const resolvedParcelId = stateParcelId || snapshotParcelId || matchedId?.parcel_id || matchedId?.id;
+  resolvedParcelIdRef.current = resolvedParcelId;
 
   const { data: detail } = useQuery({
     queryKey: ['parcel-detail', resolvedParcelId, token],
@@ -568,7 +583,7 @@ export function TrackingPage({ privateView = false }: { privateView?: boolean })
                           {loadingReceipt ? 'Loading…' : 'Receipt & Quotation'}
                         </Button>
                       )}
-                      {!privateView && !degraded && snapshot.status !== 'DELIVERED' && (
+                      {!degraded && !['DELIVERED', 'CANCELLED', 'RETURNED'].includes(snapshot.status.toUpperCase()) && (
                         <Badge variant="neutral" className="gap-1.5 text-xs">
                           <span className="relative flex size-2">
                             <span className="tp-radar-ring absolute inline-flex h-full w-full rounded-full bg-primary opacity-75" />
@@ -695,7 +710,6 @@ export function TrackingPage({ privateView = false }: { privateView?: boolean })
         )}
       </div>
 
-      <AssistantChat token={token} role={user?.role} />
       {receipt && (
         <OfficialReceiptDialog
           open

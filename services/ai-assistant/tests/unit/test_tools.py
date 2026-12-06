@@ -320,6 +320,8 @@ def test_parcels_tool_missing_or_unauthorized():
         with pytest.raises(AuthException) as exc_info:
             await parcels_tool(inp, context={})
         assert "Authentication token required" in str(exc_info.value)
+        assert "SWIFTDROP_API_KEY" not in str(exc_info.value)
+        assert "SWIFTDROP_AUTH_TOKEN" not in str(exc_info.value)
 
     async def _test_unauthorized():
         async def mock_handler(request: httpx.Request) -> httpx.Response:
@@ -335,6 +337,76 @@ def test_parcels_tool_missing_or_unauthorized():
 
     asyncio.run(_test_missing())
     asyncio.run(_test_unauthorized())
+
+
+def test_parcels_tool_nested_paginated_envelope():
+    """Verify nested {"data": {"items": [...]}} pagination envelopes unwrap cleanly."""
+    async def _test_empty_paginated():
+        async def mock_handler(request: httpx.Request) -> httpx.Response:
+            return httpx.Response(
+                200,
+                json={
+                    "data": {"items": [], "page": 1, "page_size": 20, "total": 0},
+                    "meta": {"page": 1, "per_page": 20, "total_items": 0, "total_pages": 0},
+                },
+            )
+
+        transport = httpx.MockTransport(mock_handler)
+        async with httpx.AsyncClient(transport=transport) as client:
+            result = await parcels_tool(
+                ActiveParcelsInput(limit=10),
+                context={"authorization": "Bearer secret-customer-jwt"},
+                client=client,
+            )
+            assert result["count"] == 0
+            assert result["parcels"] == []
+            assert result["grounded"] is True
+
+    async def _test_populated_paginated():
+        async def mock_handler(request: httpx.Request) -> httpx.Response:
+            return httpx.Response(
+                200,
+                json={
+                    "data": {
+                        "items": [
+                            {
+                                "id": "par-002",
+                                "tracking_number": "SD-20261206-00001",
+                                "status": "CREATED",
+                                "service_type": "EXPRESS",
+                                "recipient": {
+                                    "name": "Nimal Perera",
+                                    "phone": "+94771234567",
+                                    "city": "Kandy",
+                                    "street": "42 Peradeniya Rd",
+                                },
+                                "created_at": "2026-12-06T05:00:00Z",
+                                "updated_at": "2026-12-06T05:00:00Z",
+                            }
+                        ],
+                        "page": 1,
+                        "page_size": 20,
+                        "total": 1,
+                    }
+                },
+            )
+
+        transport = httpx.MockTransport(mock_handler)
+        async with httpx.AsyncClient(transport=transport) as client:
+            result = await parcels_tool(
+                ActiveParcelsInput(limit=10),
+                context={"authorization": "Bearer secret-customer-jwt"},
+                client=client,
+            )
+            assert result["count"] == 1
+            parcel = result["parcels"][0]
+            assert parcel["id"] == "par-002"
+            assert parcel["tracking_number"] == "SD-20261206-00001"
+            assert parcel["recipient_city"] == "Kandy"
+            assert "Nimal Perera" not in json.dumps(parcel)
+
+    asyncio.run(_test_empty_paginated())
+    asyncio.run(_test_populated_paginated())
 
 
 def test_policy_tool_static_fallback():

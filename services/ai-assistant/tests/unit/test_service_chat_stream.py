@@ -13,6 +13,7 @@ from src.domain.chat import (
     StreamChunkEvent,
     StreamEventType,
 )
+from src.domain.errors import RateLimitException, UpstreamServiceException
 from src.llm.base import BaseLLMClient
 from src.services.chat_service import ChatService
 
@@ -170,6 +171,48 @@ async def test_chat_service_stream_chat_handles_generator_exception():
     assert len(frames) == 1
     assert "event: error" in frames[0]
     assert "INTERNAL_STREAM_ERROR" in frames[0]
+
+
+@pytest.mark.asyncio
+async def test_chat_service_stream_chat_emits_error_on_empty_reply():
+    """Verify stream_chat emits EMPTY_MODEL_RESPONSE instead of finishing silently with empty text."""
+    mock_cache = AsyncMock(spec=SessionCache)
+    conv_id = uuid.uuid4()
+
+    chunks = [
+        StreamChunkEvent(
+            event=StreamEventType.DONE,
+            data={"conversation_id": str(conv_id), "latency_ms": 50, "tools_called": []},
+        ),
+    ]
+    mock_llm = StreamingMockLLMClient(chunks=chunks)
+    service = ChatService(cache=mock_cache, llm_client=mock_llm)
+
+    request = ChatMessageRequest(prompt="Empty test", conversation_id=conv_id)
+    frames = [f async for f in service.stream_chat(request)]
+
+    assert len(frames) == 1
+    assert "event: error" in frames[0]
+    assert "EMPTY_MODEL_RESPONSE" in frames[0]
+
+
+@pytest.mark.asyncio
+async def test_chat_service_stream_chat_maps_rate_limit_and_upstream_errors():
+    """Verify RateLimitException and UpstreamServiceException emit friendly error codes."""
+    mock_cache = AsyncMock(spec=SessionCache)
+    conv_id = uuid.uuid4()
+
+    rate_llm = StreamingMockLLMClient(error=RateLimitException(retry_after_seconds=30))
+    rate_service = ChatService(cache=mock_cache, llm_client=rate_llm)
+    rate_frames = [f async for f in rate_service.stream_chat(ChatMessageRequest(prompt="Hi", conversation_id=conv_id))]
+    assert len(rate_frames) == 1
+    assert "RATE_LIMIT_EXCEEDED" in rate_frames[0]
+
+    upstream_llm = StreamingMockLLMClient(error=UpstreamServiceException("LLM Provider", "timeout"))
+    upstream_service = ChatService(cache=mock_cache, llm_client=upstream_llm)
+    upstream_frames = [f async for f in upstream_service.stream_chat(ChatMessageRequest(prompt="Hi", conversation_id=conv_id))]
+    assert len(upstream_frames) == 1
+    assert "UPSTREAM_SERVICE_UNAVAILABLE" in upstream_frames[0]
 
 
 class ErrorThenRaiseLLMClient(StreamingMockLLMClient):

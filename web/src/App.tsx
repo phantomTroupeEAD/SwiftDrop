@@ -18,6 +18,7 @@ import { MerchantDocs } from '@/features/customer-merchant/portal/MerchantDocs';
 import { MerchantCreateOrderPage } from '@/features/merchant/MerchantCreateOrderPage';
 import { MerchantImportPage } from '@/features/merchant/MerchantImportPage';
 import { TrackingPage } from '@/features/customer-merchant/portal/TrackingPage';
+import { AssistantChat } from '@/features/customer-merchant/portal/AssistantChat';
 import { DesignSystemPage } from '@/features/design-system/DesignSystemPage';
 import { NotificationsPage } from '@/features/notifications/NotificationsPage';
 import { SwiftDropLoader } from '@/shared/components/vectors/SwiftDropLoader';
@@ -214,6 +215,51 @@ function RouteTransitionSplash() {
   return <SwiftDropLoader overlay visible={visible} label="Loading page…" />;
 }
 
+const ASSISTANT_HIDDEN_PREFIXES = [
+  '/auth',
+  '/register',
+  '/forgot-password',
+  '/portal/register',
+  '/ops',
+  '/admin',
+  '/dispatcher',
+  '/courier',
+  '/design-system',
+];
+
+function GlobalAssistant() {
+  const { pathname } = useLocation();
+  const { accessToken, user, isRestoringSession } = useAuth();
+  const prevUserIdRef = React.useRef<string | null>(null);
+  const [sessionResetKey, setSessionResetKey] = React.useState(0);
+
+  React.useEffect(() => {
+    if (isRestoringSession) return;
+    const currentUserId = user?.id ?? null;
+    const prevUserId = prevUserIdRef.current;
+
+    // Keep Anonymous -> Sign-up/Sign-in continuity; clear on Logout or switching to a different user.id.
+    if (prevUserId !== null && prevUserId !== currentUserId) {
+      setSessionResetKey(k => k + 1);
+    }
+    prevUserIdRef.current = currentUserId;
+  }, [user?.id, isRestoringSession]);
+
+  const isStaffRole = user?.role === 'ADMIN' || user?.role === 'DISPATCHER' || user?.role === 'COURIER';
+  const isHiddenRoute = ASSISTANT_HIDDEN_PREFIXES.some(
+    prefix => pathname === prefix || pathname.startsWith(`${prefix}/`),
+  );
+
+  return (
+    <AssistantChat
+      token={accessToken}
+      role={user?.role ?? 'PUBLIC'}
+      hidden={isStaffRole || isHiddenRoute}
+      resetKey={sessionResetKey}
+    />
+  );
+}
+
 export const App: React.FC = () => {
   return (
     <QueryProvider>
@@ -222,6 +268,7 @@ export const App: React.FC = () => {
           <BrowserRouter>
             <RouteTransitionSplash />
             <AppRoutes />
+            <GlobalAssistant />
             <Toaster position="top-right" offset="84px" visibleToasts={2} closeButton duration={4500} />
           </BrowserRouter>
         </NotificationProvider>

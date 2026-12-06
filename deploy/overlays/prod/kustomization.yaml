@@ -117,14 +117,19 @@ patches:
         value:
           name: APP_ENV
           value: production
-  # Production LLM chosen by Member 10 (free OpenRouter model; the base ConfigMap keeps its default).
+  # Production LLM: Qwen3 235B on Amazon Bedrock through its OpenAI-compatible endpoint (Sydney region).
+  # The key is the production secret LLM_API_KEY (a Bedrock API key). The base ConfigMap keeps its
+  # OpenRouter default for local runs. Tested: chat, tool calls, streaming text and streaming tool calls.
   - target:
       kind: ConfigMap
       name: ai-assistant-config
     patch: |-
       - op: replace
         path: /data/LLM_MODEL
-        value: nvidia/nemotron-3.5-super-vl:free
+        value: qwen.qwen3-235b-a22b-2507-v1:0
+      - op: replace
+        path: /data/LLM_BASE_URL
+        value: https://bedrock-runtime.ap-southeast-2.amazonaws.com/openai/v1
   # Both ai-assistant Deployments: the REST API and the single-replica MCP server.
   - target:
       kind: Deployment

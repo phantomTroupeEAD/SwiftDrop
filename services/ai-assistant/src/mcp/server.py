@@ -182,7 +182,13 @@ async def get_my_active_parcels(
     record = await execute_tool("list_active_parcels", arguments, context=context)
     if record.status == "SUCCESS" and isinstance(record.result, dict):
         return record.result
-    return {"error": record.error_message, "count": 0, "parcels": []}
+    error = record.error_message or ""
+    if error.startswith("Authentication required"):
+        error += (
+            " MCP clients: send the key as an 'X-API-Key: sd_live_...' or 'Authorization: Bearer <token>' "
+            "header in your client's MCP config (see MCP.md section 2)."
+        )
+    return {"error": error, "count": 0, "parcels": []}
 
 
 @mcp.tool()
