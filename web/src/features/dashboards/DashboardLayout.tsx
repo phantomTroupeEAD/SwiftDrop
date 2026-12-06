@@ -100,7 +100,7 @@ export const DashboardLayout: React.FC<DashboardLayoutProps> = ({
                 {user?.display_name || user?.email || 'Authenticated User'}
               </div>
               <div className="font-mono text-xs text-text-muted">
-                {user?.email || 'user@swiftdrop.local'}
+                {user?.email || ''}
               </div>
             </div>
             <Button

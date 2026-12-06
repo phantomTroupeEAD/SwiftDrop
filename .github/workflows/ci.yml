@@ -286,3 +286,7 @@ jobs:
       # CRDs (KEDA ScaledObject, Traefik IngressRoute) have no built-in schema, so they are skipped.
       - name: Validate Kubernetes manifests
         run: kubeconform -strict -summary -ignore-missing-schemas deploy/kubernetes deploy/observability/kubernetes
+
+      # The prod overlay patches IngressRoute routes by index; fail if one still has the placeholder host.
+      - name: Check prod overlay routes
+        run: bash scripts/check-prod-routes.sh

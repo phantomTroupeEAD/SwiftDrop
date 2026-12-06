@@ -18,7 +18,6 @@ import {
   type RouteProgressStage,
 } from '@/shared/components/vectors/TransitVectors';
 import { TransitNetworkCanvas } from '@/shared/components/vectors/TransitNetworkCanvas';
-import { AssistantChat } from '@/features/customer-merchant/portal/AssistantChat';
 import { useAuth } from '@/app/providers/AuthContext';
 
 const STAGE_OPTIONS: {
@@ -105,7 +104,7 @@ const CITIES = ['Colombo', 'Kandy', 'Galle', 'Negombo', 'Kurunegala', 'Matara'];
 
 export const LandingPage: React.FC = () => {
   const navigate = useNavigate();
-  const { accessToken, user } = useAuth();
+  const { isAuthenticated, isRestoringSession, logout } = useAuth();
   const [trackingNumber, setTrackingNumber] = useState('');
   const [previewStage, setPreviewStage] = useState<RouteProgressStage>('out_for_delivery');
   const [activeStoryIndex, setActiveStoryIndex] = useState(0);
@@ -240,9 +239,28 @@ export const LandingPage: React.FC = () => {
 
           <div className="flex items-center gap-2">
             <ThemeToggle />
-            <Button asChild variant="ghost" size="sm" className="hidden rounded-full sm:inline-flex tp-press">
-              <Link to="/auth/login">Sign in</Link>
-            </Button>
+            {!isRestoringSession && (
+              isAuthenticated ? (
+                <>
+                  <Button asChild variant="ghost" size="sm" className="hidden rounded-full sm:inline-flex tp-press">
+                    <Link to="/dashboard">Dashboard</Link>
+                  </Button>
+                  <Button
+                    type="button"
+                    variant="ghost"
+                    size="sm"
+                    onClick={logout}
+                    className="hidden rounded-full sm:inline-flex tp-press"
+                  >
+                    Sign out
+                  </Button>
+                </>
+              ) : (
+                <Button asChild variant="ghost" size="sm" className="hidden rounded-full sm:inline-flex tp-press">
+                  <Link to="/auth/login">Sign in</Link>
+                </Button>
+              )
+            )}
             <Button asChild size="sm" className="h-9 rounded-full px-4 tp-press">
               <Link to="/portal/book">Book a pickup</Link>
             </Button>
@@ -284,7 +302,7 @@ export const LandingPage: React.FC = () => {
                       id="landing-tracking"
                       value={trackingNumber}
                       onChange={(e) => setTrackingNumber(e.target.value)}
-                      placeholder="Enter tracking number (SD-20261203-00412)"
+                      placeholder="Enter tracking number (SD-20261203-A8F3K2)"
                       aria-label="Tracking number"
                       autoComplete="off"
                       className="tp-input-bare h-11 border-0 bg-transparent pl-10 font-mono text-sm shadow-none"
@@ -350,7 +368,7 @@ export const LandingPage: React.FC = () => {
                   <div className="flex flex-wrap items-center justify-between gap-2">
                     <div className="flex items-center gap-2">
                       <span className="font-mono text-xs font-medium text-text">
-                        SD-20261203-00412
+                        SD-20261203-A8F3K2
                       </span>
                       <Badge variant={activeStageMeta.badgeVariant}>{activeStageMeta.label}</Badge>
                     </div>
@@ -571,17 +589,23 @@ export const LandingPage: React.FC = () => {
             <Link to="/portal/book" className="hover:text-text">
               Book
             </Link>
-            <Link to="/auth/login" className="hover:text-text">
-              Sign in
-            </Link>
-            <Link to="/auth/register" className="hover:text-text">
-              Create account
-            </Link>
+            {isAuthenticated ? (
+              <Link to="/dashboard" className="hover:text-text">
+                Dashboard
+              </Link>
+            ) : (
+              <>
+                <Link to="/auth/login" className="hover:text-text">
+                  Sign in
+                </Link>
+                <Link to="/auth/register" className="hover:text-text">
+                  Create account
+                </Link>
+              </>
+            )}
           </div>
         </div>
       </footer>
-
-      <AssistantChat token={accessToken} role={user?.role ?? 'PUBLIC'} />
     </div>
   );
 };

@@ -8,8 +8,8 @@
 //   DELETE /api/v1/admin/pricing-rules/{id}?expected_version -> the rule, now inactive, new version
 //
 // The list is read from the real endpoint. Writes are never faked on live data: before showing Add,
-// Change and Deactivate the screen checks that the server has those routes (see writesAvailable), so
-// the buttons appear on their own when Member 2 ships the endpoints in this shape. If the server has
+// Change and Deactivate the screen checks writesAvailable (build flag VITE_PRICING_WRITES), so
+// the buttons appear once Member 2 ships the endpoints in this shape and the flag is turned on. If the server has
 // no pricing endpoint at all (404 or 405 on the list), the screen switches to an in-memory SAMPLE
 // API and says so.
 //
@@ -95,36 +95,16 @@ export async function listRules(token: string | null, page: number, perPage: num
   return mockPricing.list({ page, perPage, ...filter });
 }
 
-let writesProbe: Promise<boolean> | null = null;
-
-/** A write request without a token. The server refuses it before doing anything, so it cannot change data. */
-async function routeExists(method: 'POST' | 'PUT' | 'DELETE', url: string): Promise<boolean> {
-  try {
-    const res = await fetch(url, { method, headers: { 'Content-Type': 'application/json' }, body: method === 'DELETE' ? undefined : '{}' });
-    // The router answers 405 (the path exists for another method) or 404 when the route is missing.
-    // A route that exists answers 401 (no token) or another auth or validation status.
-    return res.status !== 404 && res.status !== 405;
-  } catch {
-    return false;
-  }
-}
-
 /**
  * Whether rules can be added, changed or deactivated right now. The sample API always can. On live
- * data the server must have the POST, PUT and DELETE routes. This checks once with three requests that
- * carry no token, so the server rejects them before touching anything. Any doubt means "no", so the
- * screen never offers a button that cannot work. OPTIONS is not used: some dev servers answer it
- * themselves and would claim every method is allowed.
+ * data the server only has GET /admin/pricing-rules today (core-api/internal/pricing/API.md, "Deferred"),
+ * so writes stay off unless the build sets VITE_PRICING_WRITES=true once those routes exist.
+ * This used to probe the server with POST/PUT/DELETE requests on every load, which put 405/404
+ * errors in the console and network tab of every admin who opened the page.
  */
 export function writesAvailable(): Promise<boolean> {
   if (backend === 'sample') return Promise.resolve(true);
-  writesProbe ??= Promise.all([routeExists('POST', BASE), routeExists('PUT', `${BASE}/probe`), routeExists('DELETE', `${BASE}/probe?expected_version=1`)]).then((all) => all.every(Boolean));
-  return writesProbe;
-}
-
-/** Forget the probe, for example after the user presses Refresh. */
-export function resetWritesProbe(): void {
-  writesProbe = null;
+  return Promise.resolve(import.meta.env.VITE_PRICING_WRITES === 'true');
 }
 
 function notAvailable(): ApiError {

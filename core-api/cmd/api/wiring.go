@@ -83,14 +83,15 @@ func BuildAppContainer() *AppContainer {
 			storageType = "PostgreSQL Database (Authoritative)"
 
 			// Production: the demo accounts from migration 20261021000002 have published
-			// passwords. Rotate them (SEED_PASSWORD_<ROLE>) or suspend them.
+			// passwords. Keep only the admin (renamed to admin@swiftdrop.work, password from
+			// SEED_PASSWORD_ADMIN) and suspend the dispatcher, courier, merchant and customer demos.
 			if config.IsProduction() {
 				report, seedErr := application.SecureSeedAccounts(context.Background(), userRepo, hasher, seedPasswordsFromEnv())
 				if seedErr != nil {
 					log.Fatalf("[FATAL] Could not secure demo accounts: %v", seedErr)
 				}
-				log.Printf("[INFO] Demo accounts secured: rotated=%v suspended=%v unchanged=%v missing=%v\n",
-					report.Rotated, report.Suspended, report.Unchanged, report.Missing)
+				log.Printf("[INFO] Demo accounts secured: rotated=%v suspended=%v unchanged=%v missing=%v renamed=%v\n",
+					report.Rotated, report.Suspended, report.Unchanged, report.Missing, report.Renamed)
 			}
 		} else {
 			if config.IsProduction() {

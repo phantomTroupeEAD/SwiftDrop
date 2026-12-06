@@ -1,9 +1,8 @@
-# SwiftDrop Courier Services — Authoritative Company Policies & Operating Standards
+# SwiftDrop Courier Services — Customer & Merchant Policies, Portal Guide & Operating Standards
 
-> **Document Type:** Operational Knowledge Base & Courier Policy Manual  
-> **Applicability:** All SwiftDrop hubs, merchant accounts, customer interactions, courier fleet, operations staff, and automated AI assistants  
-> **Effective Date:** 2026-01-01 | **Status:** Active Production Baseline  
-> **Authority:** Resolves SwiftDrop SRS v1.0, ADR-001 through ADR-004, and Core Domain Contracts  
+> **Document Type:** Authoritative Customer & Merchant Knowledge Base  
+> **Applicability:** Public visitors, Customer accounts, Merchant accounts, and the SwiftDrop AI Assistant  
+> **Effective Date:** 2026-01-01 | **Status:** Active Production Baseline
 
 ---
 
@@ -11,25 +10,22 @@
 
 1. **Weight Limitations:**
    - **Minimum Billable Weight:** **0.1 kg** (100 grams).
-   - **Maximum Allowable Gross Weight:** **50.0 kg** per standard parcel.
-   - **Standard Operational Weight Threshold:** Configurable platform default is **25.0 kg – 30.0 kg** (`parcels.max_weight_kg`). Consignments exceeding 50.0 kg cannot be booked through standard courier channels and must be divided into separate consignments or routed through Dedicated Freight.
-
+   - **Maximum Allowable Gross Weight:** **30.0 kg** per standard portal booking (`0.01 kg` to `30.0 kg` in the booking and merchant order forms; consignments up to **50.0 kg** require splitting into separate parcels or dedicated freight arrangements).
 2. **Dimension Constraints:**
-   - **Maximum Single Dimension (Length, Width, or Height):** **150.0 cm**.
+   - **Maximum Single Dimension (Length, Width, or Height):** **150.0 cm** (`0.01–150 cm` in customer booking; `1–150 cm` in merchant single-order creation).
    - **Maximum Parcel Girth:** **300.0 cm** ($\text{Length} + 2 \times (\text{Width} + \text{Height}) \le 300.0\text{ cm}$).
    - **Minimum Parcel Dimensions:** **10.0 cm $\times$ 10.0 cm $\times$ 1.0 cm** (ensures shipping label attachment surface).
-   - **Volumetric Weight Conversion:**
+   - **Volumetric Weight Formula:**
      $$\text{Volumetric Weight (kg)} = \frac{\text{Length (cm)} \times \text{Width (cm)} \times \text{Height (cm)}}{5000}$$
      The volumetric divisor is standardized across all domestic routes at **5000 $\text{cm}^3/\text{kg}$**.
    - **Chargeable / Billable Weight:**
      $$\text{Billable Weight} = \max(\text{Actual Gross Weight (kg)}, \text{Volumetric Weight (kg)})$$
-     Billing is assessed on the higher of the actual gross scale weight and the cubic volumetric weight, rounded up to the nearest whole kilogram band above the base unit.
-
+     Billing is assessed on the higher of the actual gross scale weight and the cubic volumetric weight.
 3. **Packaging Requirements:**
    - **Outer Enclosure:** All shipments must be packed in rigid, double-wall corrugated cardboard cartons or heavy-duty tear-resistant courier poly mailers.
-   - **Fragile Consignments:** Glassware, ceramics, precision electronics, and optical devices must feature a minimum of **5.0 cm of bubble wrap cushioning** on all six sides, internal cardboard partitions, and prominent high-visibility **"FRAGILE"** handling labels.
+   - **Fragile Consignments:** Glassware, ceramics, precision electronics, and optical devices must feature a minimum of **5.0 cm of bubble wrap cushioning** on all six sides, internal cardboard partitions, and prominent **"FRAGILE"** handling labels.
    - **Liquids & Gels:** Must be double-sealed inside leakproof polyethylene bags, placed upright, and enclosed in an absorbent secondary container capable of containing the entire liquid volume during transit.
-   - **Sealing:** Boxes must be securely sealed using heavy-duty pressure-sensitive polymer packing tape (minimum 48 mm width) in an "H-tape" configuration across all center and edge seams.
+   - **Sealing:** Boxes must be securely sealed using heavy-duty polymer packing tape (minimum 48 mm width) in an "H-tape" configuration across all center and edge seams.
 
 ---
 
@@ -49,32 +45,27 @@ The following items are strictly **prohibited** from carriage, sortation, or sto
 
 ## 3. Pricing Rules, Tariffs & Cash on Delivery (COD)
 
-1. **Currency & Financial Representation:**
+1. **Currency & Display Format:**
    - **Official Currency:** **Sri Lankan Rupee (LKR)**.
-   - **Internal Financial Precision:** All financial figures, tariffs, quotes, and audit totals are stored as **64-bit signed integers (`bigint`) representing minor currency units (cents)**. Floating-point types are strictly forbidden in database persistence and financial business logic (e.g. LKR 450.00 is stored as `45000` cents).
-   - **Consumer Invariant:** Customer-facing quotes are formatted in clean integer Sri Lankan Rupees (e.g. `LKR 1,595` or `Rs. 1,595`) without fractional cents, reflecting local commercial practice.
-
+   - Customer-facing quotes are formatted in clean integer Sri Lankan Rupees (e.g., `LKR 1,595` or `Rs. 1,595`) without fractional cents.
 2. **Service Level Multipliers:**
    - **`STANDARD` (1.0x Multiplier):** Standard domestic ground network delivery (2–3 business days).
    - **`EXPRESS` (1.5x Multiplier):** Priority sortation and next-business-day expedited linehaul dispatch.
-   - **`SAME_DAY` (2.0x Multiplier):** Intra-zone direct courier dispatch within 6 hours (valid for bookings placed before 12:00 PM).
-
+   - **`SAME_DAY` (2.0x Multiplier):** Intra-zone direct dispatch within 6 hours (for eligible metro bookings placed before 12:00 PM).
 3. **Baseline Tariff Schedule:**
    - Total delivery fee is computed by adding the Zone Base Fee (first 1.0 kg) to additional weight surcharges ($\max(0, \lceil \text{Billable Weight} - 1.0 \rceil) \times \text{PerKgRate}$), then applying the service level multiplier:
    | Zone Classification | Zone Route Pair | Base Fee (First 1 kg) | Additional Rate (Per Additional kg) |
    | :--- | :--- | :--- | :--- |
-   | **Intra-Zone Metro** | Metro $\rightarrow$ Metro (`ZONE_COLOMBO_METRO`) | **LKR 350.00** (`35000` cents) | **LKR 80.00** (`8000` cents) |
-   | **Inter-Zone Western**| Metro $\rightarrow$ Greater Western (`ZONE_GREATER_WESTERN`) | **LKR 450.00** (`45000` cents) | **LKR 100.00** (`10000` cents) |
-   | **Long Haul** | Metro $\rightarrow$ Outstation (`ZONE_OUTSTATION`) | **LKR 650.00** (`65000` cents) | **LKR 150.00** (`15000` cents) |
-   | **Cross-Province** | Outstation $\rightarrow$ Outstation | **LKR 750.00** (`75000` cents) | **LKR 180.00** (`18000` cents) |
-
+   | **Intra-Zone Metro** | Metro $\rightarrow$ Metro (`ZONE_COLOMBO_METRO`) | **LKR 350** | **LKR 80** |
+   | **Inter-Zone Western** | Metro $\rightarrow$ Greater Western (`ZONE_GREATER_WESTERN`) | **LKR 450** | **LKR 100** |
+   | **Long Haul** | Metro $\rightarrow$ Outstation (`ZONE_OUTSTATION`) | **LKR 650** | **LKR 150** |
+   | **Cross-Province** | Outstation $\rightarrow$ Outstation | **LKR 750** | **LKR 180** |
 4. **Quote Expiration & Price Lock Guarantee:**
-   - Quotes generated via the pricing engine remain valid for **15 minutes** from generation (`expires_at = NOW() + 15m`).
-   - Once a parcel booking is confirmed with an active quote, the agreed price is immutably frozen onto the parcel record (`parcels.price_cents`). Subsequent tariff changes do not affect confirmed bookings.
-
+   - Quotes generated via the pricing step remain valid for **15 minutes** from generation (a live countdown timer is shown on the Quote step in `/portal/book`). If a quote expires, click **Get a new quote** to refresh it.
+   - Once a parcel booking is confirmed, the agreed price is locked onto the parcel record. Subsequent tariff changes do not affect confirmed bookings.
 5. **Cash on Delivery (COD) Policy:**
-   - Maximum allowable COD collection per parcel is **LKR 100,000.00** (`10,000,000` cents), governed by administrative setting `parcels.max_cod_cents`.
-   - Couriers must collect the exact COD amount prior to parcel handover. Uncollected or partial COD payments strictly prohibit package release.
+   - Maximum allowable COD collection per parcel is **LKR 100,000**.
+   - Exact COD amounts must be collected prior to parcel handover; partial payments are not permitted.
 
 ---
 
@@ -82,212 +73,217 @@ The following items are strictly **prohibited** from carriage, sortation, or sto
 
 1. **Regional Service Windows:**
    SwiftDrop operates structured dispatch schedules across Sri Lanka's 25 administrative districts:
-   - **Express Delivery (Colombo Metropolitan):** **Same-Day / 24 Hours** covering postal codes **10000–10500** (Colombo 01–15 and immediate inner suburbs). Bookings confirmed before 11:00 AM are dispatched on the afternoon courier run.
+   - **Express Delivery (Colombo Metropolitan):** **Same-Day / 24 Hours** covering postal codes **10000–10500** (Colombo 01–15 and immediate inner suburbs). Bookings confirmed before 11:00 AM are dispatched on the afternoon run.
    - **Standard Delivery (Western & Southern Provinces):** **48 to 72 Hours** covering postal codes **11000–13500** (Gampaha, Negombo, Kalutara) and **80000–82500** (Galle, Matara, Hambantota).
    - **Outstation Delivery (Central, Northern, Eastern, Uva & Sabaragamuwa):** **3 to 5 Business Days** covering postal codes **20000–72500** (Kandy, Matale, Nuwara Eliya, Jaffna, Trincomalee, Batticaloa, Anuradhapura, Polonnaruwa, Kurunegala, Puttalam, Ratnapura, Kegalle, Badulla).
-
 2. **Authoritative Sub-District Postal Directory:**
-   The logistics engine maintains automatic resolution for major towns and regional trade hubs:
    - *Western & Colombo:* Colombo Central (`00100`), Gampaha (`11000`), Negombo (`11500`), Kalutara (`12000`).
    - *Central & Hills:* Kandy (`20000`), Kadugannawa (`20430`), Hunnasgiriya (`20948`), Matale (`21000`), Nuwara Eliya (`22200`).
    - *Sabaragamuwa:* Ratnapura (`70000`), Nivitigala (`70450`), Kegalle (`71000`), Mawanella (`71500`).
    - *Southern:* Galle (`80000`), Mirissa (`81740`), Matara (`81000`), Hambantota (`82000`), Walasmulla (`82450`).
    - *North Western & North Central:* Kurunegala (`60000`), Puttalam (`61300`), Anuradhapura (`50000`), Kahatagasdigiliya (`50130`), Polonnaruwa (`51000`).
    - *Northern & Eastern:* Jaffna (`40000`), Batticaloa (`30000`), Trincomalee (`31000`), Badulla (`90000`).
-
 3. **Operating Calendar:**
    Linehaul operations and deliveries operate Monday through Saturday. Sundays, national mercantile holidays, and declared statutory holidays are excluded from transit SLA day calculations.
 
 ---
 
-## 5. Parcel Lifecycle & Canonical State Transitions
+## 5. Parcel Lifecycle, Status Meanings & Cancellation Rules
 
-All parcel state mutations are strictly governed by the authoritative **9-state finite state machine** managed exclusively by the Parcel Aggregate Root (`core-api/internal/parcels`). Direct SQL updates to parcel status are strictly forbidden:
-
-1. **State Transition Path:**
-   - `CREATED`: Booking confirmed; valid quote consumed; tracking number allocated.
-   - `ASSIGNED`: Courier assigned by dispatcher; assignment recorded.
-   - `PICKED_UP`: Parcel collected from sender or merchant warehouse depot.
+1. **9 Canonical Parcel Statuses:**
+   - `CREATED`: Booking confirmed, quote locked, and tracking number allocated.
+   - `ASSIGNED`: Assigned for pickup/delivery run.
+   - `PICKED_UP`: Parcel collected from sender or merchant pickup address.
    - `IN_TRANSIT`: Parcel moving between regional sortation hubs.
-   - `OUT_FOR_DELIVERY`: Dispatched with courier for active final-mile delivery attempt.
-   - `DELIVERED`: Terminal success state; confirmed with validated proof of delivery.
-   - `ATTEMPT_FAILED`: Recoverable operational pause; courier recorded an unsuccessful attempt.
-   - `RETURNED`: Terminal return-to-sender state; reached after attempt exhaustion or refusal.
-   - `CANCELLED`: Terminal cancellation; **strictly permitted only while in `CREATED` status**. Once assigned or in transit, cancellation is barred (`ErrCancellationNotAllowed`).
-
-2. **Immutable Status History Audit Trail:**
-   Every lifecycle transition atomically appends an immutable record to `parcel_status_history` containing `from_status`, `to_status`, `actor_id`, `actor_role`, `reason`, and a server-side timestamp. Deletion of status history records is prohibited by database triggers (`ON DELETE RESTRICT`).
-
-3. **Optimistic Concurrency Control:**
-   All parcel mutations enforce version checks (`WHERE id = $1 AND version = $2`). Conflicting concurrent updates return `409 Conflict` (`CONCURRENT_MODIFICATION`).
+   - `OUT_FOR_DELIVERY`: Out on the final-mile delivery run to the recipient.
+   - `DELIVERED`: Successfully delivered with recorded proof of delivery (photo, digital signature, or OTP).
+   - `ATTEMPT_FAILED`: Delivery attempt was unsuccessful; parcel is held for reattempt or instructions.
+   - `RETURNED`: Terminal return-to-sender state after attempt exhaustion or recipient refusal.
+   - `CANCELLED`: Terminal cancelled state.
+2. **Cancellation Policy:**
+   - Cancellation is strictly permitted **only while a parcel is in `CREATED` status**; once picked up or in transit, cancellation is barred.
+   - Note: There is currently no self-service Cancel button in the Customer or Merchant web portal UI; contact SwiftDrop support while the parcel is still in `CREATED` status.
 
 ---
 
-## 6. Delivery Attempts, Failures & Return-to-Sender (RTS) Policy
+## 6. Delivery Attempts, Failures, Proof of Delivery & Return-to-Sender (RTS)
 
-In accordance with **ADR-004**, delivery attempt records are separated from parcel terminal states:
-
-1. **Maximum Attempt Ceiling:**
-   - SwiftDrop couriers will make up to **3 consecutive physical delivery attempts** on separate business days (`attempt_count <= 3`).
-   - Each attempt is recorded as an immutable entity in `delivery_attempts` with courier ID, attempt number, GPS coordinates, and timestamp.
-
-2. **Standardized ADR-004 Failure Reason Codes:**
-   When an attempt fails, the courier must classify the failure using one of 7 approved reason codes:
-   - `RECIPIENT_UNAVAILABLE`: Recipient not present, phone unanswered (Eligible for immediate reattempt).
-   - `CUSTOMER_REQUESTED_RESCHEDULE`: Recipient contacted and requested delivery at a later date/time (Eligible for reattempt).
-   - `ACCESS_RESTRICTED`: Gated premises, security refusal, dangerous animals, impassable road (Eligible for reattempt).
-   - `INVALID_ADDRESS`: Physical address does not exist or missing directions (Requires address verification before reattempt).
-   - `REFUSED_BY_RECIPIENT`: Recipient actively rejected package (Transitions immediately to terminal `RETURNED`).
-   - `DAMAGED_IN_TRANSIT`: Outer box breached or contents compromised (Quarantined at depot for inspection).
-   - `OTHER`: Exceptional operational circumstances (Requires a mandatory descriptive note of $\ge 15$ characters).
-
-3. **Dispatcher Authorization Gate:**
-   Couriers **cannot** unilaterally reschedule an `ATTEMPT_FAILED` parcel. Only an authorized user with role `DISPATCHER` or `ADMIN` can review the failure reason and reschedule the parcel back to `OUT_FOR_DELIVERY` or reassign it.
-
-4. **Depot Holding & Automated Return-to-Sender:**
-   - After a delivery attempt failure, the parcel is held at the local destination sorting hub for up to **5 business days** awaiting recipient response or dispatch instructions.
-   - If the 3rd attempt fails (`attempt_count == 3`) or the recipient refuses delivery, the parcel automatically transitions to `RETURNED`. Return freight is charged to the merchant/sender account.
+1. **Maximum Delivery Attempts:**
+   - SwiftDrop makes up to **3 consecutive physical delivery attempts** on separate business days.
+2. **Standardized Failure Reason Codes:**
+   - `RECIPIENT_UNAVAILABLE`: Recipient not present or phone unanswered (eligible for reattempt).
+   - `CUSTOMER_REQUESTED_RESCHEDULE`: Recipient requested delivery at a later date/time (eligible for reattempt).
+   - `ACCESS_RESTRICTED`: Gated premises, security refusal, or impassable road (eligible for reattempt).
+   - `INVALID_ADDRESS`: Address incomplete or inaccurate (requires address verification before reattempt).
+   - `REFUSED_BY_RECIPIENT`: Recipient declined the package (transitions immediately to `RETURNED`).
+   - `DAMAGED_IN_TRANSIT`: Packaging or contents compromised (held at depot for inspection and claims).
+   - `OTHER`: Exceptional circumstances noted on the attempt record.
+3. **Hub Holding & Return-to-Sender:**
+   - After a failed attempt, parcels are held at the destination hub for up to **5 business days**.
+   - If the 3rd attempt fails or the recipient refuses delivery, the parcel transitions to `RETURNED`. Return freight is charged to the sender/merchant account.
+   - On `ATTEMPT_FAILED` or `RETURNED` tracking pages, customers can click **Book replacement** to start a new booking on `/portal/book`.
+4. **Proof of Delivery (POD) Visibility:**
+   - Every `DELIVERED` parcel records either a **Photographic Proof**, **Digital Signature**, or **Recipient OTP** confirmation.
+   - Authenticated Customers and Merchants can view and download the delivery proof photo or signature directly inside the **Parcel Detail** modal (`/dashboard`), **Order Detail** modal (`/portal/merchants/orders`), or **Private Tracking** page (`/portal/tracking/:trackingNumber`).
 
 ---
 
-## 7. Proof of Delivery (POD) & Courier Fleet Operations
+## 7. Tracking ID Standards, Public vs. Private Tracking & Privacy
 
-1. **Mandatory Proof for Completion:**
-   A parcel **cannot** transition to `DELIVERED` without an authoritative proof record:
-   - **Photographic Proof:** High-resolution digital photograph of the package placed at the recipient's premises or in the recipient's possession, tagged with GPS coordinates and timestamp.
-   - **Digital Signature:** Vector stroke data (minimum stroke length $\ge 50$ characters) alongside the printed recipient name.
-   - **Recipient Attended OTP:** Validated one-time passcode confirmation.
-
-2. **Assigned Courier Authorization (AT-006 IDOR Defense):**
-   Only the courier currently assigned to the parcel may initiate the delivery run, capture proof of delivery, or log attempt failures. Requests from unauthorized couriers are rejected with `403 Forbidden` (`COURIER_NOT_ASSIGNED`).
-
-3. **Fleet Vehicle Capacity Limits:**
-   To guarantee delivery safety and transit times, dispatchers cannot assign couriers beyond their vehicle's maximum active parcel load:
-   - **Motorcycle / Scooter:** Maximum **25 active parcels**.
-   - **Delivery Van:** Maximum **60 active parcels**.
-   - **Cargo Truck:** Maximum **120 active parcels**.
-
-4. **Courier Shift Status Policy:**
-   Parcel assignments may only be granted to couriers currently marked as active on shift (`ON_SHIFT`). Couriers ending their shift must complete or return all assigned manifests.
+1. **Tracking Number Format:**
+   - Canonical tracking numbers follow the **18-character format** `SD-YYYYMMDD-XXXXXX` (where `XXXXXX` is 6 Crockford Base32 characters excluding `I`, `L`, `O`, `U` — e.g., `SD-20261120-JR47QE`).
+2. **Public Tracking Privacy Masking (`/track` and `/track/:trackingNumber`):**
+   - Anyone can track a parcel without signing in at `/track` or `/track/:trackingNumber` (aliases `/tracking` and `/tracking/:trackingNumber` redirect here).
+   - Public tracking streams real-time milestone updates via SSE (with automatic 30-second polling fallback) and shows: tracking number (with copy button), status badge, 4-stage journey bar (`Booked`, `Picked up`, `Out for delivery`, `Delivered`), last updated timestamp, destination city, and sanitized milestones.
+   - **Redacted from Public Tracking:** Full street addresses, recipient/sender phone numbers, postal codes, delivery fees, proof photos/signatures, and internal notes are never exposed publicly.
+3. **Private Tracking (`/portal/tracking/:trackingNumber`):**
+   - Signed-in Customers and Merchants see full pickup/dropoff addresses, Google Maps pin links, service level, attempt count (`attempt_count/max_attempts`), delivery fee, proof of delivery photo/signature download, **Share public link**, and **Receipt & Quotation**.
+   - Opening `/portal/tracking` without a tracking number shows a quick-pick grid of your recent parcels and a **Search all** button.
 
 ---
 
-## 8. Merchant Onboarding, Programmatic API Keys & Webhooks
+## 8. Customer & Merchant Account Roles, Access & Privileges
 
-1. **Merchant Tenant Lifecycle:**
-   - Business accounts register as `PENDING` merchant applicants.
-   - SwiftDrop Administrators review credentials and transition merchants to `APPROVED` or `REJECTED`.
-   - Merchants violating platform terms may be `SUSPENDED` or permanently `DISABLED`.
-   - Only `APPROVED` merchants have permission to issue API keys, configure webhooks, and book B2B order manifests.
+| Capability / Area | Public Visitor (Signed Out) | Customer (`CUSTOMER`) | Merchant (`MERCHANT`) |
+| :--- | :--- | :--- | :--- |
+| **Landing & Public Tracking** | Browse `/`, search & track on `/track/:trackingNumber` | Full access | Full access |
+| **Account & Auth** | Sign in (`/auth/login`), Register (`/auth/register`), Account recovery (via "Forgot?" link on `/auth/login`) | Signed in; redirected to `/dashboard` | Signed in; redirected to `/dashboard` |
+| **Dashboard** | Redirects to `/auth/login` | Personal shipment overview (`/dashboard`) | Business KPIs, recent orders & profile (`/dashboard`) |
+| **Single Parcel Booking** | Redirects to `/auth/login` | 4-step booking wizard (`/portal/book` / `/customer/book`) with Google Maps pin/link picker & quote lock | **Retains full access** to `/portal/book` **plus** B2B single order (`/portal/merchants/new`) |
+| **Private Tracking & Receipts** | None | `/portal/tracking/:trackingNumber`, Customer Parcel Detail modal, **Official Receipt & Quotation** (HTML/Print PDF) | `/portal/tracking/:trackingNumber`, Order Detail modal, **4×6 QR Waybill Labels** |
+| **Merchant Onboarding** | Redirects to `/auth/login` | Can apply or check application status on `/portal/merchants/apply` | Approved merchant profile (`GET /merchants/me`) |
+| **Bulk CSV & Orders Table** | None | Blocked | Full access to `/portal/merchants/orders` & `/portal/merchants/import` (1–100 rows) |
+| **API Keys, Webhooks & Docs** | None | Blocked | Full access to `/portal/merchants/api-keys`, `/portal/merchants/webhooks`, `/portal/merchants/docs` |
+| **Notifications & Command Palette** | None | Live Notification Bell + `/notifications` inbox + `Ctrl+K` / `Cmd+K` parcel search | Live Notification Bell + `/notifications` inbox + `Ctrl+K` / `Cmd+K` order search |
+| **AI Assistant** | Available on `/` & `/track*` (`Postal codes` quick action) | Available across all Customer pages (`My parcels` quick action; booking cards -> `/portal/book`) | Available across all Merchant pages (`My parcels` quick action; booking cards -> `/portal/merchants/orders`) |
 
-2. **Programmatic API Key Standards (ADR-003):**
-   - **Format:** `sd_live_[0-9A-Za-z]{8}_[0-9A-Za-z]{32}` (8-character prefix + 32-character high-entropy secret).
-   - **Active Key Limit:** Maximum of **5 active API keys** per merchant tenant.
-   - **Scopes:** Restrictable to `parcels:create` and `parcels:read`.
-   - **Zero Plaintext Storage:** Keys are displayed exactly once during generation. SwiftDrop stores only versioned `HMAC-SHA256` hashes with server-side pepper rotation.
-
-3. **Webhook Subscriptions & Delivery Security:**
-   - **Transport Security:** Production webhook endpoints strictly require HTTPS (`https://`).
-   - **SSRF Defense:** Webhook registrations reject private, loopback, link-local, and cloud metadata IP addresses (`127.0.0.0/8`, `10.0.0.0/8`, `172.16.0.0/12`, `192.168.0.0/16`, `169.254.169.254`, `fc00::/7`).
-   - **Endpoint Quota:** Maximum of **10 active webhook endpoints** per merchant tenant.
-   - **Payload Cryptography:** Webhook payloads are signed using HMAC-SHA256 with server-generated secrets (`whsec_[0-9A-Za-z]{43}`), encrypted at rest with AES-256-GCM.
-   - **Retry Schedule:** Webhook deliveries failing with network timeouts or non-2xx HTTP responses retry across 5 exponential backoff intervals: **`0s, 30s, 2m, 10m, 30m`**.
-   - **Dead-Letter Queue (DLQ):** Messages failing after 5 retries are routed to `swiftdrop.dlq` (30-day retention) for administrative inspection and replay.
-
-4. **Idempotent Order Creation:**
-   Merchant B2B booking requests require an `Idempotency-Key` UUID header. Duplicate submissions with matching payload return the cached response with `Idempotent-Replay: true`. Reusing an idempotency key with modified parameters returns `409 Conflict` (`IDEMPOTENCY_KEY_PAYLOAD_MISMATCH`).
+- **Strict Account Isolation:** Customers can only view parcels belonging to their own account; Merchants can only view orders, API keys, and webhooks belonging to their own merchant tenant.
 
 ---
 
-## 9. Tracking ID Standards, Real-Time SSE & Data Privacy
+## 9. Public Pages, Sign-In, Registration & Account Recovery
 
-1. **Authoritative Tracking Number Specification:**
-   - Canonical tracking numbers follow the **18-character format**:
-     $$\text{SD-YYYYMMDD-XXXXXX}$$
-   - **`SD-`**: Official SwiftDrop network prefix (3 characters).
-   - **`YYYYMMDD`**: 8-digit booking date component.
-   - **`-`**: Hyphen separator (1 character).
-   - **`XXXXXX`**: **6 Crockford Base32 characters** (`0-9`, `A-Z` excluding ambiguous letters `I`, `L`, `O`, `U`).
-   - *Examples:* `SD-20261117-EPV1M4`, `SD-20261120-JR47QE`, `SD-20261106-A3X9K7`.
-
-2. **SEC-009 Privacy Masking & Anti-Doxxing Standard:**
-   Public parcel tracking endpoints (`GET /api/v1/tracking/public/{trackingNumber}`) are accessible without authentication, enforcing strict privacy sanitization:
-   - **Permanently Redacted from Public Access:** Recipient full street addresses, recipient phone numbers, sender personal contact details, courier identity and phone numbers, proof photos, and internal driver notes.
-   - **Allowlisted Public Fields:** Canonical tracking number, current operational milestone status, status description, destination city/postal code, and milestone timestamps.
-
-3. **Real-Time Server-Sent Events (SSE) Protocol:**
-   - Real-time milestone events stream to client browsers via `GET /api/v1/tracking/public/{trackingNumber}/stream`.
-   - **Heartbeat & Proxy Buffering:** Emits `:keepalive\n\n` comments every 15 seconds; sets `X-Accel-Buffering: no` to prevent intermediate gateway proxy stalls.
-   - **Horizontal Fan-Out:** Distributed across Tracking API pods using Redis 7 Pub/Sub on channel `tracking:updates`.
+1. **Landing Page (`/`):**
+   - Top navigation provides quick links to **Track** (`/track`), **Send** (`/portal/book`), **How it works** (`#how-it-works`), **Merchants** (`#merchants`), a Light/Dark **Theme toggle**, **Sign in** (`/auth/login`) when signed out, or **Dashboard** (`/dashboard`) + **Sign out** when signed in.
+   - Includes a hero tracking search bar, interactive 4-stage preview (`Booked`, `In transit`, `Out for delivery`, `Delivered`), and quick CTAs for **Check rate and book** (`/portal/book`) and **Apply as a merchant** (`/portal/merchants/apply`).
+2. **Sign In (`/auth/login`):**
+   - Sign in with email and your account credentials (with visibility toggle) or **Sign in with Google**.
+   - If signing in with Google for the first time without a phone number on file, a quick **Progressive Onboarding** modal prompts for your mobile phone number and Terms & Privacy acceptance before entering `/dashboard`.
+3. **Create a Customer Account (`/auth/register`, aliases `/register`, `/portal/register`):**
+   - 3-step verified registration:
+     1. **Email:** Enter your email to receive a 6-digit verification OTP.
+     2. **Verify:** Enter the 6-digit code (includes **Change** email and cooldown-protected **Resend**).
+     3. **Details:** Enter First name, Last name, Mobile phone (`+94`), login credentials, and accept Terms & Privacy. Signs you in automatically upon completion.
+4. **Forgot / Account Recovery (via the recovery link on `/auth/login`):**
+   - 2-step OTP recovery: request a 6-digit reset code by email, enter the OTP (with **Resend code** cooldown) plus your new credentials and confirmation, then return to `/auth/login`.
 
 ---
 
-## 10. User Identity, Roles & Multi-Tenant Access Control
+## 10. Customer Portal Guide & Navigation
 
-1. **Role-Based Access Control (RBAC) Hierarchy:**
-   - **`CUSTOMER`:** Books parcels, estimates fees, accesses personal shipment receipts, and monitors personal order histories.
-   - **`MERCHANT`:** Books bulk consignments, configures API keys/webhooks, views business analytics, and monitors tenant deliveries.
-   - **`COURIER`:** Views daily delivery manifests, starts delivery runs, records proof of delivery, and logs delivery attempt failures.
-   - **`DISPATCHER`:** Monitors the live dispatch board, assigns/reassigns parcels, verifies fleet capacities, and approves delivery reattempts.
-   - **`ADMIN`:** Manages user roles, audits security logs, configures delivery zones and postal prefixes, sets system parameters, and reviews merchant applications.
-
-2. **Multi-Tenant Isolation & Anti-IDOR Protections:**
-   - Customers may access only parcels associated with their authenticated `user_id`.
-   - Merchants may access only orders, webhooks, and credentials associated with their authenticated `tenant_id`.
-   - Attempting to access resources belonging to another user or merchant tenant returns `404 Not Found` or `403 Forbidden`.
-
-3. **Authentication Lifecycles:**
-   - User credentials must be securely hashed using Argon2id or strong bcrypt with minimum work factors.
-   - Stateless JWT access tokens carry user ID, role, and tenant claims. Browser sessions are maintained via secure, `HttpOnly`, `SameSite=Lax` refresh token cookies (`swiftdrop_refresh_token`).
-
-4. **Append-Only Security Audit Trail (SEC-015):**
-   All administrative actions, role assignments, zone modifications, and merchant status changes write to `audit_logs`. Database triggers prevent `UPDATE` or `DELETE` on audit tables. Sensitive credentials, secrets, and auth tokens are automatically redacted (`[REDACTED]`).
-
----
-
-## 11. AI Assistant Operational Policies & Tool Guardrails
-
-1. **Assistant Persona & Grounding:**
-   - The AI Assistant is officially named **'SwiftDrop AI'**, serving as the official delivery and logistics assistant for the SwiftDrop courier network in Sri Lanka.
-   - The assistant possesses strictly **read-only authority** and cannot directly modify database state, reassign couriers, or alter pricing tariffs.
-
-2. **Zero Hallucination Policy:**
-   - The assistant must never invent or hallucinate milestone timestamps, courier names, delivery dates, or tariff rates.
-   - If a parcel tracking number is not found or is invalid, the assistant must state that no shipment matches the number and instruct the user to verify the code.
-
-3. **Fee Estimation Invariants:**
-   - Delivery fee calculations require package gross weight, origin/destination postal codes, and **all three parcel dimensions (length, width, height in cm)**.
-   - The assistant is strictly prohibited from guessing or defaulting package dimensions (e.g. defaulting to 20x15x10 cm). If dimensions are missing, the assistant must prompt the customer for them before executing fee calculations.
-   - Fees must always be quoted in whole Sri Lankan Rupees (e.g. `LKR 1,595` or `Rs. 1,595`).
-
-4. **Allowlisted FastMCP Tools:**
-   The assistant interfaces with backend services exclusively through sandboxed, allowlisted tools:
-   - `track_parcel`: Queries public tracking status with SEC-009 privacy masking.
-   - `estimate_shipping_fee`: Queries Core API pricing engine for authoritative tariff calculations.
-   - `get_my_active_parcels`: Retrieves active shipments for authenticated customers/merchants with Bearer token forwarding.
-   - `explain_company_policies`: Retrieves authoritative operating rules and shipping standards from this manual.
-   - `lookup_postal_code`: Resolves 5-digit postal codes and district assignments across all Sri Lankan towns.
-
-5. **Tiered Rate Limiting:**
-   AI endpoints enforce defensive rate limits: 20 RPM for anonymous visitors, 60 RPM for authenticated customers, and 100 RPM for merchants and operations staff.
+1. **Customer Dashboard (`/dashboard`, aliases `/customer/dashboard`, `/portal/dashboard`):**
+   - Top actions: **Book a parcel** (`/portal/book`) and **Track parcel** (`/portal/tracking`).
+   - 3 clickable summary cards (**Active & recent parcels**, **Delivered**, **Needs attention**) filter the shipment list.
+   - Shipment list supports live search, status filter tabs (**All**, **In progress**, **Needs attention**, **Delivered**, **Returned / Cancelled**), pagination (10 per page), and **Details** modal.
+2. **Booking a Parcel (`/portal/book`, alias `/customer/book`):**
+   - 4-step wizard (**Addresses -> Parcel -> Quote -> Confirm**) whose draft is preserved in browser `sessionStorage` while navigating:
+     - **Step 1 — Addresses:** Enter Pickup and Dropoff contact name, phone, and address manually (`Enter address`) or via **`Search on map`** (`LocationPicker`). With **`Search on map`**, you can search places in Sri Lanka, drag/click the map pin, or **paste any Google Maps URL** (including `maps.app.goo.gl` / `goo.gl/maps` short links) and click **Resolve** to auto-fill street, city, and 5-digit postal code. Zone resolution matches your 5-digit postal code automatically (or lets you pick a zone from a dropdown if unmapped).
+     - **Step 2 — Parcel:** Choose category presets (`Documents`, `Clothing`, `Other goods`), size presets (`Envelope · 0.5 kg`, `Small box · 2 kg`, `Medium box · 5 kg`), weight (`0.01–30 kg`), L/W/H (`0.01–150 cm`), description, service level (`STANDARD` / `EXPRESS`), and optional special instructions.
+     - **Step 3 — Quote:** Shows the locked price in LKR and 15-minute expiration countdown.
+     - **Step 4 — Confirm:** Reviews details and submits safely with an idempotency key so retries never create duplicate parcels. Displays tracking number, **Track this parcel**, and **View receipt**.
+3. **Parcel Details & Official Receipt (`CustomerParcelDetailDialog` & `OfficialReceiptDialog`):**
+   - Click **Details** on any parcel row on `/dashboard` to view Pickup/Dropoff cards (with **View pin** Google Maps links), dimensions, fee, assigned courier name/vehicle (and clickable `tel:` phone while the parcel is active), and Proof of Delivery download.
+   - Click **Receipt & Quotation** to view the official receipt with QR code, itemized tariff breakdown, **Download receipt** (`.html`), or **Print / Save PDF**.
+4. **Applying to Become a Merchant (`/portal/merchants/apply`):**
+   - Customers can apply for a business merchant account by submitting `business_name`, `contact_email`, `contact_phone` (`+94`), and business address (`line1`, optional `line2`, `city`, optional 5-digit `postal_code`).
+   - Once submitted, the page displays your application status (`PENDING` with a **Check status** button, `APPROVED` with **Open merchant dashboard**, or `REJECTED`/`SUSPENDED`).
+   - *Note:* If your account was just approved while you were logged in as `CUSTOMER`, visiting a merchant route automatically refreshes your session or prompts you to sign in again at `/auth/login` to activate `MERCHANT` access.
 
 ---
 
-## 12. Recipient Claims, Transit Damages & Dispute Resolution
+## 11. Merchant Portal Guide, Bulk CSV Import & Waybill Labels
+
+1. **Merchant Dashboard (`/dashboard` or `/merchant/dashboard`):**
+   - Top CTAs: **Create order** (`/portal/merchants/new`) and **Upload CSV** (`/portal/merchants/import`).
+   - 4 clickable KPI filter cards (**In progress**, **Delivered** with delivery rate %, **Needs attention**, **Total orders**), searchable/filterable **Recent orders** table (with **Copy link** and **Details**), and a right-hand **Business account** card showing your status, copyable `merchant_id`, and quick links to **API keys** and **Webhooks**.
+2. **All Merchant Orders (`/portal/merchants/orders`):**
+   - Full order table with search (`tracking_number`, `merchant_reference`, recipient name, city, status), status filter, sort (`Newest first`, `Oldest first`, `Status`, `City`), page size (`20`, `50`, `100`), and **Reset filters**.
+   - **Batch Actions:** Select multiple rows via checkboxes to open the floating batch bar: **Print labels**, **Export CSV** (`swiftdrop-selected-orders.csv`), **Copy IDs**, or **Clear**.
+   - **Order Detail & QR Labels:** Click **Details** for full pickup/dropoff pins, fee, and Proof of Delivery download, or click **Print QR label** (`WaybillLabelSheet`) to print 4×6 shipping labels with QR codes.
+3. **Create Single Order (`/portal/merchants/new`):**
+   - Includes a **Use business address** switch to auto-fill pickup details from your merchant profile, delivery address fields with zone lookup, parcel presets (`Small pouch 0.5 kg`, `Medium box 2 kg`, `Large box 5 kg`), optional `merchant_reference`, and `STANDARD`/`EXPRESS` selector. *(Note: Map pin picker is on `/portal/book`, not `/portal/merchants/new`.)*
+4. **Bulk CSV Order Import (`/portal/merchants/import`):**
+   - Drag-and-drop or select a `.csv` file (max **256 KB**, **1 to 100 rows**, auto-detects `,`, `;`, or tab delimiters) or click **Download sample CSV**.
+   - Toggle **Use my business address for pickup** to auto-fill pickup columns from your merchant profile.
+   - **24 Supported CSV Columns:**
+     - *Pickup (5 required unless using business address switch):* `pickup_name`, `pickup_phone`, `pickup_address`, `pickup_city`, `pickup_zone_id`
+     - *Dropoff (5 required):* `dropoff_name`, `dropoff_phone`, `dropoff_address`, `dropoff_city`, `dropoff_zone_id`
+     - *Parcel (5 required):* `weight_kg`, `length_cm`, `width_cm`, `height_cm`, `description`
+     - *Optional (9):* `merchant_reference`, `pickup_postal_code`, `pickup_latitude`, `pickup_longitude`, `pickup_map_link`, `dropoff_postal_code`, `dropoff_latitude`, `dropoff_longitude`, `dropoff_map_link`
+   - Includes **Smart Column Mapping** (auto-matches Shopify/WooCommerce/Excel headers and saves your mapping), automatic Google Maps link resolution for `pickup_map_link`/`dropoff_map_link`, an inline **Fix row** modal for invalid rows, **Retry failed orders**, **Print labels**, **Download results CSV**, and **Download failed rows**.
+
+---
+
+## 12. Merchant API Keys, Webhooks & Developer Docs
+
+1. **Merchant Onboarding & Eligibility:**
+   - Only `APPROVED` merchants can issue API keys, configure webhooks, and submit B2B order manifests.
+2. **API Keys (`/portal/merchants/api-keys`):**
+   - **Format:** `sd_live_[0-9A-Za-z]{8}_[0-9A-Za-z]{32}`.
+   - **Quota:** Maximum of **5 active API keys** per merchant account.
+   - **Scopes:** `parcels:read` and `parcels:create`, with optional expiration (`No expiration`, `30 days`, `90 days`, `1 year`).
+   - **One-Time Secret:** Plaintext keys are displayed **once** upon creation (you must copy and check the confirmation box before closing). You can revoke keys anytime with **Revoke**.
+3. **Webhooks (`/portal/merchants/webhooks`):**
+   - **Quota:** Maximum of **10 active webhook endpoints** per merchant account.
+   - **Transport & Security:** Production endpoints require `https://` and block private/loopback/metadata IP ranges. Payloads are signed with HMAC-SHA256 using `whsec_*` secrets (inspect masked secret or sample payload directly in the UI).
+   - **Retry Schedule:** Failed deliveries retry across 5 intervals: **`0s, 30s, 2m, 10m, 30m`**.
+4. **Developer Docs (`/portal/merchants/docs`):**
+   - Interactive reference with copyable cURL, Node.js, and Python examples for `POST /api/v1/merchant/orders` (requiring an `Idempotency-Key` UUID header), full 24-column CSV schema, webhook HMAC-SHA256 verification snippets, and error codes.
+
+---
+
+## 13. Notifications, Command Palette & AI Assistant Features
+
+1. **Notifications (`/notifications` & Header Bell):**
+   - Signed-in Customers and Merchants see a live **Notification Bell** in the top bar (capped at `99+` unread) connected via real-time SSE, plus toast alerts for new parcel events.
+   - Click **View all notifications** (or go to `/notifications`) to filter **All** vs. **Unread**, click **View parcel** to jump straight to `/portal/tracking/:trackingNumber`, or click **Mark as read** / **Mark all as read**.
+   - *Note:* Per-channel notification preferences (email/SMS toggles) are not configurable in the portal UI.
+2. **Quick Search Command Palette (`Ctrl+K` / `Cmd+K`):**
+   - Available in the top header (**Search**) for signed-in Customers and Merchants. Instantly search your parcels/orders by tracking number or jump directly to booking, CSV import, API keys, webhooks, docs, or notifications.
+3. **SwiftDrop AI Assistant (`Ctrl+/`):**
+   - Available via the bottom-right **Assistant** button across all Public, Customer, and Merchant pages (hidden on sign-in/registration pages).
+   - Keeps a continuous in-memory conversation across page navigations, sign-up, and logins until you refresh the browser tab (or click **New conversation**).
+   - Capabilities: `track_parcel` (public status), `estimate_shipping_fee` (requires weight, origin/destination, and L×W×H cm; returns a 1-click booking card), `get_my_active_parcels` (for signed-in Customers/Merchants), `lookup_postal_code`, and `explain_company_policies`.
+   - Includes **Quick actions**, **Expand/Compact** view, **Stop** streaming, **Retry** on errors, and **Copy** reply.
+   - Rate limits: 20 RPM for anonymous visitors, 60 RPM for Customers, and 100 RPM for Merchants.
+
+---
+
+## 14. Recipient Claims, Transit Damages & Dispute Resolution
 
 1. **Dispute Filing Window:**
    - All claims regarding damaged package contents, missing items, or delivery discrepancies must be lodged within **7 calendar days** of the parcel reaching `DELIVERED` status.
-   - Claims lodged after 7 calendar days are permanently barred from indemnification.
-
 2. **Mandatory Documentation Requirements:**
-   To process a damage or loss claim, the claimant must provide:
-   - Authoritative SwiftDrop tracking number in canonical format (`SD-YYYYMMDD-XXXXXX`).
-   - High-resolution photographic evidence displaying the exterior courier shipping label, outer cardboard packaging damage, and compromised inner contents.
-   - Original vendor commercial tax invoice or sales receipt establishing the declared retail value of the items.
-
+   - Authoritative SwiftDrop tracking number (`SD-YYYYMMDD-XXXXXX`).
+   - High-resolution photographic evidence displaying the exterior shipping label, outer packaging damage, and compromised inner contents.
+   - Original vendor commercial invoice or sales receipt establishing the declared retail value.
 3. **Liability Limits & Transit Insurance:**
-   - **Standard Uninsured Shipments:** Covered up to a maximum liability ceiling of **LKR 5,000.00** or the proven item value (whichever is lower).
-   - **Declared-Value Transit Insurance:** Senders may purchase optional transit insurance during parcel booking at a rate of **1.5% of declared parcel value**, providing indemnification up to the full declared value upon claim approval.
-
+   - **Standard Uninsured Shipments:** Covered up to **LKR 5,000** or the proven item value (whichever is lower).
+   - **Declared-Value Transit Insurance:** Optional transit insurance at **1.5% of declared parcel value** during booking, providing indemnification up to the full declared value upon approval.
 4. **Claims Resolution Timeline:**
-   All formal claims are investigated by the SwiftDrop Claims Committee. A formal determination and settlement offer or decline notice is issued within **5 to 7 business days** of complete evidence submission.
+   - A formal determination and settlement notice is issued within **5 to 7 business days** of complete evidence submission.
+
+---
+
+## 15. Common Customer & Merchant Tasks ("Where Do I Find...?")
+
+- **How do I book a parcel?** Go to `/portal/book` (or click **Book a pickup** / **Book a parcel** on `/` or `/dashboard`). Complete Addresses -> Parcel -> Quote -> Confirm.
+- **How do I paste a Google Maps link for pickup/dropoff?** On `/portal/book` Step 1 (**Addresses**), click **Search on map**, paste the Google Maps link (including `maps.app.goo.gl` short links) into the link box, and click **Resolve**.
+- **Where do I download or print my receipt?** Open `/dashboard` (click **Details** on a parcel) or `/portal/tracking/:trackingNumber`, then click **Receipt & Quotation** -> **Download receipt** or **Print / Save PDF**.
+- **How do I see Proof of Delivery (photo/signature)?** Sign in and open **Details** on a `DELIVERED` parcel on `/dashboard`, `/portal/merchants/orders`, or `/portal/tracking/:trackingNumber`.
+- **How do I apply to become a merchant?** Sign in as a Customer and visit `/portal/merchants/apply` (or click **Become a merchant** in the header).
+- **How do I upload orders in bulk via CSV?** Sign in as an `APPROVED` Merchant and go to `/portal/merchants/import` (or click **Upload CSV** on `/dashboard` or `/portal/merchants/orders`).
+- **How do I print QR shipping labels for orders?** On `/portal/merchants/orders`, click **Print QR label** on a single order, or check multiple orders and click **Print labels** in the batch bar.
+- **Where do I create API keys or webhooks?** Sign in as an `APPROVED` Merchant and open `/portal/merchants/api-keys` or `/portal/merchants/webhooks` (or view code examples on `/portal/merchants/docs`).
+- **How do I quickly search my parcels or switch pages?** Press `Ctrl+K` (or `Cmd+K` on Mac) when signed in to open the Command Palette.
+- **Why can't I cancel a parcel in the portal?** Self-service cancellation is not available in the portal UI; parcels can only be cancelled while in `CREATED` status by contacting SwiftDrop support.

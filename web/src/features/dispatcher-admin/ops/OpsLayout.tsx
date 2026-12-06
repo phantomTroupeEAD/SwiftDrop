@@ -125,7 +125,7 @@ export const OpsLayout: React.FC = () => {
   const [isDark, toggleTheme] = useDarkTheme();
 
   const boardBadgeQuery = useQuery({
-    queryKey: ['ops-sidebar-badges', accessToken],
+    queryKey: ['dispatch-board', accessToken], // shared with AdminOverviewPanel so one request serves both
     enabled: Boolean(accessToken && isAuthenticated && user && isOpsRole(user.role)),
     staleTime: 30_000,
     refetchInterval: 45_000,
@@ -134,12 +134,12 @@ export const OpsLayout: React.FC = () => {
   });
 
   const pendingMerchantsQuery = useQuery({
-    queryKey: ['ops-sidebar-pending-merchants', accessToken],
+    queryKey: ['merchants-pending', accessToken], // shared with AdminOverviewPanel
     enabled: Boolean(accessToken && isAuthenticated && user?.role === 'ADMIN'),
     staleTime: 30_000,
     refetchInterval: 45_000,
     retry: false,
-    queryFn: () => listMerchants(accessToken, 'PENDING', 1, 1),
+    queryFn: () => listMerchants(accessToken, 'PENDING', 1, 5),
   });
 
   const sidebarBadges: Partial<Record<string, number>> = {

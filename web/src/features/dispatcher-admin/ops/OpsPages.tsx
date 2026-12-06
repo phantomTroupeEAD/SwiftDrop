@@ -6,6 +6,7 @@ import { Button } from '@/shared/components/ui/button';
 import { Card, CardContent, CardDescription, CardTitle } from '@/shared/components/ui/card';
 import { AdminOverviewPanel } from '../admin-console/AdminOverviewPanel';
 import { AuditLogPanel } from '../admin-console/AuditLogPanel';
+import { CompanyPolicyPanel } from '../admin-console/CompanyPolicyPanel';
 import { SettingsPanel } from '../admin-console/SettingsPanel';
 import { UsersPanel } from '../admin-console/UsersPanel';
 import { Banner } from '../admin-console/ui';
@@ -106,6 +107,19 @@ export function SettingsPage() {
       <PageHeader title={item.title} description={item.description} />
       {banner}
       <SettingsPanel token={accessToken} onNotice={show} onChanged={noop} />
+    </>
+  );
+}
+
+export function PoliciesPage() {
+  const { accessToken } = useAuth();
+  const { banner, show } = useNotice();
+  const item = navItem('policies');
+  return (
+    <>
+      <PageHeader title={item.title} description={item.description} />
+      {banner}
+      <CompanyPolicyPanel token={accessToken} onNotice={show} />
     </>
   );
 }

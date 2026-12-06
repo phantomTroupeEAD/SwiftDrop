@@ -43,6 +43,7 @@ declare global {
               text?: 'signin_with' | 'signup_with' | 'continue_with' | 'signin';
               shape?: 'rectangular' | 'pill' | 'circle' | 'square';
               logo_alignment?: 'left' | 'center';
+              locale?: string;
               width?: number | string;
             }
           ) => void;
@@ -137,6 +138,13 @@ export const LoginPage: React.FC = () => {
     [loginWithGoogle, redirectToDashboard]
   );
 
+  // The Google callback is registered once; it always calls the latest handler through this ref,
+  // so auth re-renders do not trigger another google.accounts.id.initialize() (Google warns on repeats).
+  const googleHandlerRef = useRef(handleGoogleSignIn);
+  useEffect(() => {
+    googleHandlerRef.current = handleGoogleSignIn;
+  }, [handleGoogleSignIn]);
+
   useEffect(() => {
     if (!googleClientId) return;
 
@@ -146,7 +154,7 @@ export const LoginPage: React.FC = () => {
         client_id: googleClientId,
         callback: (response) => {
           if (response.credential) {
-            void handleGoogleSignIn(response.credential);
+            void googleHandlerRef.current(response.credential);
           } else {
             setError('Google Sign-In did not return a credential.');
           }
@@ -165,6 +173,7 @@ export const LoginPage: React.FC = () => {
           shape: 'rectangular',
           logo_alignment: 'left',
           width: Math.max(200, Math.min(360, Math.floor(available))),
+          locale: 'en',
         });
       }
     };
@@ -174,13 +183,20 @@ export const LoginPage: React.FC = () => {
       return;
     }
 
+    // Reuse a script tag that is already loading instead of adding a second one.
+    const existing = document.getElementById('google-gsi-client') as HTMLScriptElement | null;
+    if (existing) {
+      existing.addEventListener('load', initGoogle, { once: true });
+      return;
+    }
     const script = document.createElement('script');
+    script.id = 'google-gsi-client';
     script.src = 'https://accounts.google.com/gsi/client';
     script.async = true;
     script.defer = true;
     script.onload = initGoogle;
     document.head.appendChild(script);
-  }, [googleClientId, handleGoogleSignIn]);
+  }, [googleClientId]);
 
   const handleGoogleButtonClick = () => {
     setError(null);
@@ -271,7 +287,7 @@ export const LoginPage: React.FC = () => {
                   type="email"
                   autoComplete="username"
                   required
-                  placeholder="name@swiftdrop.local"
+                  placeholder="name@example.com"
                   value={email}
                   onChange={(event) => setEmail(event.target.value)}
                 />

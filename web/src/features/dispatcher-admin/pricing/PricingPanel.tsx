@@ -16,7 +16,7 @@ import { listZoneOptions, type ZoneOption } from '../fleet/fleetApi';
 import { DeactivateRuleModal } from './DeactivateRuleModal';
 import { PricingRuleFormModal, dayOf } from './PricingRuleFormModal';
 import { formatLkr } from './pricingMoney';
-import { currentBackend, listRules, resetWritesProbe, writesAvailable, type PricingRule } from './pricingApi';
+import { currentBackend, listRules, writesAvailable, type PricingRule } from './pricingApi';
 import type { PageMeta } from '../admin-console/consoleApi';
 
 // Pricing rules: what a parcel costs on each route is set here as a base fee and a rate per
@@ -232,7 +232,6 @@ export const PricingPanel: React.FC<PricingPanelProps> = ({ token, onNotice }) =
               </Button>
             )}
             <Button type="button" variant="outline" size="icon" onClick={() => {
-                resetWritesProbe();
                 void load();
               }}
               disabled={loading}

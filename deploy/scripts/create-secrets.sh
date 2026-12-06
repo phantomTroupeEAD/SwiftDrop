@@ -78,7 +78,7 @@ fi
 NEW_CORE=0; exists secret core-api-secrets || NEW_CORE=1
 if [[ $NEW_CORE == 1 ]]; then
   : > "$TMP/logins.txt"
-  for r in ADMIN DISPATCHER COURIER MERCHANT CUSTOMER; do
+  for r in ADMIN; do
     pw="$(rand 15)"; echo "SEED_PASSWORD_$r=$pw" >> "$TMP/core-api-secrets.env"; echo "SEED_PASSWORD_$r=$pw" >> "$TMP/logins.txt"
   done
 fi
