@@ -120,6 +120,9 @@ Configure `~/.gemini/config/mcp_config.json`:
 ```
 
 #### Mode B: Cloud / Remote SSE Server (`http://127.0.0.1:8002/mcp`)
+
+> **Remote clients (Claude, Claude Code, Gemini CLI, Cursor):** connect to `https://swiftdrop.work/mcp` and send the user's key as an `X-API-Key` header. An `env` entry in an `mcp-remote` config only reaches the local proxy, not the server, and remote mode never uses the server's own `SWIFTDROP_API_KEY`. Per-client configs: [`MCP.md`](./MCP.md) section 2.
+
 Start the FastMCP SSE daemon (optional `--require-auth` flag or `MCP_REQUIRE_AUTH=true` env var enforces API key / Bearer token validation at SSE handshake):
 ```powershell
 python src/mcp/server.py --transport sse --port 8002 --require-auth

@@ -1,9 +1,10 @@
 """Official Model Context Protocol (FastMCP) server for SwiftDrop AI Delivery Assistant."""
 
 import json
+import re
 import sys
 from pathlib import Path
-from typing import Any, Dict, Optional
+from typing import Any, Dict, Mapping, Optional
 
 # Ensure project root (services/ai-assistant) is in sys.path for direct execution
 _PROJECT_ROOT = Path(__file__).resolve().parent.parent.parent
@@ -12,10 +13,10 @@ if str(_PROJECT_ROOT) not in sys.path:
 
 try:
     # mcp >= 2.0 (FastMCP renamed to MCPServer in mcp.server.mcpserver)
-    from mcp.server.mcpserver import MCPServer as FastMCP
+    from mcp.server.mcpserver import Context, MCPServer as FastMCP
 except (ImportError, ModuleNotFoundError):
     # mcp < 2.0 fallback
-    from mcp.server.fastmcp import FastMCP
+    from mcp.server.fastmcp import Context, FastMCP
 
 from src.tools.registry import execute_tool
 
@@ -28,6 +29,62 @@ mcp = FastMCP(
         "shipment milestones, calculate delivery fees, retrieve active consignments, and query courier policies."
     ),
 )
+
+
+# -------------------------------------------------------------------------
+# Per-request credentials (remote SSE mode)
+# -------------------------------------------------------------------------
+# A remote MCP client (Claude Code, Gemini CLI, Cursor, mcp-remote for Claude Desktop) sends the
+# user's own credentials as HTTP headers on every request: "X-API-Key: sd_live_..." (merchant API
+# key) or "Authorization: Bearer <jwt>". A tool call arrives as POST /mcp/messages/, and the SDK
+# hands the tool that POST's headers through its Context. Reading them per request keeps each
+# user's key to their own calls; nothing is stored between requests.
+
+# True when serving remote clients over SSE. Then the server's own SWIFTDROP_API_KEY /
+# SWIFTDROP_AUTH_TOKEN are never used as a fallback: an anonymous remote user must not see the
+# shipments of whatever account the server was configured with. The env fallback stays for STDIO,
+# where the user runs the server themselves with their own key.
+_REMOTE_MODE = False
+
+_API_KEY_PATTERN = re.compile(r"^sd_(live|test)_[a-zA-Z0-9_-]{8,}$")
+
+
+def _credentials_from_headers(headers: Optional[Mapping[str, str]]) -> Dict[str, str]:
+    """Extract the caller's X-API-Key / Bearer Authorization from request headers."""
+    found: Dict[str, str] = {}
+    if not headers:
+        return found
+    lowered = {str(k).lower(): str(v).strip() for k, v in headers.items()}
+    if lowered.get("x-api-key"):
+        found["x-api-key"] = lowered["x-api-key"]
+    auth = lowered.get("authorization", "")
+    if auth.lower().startswith("bearer ") and len(auth) > 7:
+        found["authorization"] = auth
+    return found
+
+
+def _request_headers(ctx: Any) -> Optional[Mapping[str, str]]:
+    """Headers of the HTTP request that carried this tool call (None over STDIO or without ctx)."""
+    if ctx is None:
+        return None
+    try:
+        headers = getattr(ctx, "headers", None)  # mcp >= 2.0
+        if headers is None:
+            request = getattr(ctx.request_context, "request", None)  # mcp 1.x
+            headers = getattr(request, "headers", None)
+        return headers
+    except (AttributeError, LookupError, ValueError):
+        return None
+
+
+def build_sse_app(host: str, require_auth: bool = False) -> Any:
+    """ASGI app for the remote SSE transport: GET /mcp stream, POST /mcp/messages/."""
+    global _REMOTE_MODE
+    _REMOTE_MODE = True
+    app: Any = mcp.sse_app(sse_path="/mcp", message_path="/mcp/messages/", host=host)
+    if require_auth:
+        app = SSEHandshakeAuthMiddleware(app)
+    return app
 
 
 # -------------------------------------------------------------------------
@@ -98,12 +155,13 @@ async def get_my_active_parcels(
     api_key: Optional[str] = None,
     limit: int = 10,
     status: Optional[str] = None,
+    ctx: Context = None,  # type: ignore[assignment]  # injected by the MCP SDK, not a tool argument
 ) -> Dict[str, Any]:
     """Retrieve currently active shipments belonging to the authenticated customer or merchant.
 
     Args:
-        authorization_token: Optional customer/merchant JWT Bearer token (can also be configured via SWIFTDROP_AUTH_TOKEN in environment).
-        api_key: Optional Merchant API Key (e.g. 'sd_live_...' - can also be configured via SWIFTDROP_API_KEY in environment).
+        authorization_token: Optional customer/merchant JWT Bearer token. Leave empty: the user's client normally sends it as an Authorization header.
+        api_key: Optional Merchant API Key (e.g. 'sd_live_...'). Leave empty: the user's client normally sends it as an X-API-Key header.
         limit: Maximum number of active parcels to return (1-50, default: 10).
         status: Optional lifecycle status filter (e.g. IN_TRANSIT, OUT_FOR_DELIVERY).
     """
@@ -111,11 +169,15 @@ async def get_my_active_parcels(
     if status is not None:
         arguments["status"] = status
 
-    context: Dict[str, Any] = {}
+    # Precedence: explicit tool arguments, then the connection's headers, then (STDIO only) env.
+    context: Dict[str, Any] = _credentials_from_headers(_request_headers(ctx))
     if authorization_token:
         context["authorization"] = authorization_token
+        context.pop("x-api-key", None)
     if api_key:
         context["x-api-key"] = api_key
+    if _REMOTE_MODE:
+        context["disable_env_credentials"] = True
 
     record = await execute_tool("list_active_parcels", arguments, context=context)
     if record.status == "SUCCESS" and isinstance(record.result, dict):
@@ -203,13 +265,12 @@ class SSEHandshakeAuthMiddleware:
 
     async def __call__(self, scope: Any, receive: Any, send: Any) -> None:
         if scope["type"] == "http" and scope["path"] == "/mcp" and scope["method"] == "GET":
-            import re
             from starlette.responses import Response
             headers = dict(scope.get("headers", []))
             api_key = headers.get(b"x-api-key", b"").decode("utf-8")
             auth = headers.get(b"authorization", b"").decode("utf-8")
             valid = False
-            if api_key and re.match(r"^sd_(live|test)_[a-zA-Z0-9_-]{8,}$", api_key.strip()):
+            if api_key and _API_KEY_PATTERN.match(api_key.strip()):
                 valid = True
             elif auth and auth.startswith("Bearer "):
                 valid = True
@@ -261,22 +322,12 @@ if __name__ == "__main__":
         )
         settings = get_settings()
         require_auth = args.require_auth or settings.MCP_REQUIRE_AUTH
+        import anyio
+        import uvicorn
         if require_auth:
-            import uvicorn
-            import anyio
             print("Enforcing X-API-Key / Bearer auth on /mcp handshake", file=sys.stderr)
-            raw_app = mcp.sse_app(sse_path="/mcp", message_path="/mcp/messages/", host=args.host)
-            authed_app = SSEHandshakeAuthMiddleware(raw_app)
-            config = uvicorn.Config(authed_app, host=args.host, port=args.port, log_level=mcp.settings.log_level.lower())
-            server = uvicorn.Server(config)
-            anyio.run(server.serve)
-        else:
-            mcp.run(
-                transport="sse",
-                host=args.host,
-                port=args.port,
-                sse_path="/mcp",
-                message_path="/mcp/messages/",
-            )
+        app = build_sse_app(host=args.host, require_auth=require_auth)
+        config = uvicorn.Config(app, host=args.host, port=args.port, log_level=str(mcp.settings.log_level).lower())
+        anyio.run(uvicorn.Server(config).serve)
     else:
         mcp.run(transport="stdio")

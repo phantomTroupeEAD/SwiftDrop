@@ -52,9 +52,11 @@ class ChatService:
         self,
         user: Optional[AuthenticatedUser] = None,
         auth_token: Optional[str] = None,
-    ) -> Dict[str, str]:
+    ) -> Dict[str, Any]:
         """Construct unified context dictionary forwarding credentials & caller identity."""
-        context: Dict[str, str] = {}
+        # Many users share this service: never fall back to the server's own SWIFTDROP_API_KEY /
+        # SWIFTDROP_AUTH_TOKEN for an anonymous caller (see parcels_tool).
+        context: Dict[str, Any] = {"disable_env_credentials": True}
         if auth_token:
             context["auth_token"] = auth_token
             context["authorization"] = f"Bearer {auth_token}"

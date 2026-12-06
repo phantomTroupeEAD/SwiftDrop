@@ -156,6 +156,9 @@ Configure `~/.gemini/config/mcp_config.json`:
 ```
 
 #### Option B: Remote / Cloud SSE Server (`http://127.0.0.1:8002/mcp`)
+
+> **Remote clients (Claude, Claude Code, Gemini CLI, Cursor):** connect to `https://swiftdrop.work/mcp` and send the user's key as an `X-API-Key` header. An `env` entry in an `mcp-remote` config only reaches the local proxy, not the server, and remote mode never uses the server's own `SWIFTDROP_API_KEY`. Per-client configs: [`MCP.md`](./MCP.md) section 2.
+
 ```bash
 python src/mcp/server.py --transport sse --port 8002 --require-auth
 ```
@@ -196,10 +199,11 @@ docker run -d -p 8000:8000 -p 8002:8002 --env-file .env --name swiftdrop-ai swif
 ```
 
 ### Kubernetes Manifests (`deploy/kubernetes/ai-assistant/`)
-- `deployment.yaml` — 2 replicas, `RollingUpdate`, `readOnlyRootFilesystem: true`, non-root `appuser` (UID 10001), 20s termination grace, mounts `JWT_SECRET` from `core-api-secrets`.
-- `service.yaml` — Dual-port `ClusterIP` exposing `http-api` (8000) and `mcp-sse` (8002).
+- `deployment.yaml` — REST API only (`entrypoint.sh api`, :8000): 2 replicas, `RollingUpdate`, `readOnlyRootFilesystem: true`, non-root `appuser` (UID 10001), 20s termination grace, mounts `JWT_SECRET` from `core-api-secrets`.
+- `service.yaml` — `ClusterIP` exposing `http-api` (8000).
+- `deployment-mcp.yaml` — FastMCP SSE server (`entrypoint.sh mcp`, :8002) as its own Deployment `ai-assistant-mcp` plus Service, **always 1 replica, `Recreate`, no HPA**. SSE sessions live in the memory of the process that opened them: with more than one pod, `POST /mcp/messages/` lands on pods that never saw the session and returns 404 `Could not find session`. TCP probes on 8002 (the server has no HTTP health route). The gateway routes `/mcp` here with its own `mcp-ratelimit` (120/min, burst 30), because one MCP session sends a burst of POSTs that `ai-ratelimit` (10/min, burst 2) would reject with 429. `deploy/scripts/smoke-test.py` opens a real MCP session after every deploy.
 - `configmap.yaml` & `secret.yaml.example` — Cluster environment configuration (`LOG_LEVEL: "info"`).
-- `hpa.yaml` — Horizontal Pod Autoscaler (1 to 3 replicas).
+- `hpa.yaml` — Horizontal Pod Autoscaler (1 to 3 replicas) for the REST Deployment only. Never add one for `ai-assistant-mcp`.
 
 ### Container Build Hygiene (`.dockerignore`)
 - `.dockerignore` blocks `.env*`, `.venv/`, `__pycache__/`, test caches, and coverage artifacts from being baked into production container layers, preventing API key exposure and image bloat.
