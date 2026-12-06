@@ -17,7 +17,7 @@ from src.api.middleware import (
     limiter,
     rate_limit_exceeded_handler,
 )
-from src.api.routers import chat_router, health_router
+from src.api.routers import chat_router, health_router, policies_router
 from src.core.config import get_settings
 from src.core.logging import CorrelationIdMiddleware, setup_logging
 from src.domain.errors import AppException, ErrorDetail
@@ -82,6 +82,7 @@ app.add_middleware(
     allow_credentials=True,
     allow_methods=["*"],
     allow_headers=["*"],
+    expose_headers=["ETag"],
 )
 app.add_middleware(CorrelationIdMiddleware)
 
@@ -150,6 +151,7 @@ async def unhandled_server_exception_handler(
 app.include_router(health_router, prefix="/health", tags=["Health & Monitoring"])
 app.include_router(health_router, prefix="/api/v1/ai/health", tags=["Health & Monitoring"])
 app.include_router(chat_router, prefix="/api/v1/ai", tags=["Conversational Assistant"])
+app.include_router(policies_router, prefix="/api/v1/ai", tags=["Admin Policies"])
 
 
 @app.get("/", summary="Service Information & Quick Links", tags=["Root"])

@@ -417,3 +417,39 @@ Operational metrics for health monitoring and capacity audits.
   "timestamp": "2026-11-02T13:30:00.000000+00:00"
 }
 ```
+
+
+---
+
+### 3.4 Admin Company Policies (`GET /api/v1/ai/admin/policies` & `PUT /api/v1/ai/admin/policies`)
+
+Restricted strictly to `ADMIN` role (`401 Unauthorized` when unauthenticated/invalid JWT, `403 Forbidden` for non-`ADMIN` roles). Reads and atomically updates `src/tools/company_policies.md` with SHA-256 `ETag` optimistic concurrency control and immediate `policy_tool` cache invalidation.
+
+#### `GET /api/v1/ai/admin/policies`
+- **Headers:** `Authorization: Bearer <admin-jwt>`
+- **Response (`200 OK`, `ETag: "<sha256>"`, `Cache-Control: no-store`):**
+```json
+{
+  "content": "# SwiftDrop Courier Services — Authoritative Company Policies...",
+  "etag": "\"a1b2c3...\"",
+  "size_bytes": 18420,
+  "line_count": 293,
+  "section_count": 10,
+  "updated_at": "2026-12-06T07:05:00+00:00"
+}
+```
+
+#### `PUT /api/v1/ai/admin/policies`
+- **Headers:** `Authorization: Bearer <admin-jwt>`, `If-Match: "<etag>"` (optional; body `etag` also supported)
+- **Request Body:**
+```json
+{
+  "content": "# Updated Policy Markdown...",
+  "etag": "\"a1b2c3...\""
+}
+```
+- **Responses:**
+  - `200 OK`: Returns updated `PolicyDocumentResponse` with new `ETag`.
+  - `401 Unauthorized` / `403 Forbidden`: Missing/invalid JWT or non-`ADMIN` caller.
+  - `412 Precondition Failed` (`POLICY_VERSION_CONFLICT`): Provided `If-Match` / `etag` does not match current file hash.
+  - `422 Unprocessable Entity`: Empty/whitespace-only content or exceeds 200,000 characters.

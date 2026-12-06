@@ -1,6 +1,6 @@
 import { Route } from 'react-router-dom';
 import { OpsLayout } from './OpsLayout';
-import { AdminOverviewPage, AuditPage, DispatchPage, FailedDeliveriesPage, FleetPage, MerchantsPage, OpsIndex, OpsNotFound, PricingPage, ReportsPage, SettingsPage, ShipmentsPage, TrackingPage, UsersPage, ZonesPage } from './OpsPages';
+import { AdminOverviewPage, AuditPage, DispatchPage, FailedDeliveriesPage, FleetPage, MerchantsPage, OpsIndex, OpsNotFound, PoliciesPage, PricingPage, ReportsPage, SettingsPage, ShipmentsPage, TrackingPage, UsersPage, ZonesPage } from './OpsPages';
 
 /**
  * Route tree for the ops workspace. App.tsx mounts it with one line: {opsRoutes}.
@@ -23,6 +23,7 @@ export const opsRoutes = (
     <Route path="zones" element={<ZonesPage />} />
     <Route path="pricing" element={<PricingPage />} />
     <Route path="settings" element={<SettingsPage />} />
+    <Route path="policies" element={<PoliciesPage />} />
     <Route path="audit" element={<AuditPage />} />
     <Route path="*" element={<OpsNotFound />} />
   </Route>
