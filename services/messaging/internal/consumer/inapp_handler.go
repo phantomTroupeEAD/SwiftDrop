@@ -75,6 +75,11 @@ func NewInAppNotificationHandler(repo delivery.Repository, idemp idempotency.Sto
 		}
 
 		trackingNum := p.TrackingNumber
+		if trackingNum == "" && (strings.HasPrefix(env.EventType, "parcel.") || env.EventType == "courier.unassigned.v1") {
+			if dbTracking, err := repo.GetParcelTrackingNumber(ctx, env.AggregateID); err == nil && dbTracking != "" {
+				trackingNum = dbTracking
+			}
+		}
 		if trackingNum == "" {
 			trackingNum = env.AggregateID
 		}
@@ -142,6 +147,10 @@ func buildInAppNotifications(
 	}
 	metaBytes, _ := json.Marshal(metaMap)
 
+	// Canonical parcel lifecycle events come from the Parcel aggregate transition and carry
+	// new_status/tracking_number. Secondary sub-events (dispatch, delivery run) do not.
+	isCanonical := p.NewStatus != "" || p.TrackingNumber != ""
+
 	switch env.EventType {
 	case "parcel.booked.v1":
 		if senderID != nil && *senderID != "" {
@@ -170,7 +179,9 @@ func buildInAppNotifications(
 				CreatedAt:   now,
 			})
 		}
-		if senderID != nil && *senderID != "" {
+		// The dispatch sub-event (carries courier_id, no new_status/tracking_number) only notifies the
+		// courier; the canonical parcels transition event notifies the sender, so skip it here to avoid duplicates.
+		if isCanonical && senderID != nil && *senderID != "" {
 			notifs = append(notifs, delivery.InAppNotification{
 				UserID:      *senderID,
 				TenantID:    merchantID,
@@ -212,6 +223,10 @@ func buildInAppNotifications(
 		}
 
 	case "parcel.out_for_delivery.v1":
+		// Delivery-run sub-events omit new_status/tracking_number; the canonical parcels transition event notifies the sender.
+		if !isCanonical {
+			break
+		}
 		if senderID != nil && *senderID != "" {
 			notifs = append(notifs, delivery.InAppNotification{
 				UserID:      *senderID,
@@ -226,6 +241,10 @@ func buildInAppNotifications(
 		}
 
 	case "parcel.delivered.v1":
+		// Secondary delivery sub-events omit new_status/tracking_number; the canonical parcels transition event handles sender notification.
+		if p.NewStatus == "" && p.TrackingNumber == "" {
+			break
+		}
 		if senderID != nil && *senderID != "" {
 			notifs = append(notifs, delivery.InAppNotification{
 				UserID:      *senderID,
@@ -240,6 +259,10 @@ func buildInAppNotifications(
 		}
 
 	case "parcel.delivery_failed.v1":
+		// Secondary delivery sub-events omit new_status/tracking_number/reason; the canonical parcels transition event handles notifications.
+		if p.NewStatus == "" && p.TrackingNumber == "" && p.Reason == "" {
+			break
+		}
 		failReason := p.Reason
 		if failReason == "" {
 			failReason = "Delivery attempt unsuccessful"

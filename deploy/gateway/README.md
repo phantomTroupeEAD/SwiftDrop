@@ -45,6 +45,7 @@ flowchart TD
 | Priority | Path | Backend | Middlewares (after strip-identity, security-headers, CORS) |
 | :-- | :-- | :-- | :-- |
 | 100 | `^/api/v1/tracking/(public/)?{id}/stream$` | `tracking-api:8081` | tracking rate limit, stream cap |
+| 100 | `/api/v1/notifications/stream` | `tracking-api:8081` | tracking rate limit, stream cap |
 | 90 | `/api/v1/tracking`, `/api/v1/tracking/*` | `tracking-api:8081` | tracking rate limit |
 | 80 | `/api/v1/ai`, `/api/v1/ai/*` | `ai-assistant:8000` | AI rate limit, 1 MB |
 | 75 | `/mcp`, `/mcp/*` | `ai-assistant:8002` | AI rate limit, stream cap |

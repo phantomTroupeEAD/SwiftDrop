@@ -114,6 +114,10 @@ func (h *NotificationSSEHandler) StreamNotifications(w http.ResponseWriter, r *h
 	w.WriteHeader(http.StatusOK)
 	flusher.Flush()
 
+	// Clear the server's global WriteTimeout on this long-lived SSE connection so keepalives stream indefinitely.
+	rc := http.NewResponseController(w)
+	_ = rc.SetWriteDeadline(time.Time{})
+
 	// 6. Initial Hydration: unread counter & recent notifications from repository
 	if h.repo != nil {
 		if count, err := h.repo.GetUnreadNotificationCount(ctx, principal.UserID); err == nil {

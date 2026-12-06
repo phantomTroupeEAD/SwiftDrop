@@ -95,7 +95,7 @@ WHERE status = 'PENDING';
   - `q.tracking.updates`: Consumed by Tracking API to update read projections / SSE subscribers.
   - `q.notifications.worker`: Consumed by Event Worker to trigger customer SMS/email notifications.
   - `q.webhooks.dispatcher`: Consumed by Webhook Worker to sign and post updates to merchant endpoints.
-  - `q.inapp.notifications`: Consumed by Event Worker (`services/messaging`) to persist in-app user notifications into `user_notifications` and publish realtime signal to Redis (`user:notifications:{user_id}`). Bound to `parcel.#`.
+  - `q.inapp.notifications`: Consumed by Event Worker (`services/messaging`) to persist in-app user notifications into `user_notifications` and publish realtime signal to Redis (`user:notifications:{user_id}`). Bound to `parcel.#`, `courier.#` and `merchant.#`. Dispatch/delivery sub-events (no `new_status`/`tracking_number`) notify only the courier or are skipped, so each party is notified once per transition.
 - **Dead-Letter Queue (DLQ):**
   - Messages failing processing after 5 bounded exponential backoff retries must be routed to `swiftdrop.dlq`.
   - The DLQ maintains poison messages for operator inspection without stalling message consumption.
