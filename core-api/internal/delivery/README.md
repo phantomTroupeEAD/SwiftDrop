@@ -10,11 +10,26 @@
 The `delivery` module governs physical courier interactions at the recipient's doorstep: capturing proof of delivery (POD), handling customer recipient confirmation, recording delivery failure reasons, and managing re-attempt policies.
 
 ### Key Responsibilities:
-- Recording successful delivery with verified proof attachments (secure photo upload, recipient signature, or attended confirmation).
+- Recording successful delivery with verified proof attachments (MinIO/S3 or local photo upload, recipient signature, or attended confirmation).
 - Logging failed delivery attempts with structured ADR-004 reason codes.
 - Incrementing attempt counters (triggering return-to-hub after 3 failed attempts or refusal).
 - Coordinating with `internal/parcels` to execute the terminal `DELIVERED`, intermediate `ATTEMPT_FAILED`, or terminal `RETURNED` state transition.
-- Scoping courier daily manifests with strict operational data minimization.
+- Scoping courier daily manifests with strict operational data minimization plus postal-code centroid fallback coordinates (`postal_code_centroids`).
+
+### Delivery Completion & ADR-004 Attempt Ceiling Flow
+
+```mermaid
+flowchart TD
+    Start["Courier at Doorstep<br/>(Status: OUT_FOR_DELIVERY)"] --> Auth["AT-006 IDOR Guard:<br/>Verify Active Assignment"]
+    Auth -->|Foreign Courier| Deny["403 COURIER_NOT_ASSIGNED"]
+    Auth -->|Assigned Courier| Outcome{"Delivery Outcome"}
+    Outcome -->|Success| Proof{"Valid Proof?<br/>(Photo URL / Signature >= 50 / OTP)"}
+    Proof -->|Missing| ErrProof["422 MISSING_DELIVERY_PROOF"]
+    Proof -->|Valid| Delivered["Atomic TX: INSERT delivery_attempts<br/>+ Parcel -> DELIVERED + Outbox"]
+    Outcome -->|Failed| Reason{"Refused OR Attempt == 3?"}
+    Reason -->|Yes| Returned["Atomic TX: INSERT delivery_attempts<br/>+ Close Assignment + Parcel -> RETURNED"]
+    Reason -->|No (Attempts 1-2)| Retry["Atomic TX: INSERT delivery_attempts<br/>+ Parcel -> ATTEMPT_FAILED (Await Reschedule)"]
+```
 
 ---
 

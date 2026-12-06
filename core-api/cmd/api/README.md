@@ -1,122 +1,91 @@
 # SwiftDrop Core API — Application Entrypoint & Startup Wiring
 
 > **Package:** `cmd/api` (`main`)  
-> **Role:** Application Bootstrap, Dependency Injection Container, Middleware Pipeline & Route Wiring
+> **Role:** Application Bootstrap, Dependency Injection Container, Middleware Pipeline & Route Wiring  
+> **Status:** Production-Ready | All 10 Bounded Contexts Wired
 
 ---
 
 ## 1. Overview
 
-`cmd/api` serves as the authoritative entrypoint for the SwiftDrop Go Modular Monolith. It initializes cross-cutting infrastructure drivers (PostgreSQL pool, password hasher, JWT token provider), runs database auto-migrations, wires bounded context dependencies (repositories, use cases, HTTP handlers), configures platform middleware, and exposes unified REST routes on `http.ServeMux`.
+`cmd/api` is the authoritative entrypoint for the SwiftDrop Go Modular Monolith (`:8080`). It initializes shared infrastructure drivers (PostgreSQL pool, Argon2id/bcrypt password hasher, JWT token provider, MinIO/local proof storage, SMTP/dev email sender), executes sequential embedded SQL migrations, wires every bounded context (`identity`, `parcels`, `pricing`, `dispatch`, `delivery`, `merchants`, `admin`, `notifications`, `events`), wraps the root `http.ServeMux` in global middleware, and manages graceful `SIGTERM`/`SIGINT` shutdown.
 
 ---
 
 ## 2. File Organization
 
-```
+```text
 core-api/cmd/api/
-├── main.go                     # Process entrypoint, HTTP server lifecycle, graceful shutdown (SIGTERM/SIGINT)
-├── wiring.go                   # BuildAppContainer: DB pool, migrations, fallback mock stores, health endpoints
-├── wiring_events.go            # Member 8: Global middleware pipeline, events routes, Swagger UI routes
-├── wiring_merchants.go         # Member 4: Merchant onboarding, credentials, and webhook endpoints
-├── wiring_member02.go          # Member 2: Pricing quotes & Parcel booking/retrieval/history endpoints
-├── wiring_notifications.go     # In-app notifications: repository, service, handler, and routes
-├── wiring_merchants_test.go    # Unit tests for merchant module wiring and encryption key validation
-├── wiring_member02_test.go     # Unit tests for Member 2 route registration, validation, and security
-├── wiring_notifications_test.go# Unit tests for notifications route registration and security middleware
-└── wiring_test.go              # Health probes, local mock fallback, and Swagger configuration tests
+├── main.go                           # Process entrypoint, HTTP server lifecycle, 20s graceful shutdown
+├── wiring.go                         # BuildAppContainer: DB pool, auto-migrations, fallback mocks, health probes
+├── wiring_security.go                # Identity, Google OIDC, OTP, JWT/refresh & RBAC middleware wiring
+├── wiring_member02.go                # Pricing quotes/rules, Parcels booking/lifecycle/receipts & map-link resolver
+├── wiring_dispatch_delivery.go       # Dispatch board, courier profiles/shifts, delivery runs & POD storage
+├── wiring_merchants.go               # Merchant onboarding, API key issuance & webhook configuration
+├── wiring_admin.go                   # Admin zones, parcel settings, delivery reports & audit logs
+├── wiring_notifications.go           # In-app user notifications feed & unread counters
+├── wiring_events.go                  # Global middleware chain, events routes & Swagger UI (/swagger/)
+└── wiring*_test.go                   # Comprehensive wiring, security & health probe unit tests
 ```
 
 ---
 
-## 3. Dependency Injection Architecture
-
-Dependencies are wired hierarchically according to clean architecture rules:
+## 3. Dependency Injection & Request Pipeline
 
 ```mermaid
 flowchart TD
-    Config["Environment Config & Flags"] --> DB["*sql.DB PostgreSQL Connection Pool"]
-    DB --> Migrations["Schema Migrations (RunMigrations)"]
-    DB --> Repos["Domain Repositories & Adapters"]
-    Security["TokenProvider & SecurityMiddleware"] --> Handlers["Transport HTTP Handlers"]
+    Config["Environment Config (platform/config)"] --> DB["*sql.DB PostgreSQL Pool (platform/db)"]
+    DB --> Migrations["Sequential SQL Migrations (migrations.Run)"]
+    DB --> Repos["Bounded-Context Infrastructure Repositories"]
+    Security["JWT TokenProvider + SecurityMiddleware"] --> Handlers["Bounded-Context HTTP Handlers"]
     Repos --> UCs["Application Use Cases & Services"]
     UCs --> Handlers
     Handlers --> Mux["Root http.ServeMux"]
-    Mux --> GlobalMW["wrapGlobalMiddleware (RequestID -> Recover -> AccessLog -> BodyLimit)"]
-    GlobalMW --> HTTPServer["http.Server (Graceful Shutdown)"]
+    Mux --> GlobalMW["Global Middleware Chain<br/>(RequestID → Recover → AccessLog → BodyLimit)"]
+    GlobalMW --> HTTPServer["http.Server (:8080, 20s SIGTERM Drain)"]
 ```
 
 ---
 
-## 4. Module Registration Pattern
+## 4. Module Registration Contract
 
-All database-backed domain modules observe a consistent registration contract:
-- Each module provides an isolated `register<Domain>Module(mux, db, ...)` function in a dedicated `wiring_<domain>.go` file.
-- Registration functions validate all required dependencies and return explicit `error` values rather than panicking or calling `log.Fatal` internally.
-- `wiring.go` orchestrates registration inside `BuildAppContainer()` guarded by `if dbConn != nil`:
-  - **Local/Offline Development (`APP_ENV=local`):** If PostgreSQL is unreachable, modules log an informational `[NOTICE]` and the server starts in mock authentication mode.
-  - **Production (`APP_ENV=production`):** Registration failures immediately halt application startup via `log.Fatalf` to prevent degraded deployments.
-
-### Member 02 Registration Functions (`wiring_member02.go`)
-
-- **`registerPricingModule(mux *http.ServeMux, db *sql.DB, sec *identitytransport.SecurityMiddleware) error`**
-  - Connects `PostgresTariffRepository`, `PostgresQuoteRepository`, `SystemClock`, `UUIDv7QuoteIDGenerator`, and `MerchantRepoAdapter`.
-  - Constructs `GenerateQuoteUseCase` and `pricingtransport.Handler`.
-  - Registers `POST /api/v1/pricing/quotes` protected by Bearer JWT and `RequireRole(CUSTOMER, MERCHANT, ADMIN)`.
-
-- **`registerParcelsModule(mux *http.ServeMux, db *sql.DB, sec *identitytransport.SecurityMiddleware) error`**
-  - Connects `DBTransactionManager`, `PostgresQuoteConsumer`, `PostgresParcelRepository`, `PostgresStatusHistoryRepository`, `PostgresIdempotencyRepository`, `PostgresOutboxWriter`, tracking/UUID generators, system clock, and `MerchantRepoAdapter`.
-  - Constructs `BookParcelUseCase` (configured with persistent 24-hour idempotency via `.WithIdempotency`), `GetParcelUseCase`, `GetParcelHistoryUseCase`, and `parcelstransport.Handler`.
-  - Registers the following routes protected by Bearer JWT and `RequireRole(CUSTOMER, MERCHANT, ADMIN)`:
-    - `POST /api/v1/parcels`
-    - `GET /api/v1/parcels/{id}`
-    - `GET /api/v1/parcels/{id}/history`
-
-### In-App Notifications Registration Function (`wiring_notifications.go`)
-
-- **`registerNotificationsModule(mux *http.ServeMux, db *sql.DB, sec *identitytransport.SecurityMiddleware) error`**
-  - Connects `PostgresRepository`, `application.Service`, and `transport.Handler`.
-  - Registers the following routes protected by Bearer JWT (`SecurityMiddleware.Authenticate`):
-    - `GET /api/v1/notifications`
-    - `GET /api/v1/notifications/unread-count`
-    - `PATCH /api/v1/notifications/{id}/read`
-    - `PATCH /api/v1/notifications/read-all`
+Every database-backed bounded context adheres to a uniform registration pattern:
+- Each module exposes an isolated `register<Domain>Module(mux, db, ...)` function in `wiring_<domain>.go`.
+- Registration functions validate required dependencies and return explicit errors (zero `panic` or `log.Fatal` inside helpers).
+- `BuildAppContainer()` in `wiring.go` guards DB-backed modules with `if dbConn != nil`:
+  - **`APP_ENV=local`:** Logs an informational `[NOTICE]` and boots with in-memory demo accounts when PostgreSQL is offline.
+  - **`APP_ENV=production`:** Fails fast via `log.Fatalf` so degraded pods never pass readiness probes.
 
 ---
 
-## 5. Endpoints Exposed
+## 5. Mounted Route Groups
 
-| Method | URI Path | Bounded Context | Auth / Role Protection | Description |
-| :--- | :--- | :--- | :--- | :--- |
-| `GET` | `/health/live` | System | Public | Kubernetes liveness probe |
-| `GET` | `/health/ready` | System | Public | Kubernetes readiness probe (verifies PostgreSQL) |
-| `GET` | `/api/v1/health` | System | Public | Legacy operational health status |
-| `GET` | `/swagger/*` | Swagger | Public / Env Gated | Interactive OpenAPI Swagger UI & JSON specifications |
-| `POST` | `/api/v1/auth/login` | Identity | Public | Authenticates user credentials and issues JWT |
-| `GET` | `/api/v1/auth/me` | Identity | Bearer JWT | Returns authenticated user profile |
-| `POST` | `/api/v1/pricing/quotes` | Pricing | Bearer JWT (CUSTOMER, MERCHANT, ADMIN) | Calculates and persists 15-minute price quote |
-| `POST` | `/api/v1/parcels` | Parcels | Bearer JWT (CUSTOMER, MERCHANT, ADMIN) | Atomically books parcel with quote and idempotency |
-| `GET` | `/api/v1/parcels/{id}` | Parcels | Bearer JWT (CUSTOMER, MERCHANT, ADMIN) | Retrieves authorized parcel aggregate |
-| `GET` | `/api/v1/parcels/{id}/history` | Parcels | Bearer JWT (CUSTOMER, MERCHANT, ADMIN) | Chronological lifecycle status history audit trail |
-| `GET` | `/api/v1/notifications` | Notifications | Bearer JWT | Queries paginated notifications for authenticated user |
-| `GET` | `/api/v1/notifications/unread-count` | Notifications | Bearer JWT | Returns unread notification count |
-| `PATCH` | `/api/v1/notifications/{id}/read` | Notifications | Bearer JWT | Marks individual notification as read |
-| `PATCH` | `/api/v1/notifications/read-all` | Notifications | Bearer JWT | Marks all notifications for user as read |
+| Route Prefix | Bounded Context | Protection | Reference |
+| :--- | :--- | :--- | :--- |
+| `/health/live`, `/health/ready`, `/api/v1/health` | Platform / System | Public | K8s liveness & DB readiness probes |
+| `/swagger/*` | Events / OpenAPI | Public / Env-gated | Embedded Swagger UI & `swagger.json` |
+| `/api/v1/auth/*`, `/api/v1/admin/users*` | Identity | Public / Bearer JWT / `ADMIN` | [`internal/identity/API.md`](../../internal/identity/API.md) |
+| `/api/v1/pricing/*`, `/api/v1/admin/pricing-rules*` | Pricing | Bearer JWT (`CUSTOMER`, `MERCHANT`, `ADMIN`) | [`internal/pricing/API.md`](../../internal/pricing/API.md) |
+| `/api/v1/parcels*`, `/api/v1/locations/resolve-map-link` | Parcels | Bearer JWT / Merchant `X-API-Key` | [`internal/parcels/API.md`](../../internal/parcels/API.md) |
+| `/api/v1/dispatch/*`, `/api/v1/couriers/*`, `/api/v1/courier/*` | Dispatch | Bearer JWT (`DISPATCHER`, `COURIER`, `ADMIN`) | [`internal/dispatch/API.md`](../../internal/dispatch/API.md) |
+| `/api/v1/deliveries/*` | Delivery | Bearer JWT (`COURIER`, `DISPATCHER`, `ADMIN`) | [`internal/delivery/API.md`](../../internal/delivery/API.md) |
+| `/api/v1/merchants/*` | Merchants | Bearer JWT (`MERCHANT`, `ADMIN`) / `X-API-Key` | [`internal/merchants/API.md`](../../internal/merchants/API.md) |
+| `/api/v1/admin/*` | Admin | Bearer JWT (`ADMIN`, `DISPATCHER` read-only subset) | [`internal/admin/API.md`](../../internal/admin/API.md) |
+| `/api/v1/notifications*` | Notifications | Bearer JWT (self-scoped) | [`internal/notifications/API.md`](../../internal/notifications/API.md) |
 
 ---
 
-## 6. Swagger / OpenAPI Integration
+## 6. Swagger / OpenAPI Synchronization
 
-OpenAPI 2.0 specifications are compiled using `swag`:
+Regenerate and sync the unified OpenAPI 2.0 specification whenever any HTTP handler changes:
 
 ```bash
 # From repository root:
 make swagger
 
-# Equivalent direct command:
-cd core-api && go run github.com/swaggo/swag/cmd/swag@latest init -g cmd/api/main.go -o docs --ot json,yaml --parseDependency --parseInternal
+# Direct equivalent (pinned to CI version v1.16.3):
+cd core-api && go run github.com/swaggo/swag/cmd/swag@v1.16.3 init -g cmd/api/main.go -o docs --ot json,yaml --parseDependency --parseInternal
 cp core-api/docs/swagger.json core-api/internal/events/swagger/swagger.json
 ```
 
-The embedded specification (`UnifiedSwaggerJSON`) serves the Swagger UI at `http://localhost:8080/swagger/`.
-
+The embedded specification serves interactive Swagger UI at `http://localhost:8080/swagger/`.

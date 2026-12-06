@@ -1,88 +1,63 @@
-# Cross-Module Integration & Acceptance Test Harness (`core-api/tests`)
+# Cross-Module Integration, Contract & Acceptance Test Harness (`core-api/tests`)
 
-> **Owner:** Member 08 (Harness Setup) / Shared by All Team Members (Members 1–8)  
-> **Status:** Active & Ready for Integration Testing
-
----
-
-## 1. Overview
-This package provides a standardized integration and acceptance test harness for running cross-module tests against a real PostgreSQL database with fully applied migrations, schema isolation, and concurrent race detection.
-
-Key capabilities:
-- **Zero-Contention Schema Isolation:** Every integration test run creates a temporary schema (`itest_<timestamp>`), runs canonical migrations via `migrations.RunMigrations`, and automatically drops the schema upon completion.
-- **Opt-In Execution:** Integration tests only run when `INTEGRATION=1` is set in the environment, preventing unit test slowdowns in local development.
-- **Seeded Data Ready:** Includes all seeded accounts from `20261021000002_seed_mock_users.up.sql` and `deploy/seeds/000006_couriers_seed.sql`.
+> **Owner:** Member 8 (Harness Setup) & Member 10 (Acceptance Coordination) — Shared by Members 1–10  
+> **Status:** Complete & Active in CI (`Go Quality & Architecture Verification`)
 
 ---
 
-## 2. Acceptance & Concurrency Test Suites (Member 10 Lead & Domain Owners)
+## 1. Overview & Schema Isolation Architecture
 
-The following high-value end-to-end acceptance tests verify key architectural invariants:
+This package hosts cross-module integration, concurrency, OpenAPI contract smoke, and acceptance tests (`AT-001` through `AT-013`) against real PostgreSQL schemas with full migration execution and `-race` detection.
 
-| Test File | Acceptance Criteria | Description |
-| :--- | :--- | :--- |
-| `at_001_full_lifecycle_test.go` | **AT-001** | Full Parcel Lifecycle: Validates sequential state machine progression (`CREATED` -> `ASSIGNED` -> `OUT_FOR_DELIVERY` -> `DELIVERED`), dynamic tariff pricing, POD photo proof, and versioned `parcel.delivered.v1` outbox commitment. |
-| `at_002_validation_rejection_test.go` | **AT-002** | Validation Rejection: Proves that negative weights, exceeding 50kg limit, missing contact names/phones, empty streets, and malformed zone IDs return domain errors with zero partial database writes. |
-| `at_004_tenant_idor_test.go` | **AT-004** | Cross-Tenant IDOR Defense: Verifies that Merchant Alpha cannot read, mutate, or delete Merchant Beta's tenant resources (403 Forbidden), and unauthenticated access returns 401 Unauthorized. |
-| `at_005_public_tracking_masking_test.go` | **AT-005** | Public Tracking Masking (SEC-009): Verifies public lookups return sanitized milestone timelines without requiring authentication, while strictly omitting recipient telephone numbers, street addresses, and private courier notes. |
-| `at_006_courier_idor_test.go` | **AT-006** | IDOR Defense: Verifies that only the legitimately assigned courier can perform delivery actions (`start-run`, `proof-photo`, `complete`, `failed`). Foreign couriers are barred with `403 Forbidden` (`COURIER_NOT_ASSIGNED`). |
-| `adr_004_delivery_ceiling_test.go` | **AT-007 / ADR-004** | Attempt Ceiling: Sequential verification of attempts 1 and 2 transitioning to `ATTEMPT_FAILED`, attempt 3 transitioning to terminal `RETURNED`, blocking of 4th attempts, and immediate return on `REFUSED_BY_RECIPIENT`. |
-| `at_010_consumer_idempotency_test.go` | **AT-010** | Consumer Idempotency: Proves that duplicate RabbitMQ message deliveries with identical `event_id` are deduplicated via the idempotency ledger, safely ACKed, and execute zero duplicate downstream webhooks or customer notifications. |
-| `at_011_merchant_isolation_test.go` | **AT-011** | Merchant Suspension Lockout: Verifies that newly registered merchants are `PENDING` with zero booking privileges, approval restores credentials, and administrative suspension (`SUSPENDED`) immediately locks out order operations. |
-| `at_012_webhook_retry_chaos_test.go` | **AT-012** | Webhook HMAC & Chaos Retry: Validates canonical HMAC-SHA256 signature formatting (`t=...,v1=...`), tamper detection, exponential retry backoff on transient HTTP 500 errors, and Dead-Letter Queue (DLQ) escalation. |
-| `at_013_assignment_concurrency_test.go` | **AT-013** | Concurrency Race: 10 simultaneous goroutines racing to assign the same parcel. Verifies that row locking and `idx_assignments_parcel_single_active` serialize all requests: exactly 1 succeeds (`201 Created`), 9 fail (`409 Conflict`), and exactly 1 active assignment is persisted. |
-| `delivery_atomicity_test.go` | **Atomicity** | Single Transaction Guarantee: Proves that downstream outbox or database constraint errors trigger an atomic rollback, leaving parcel status, delivery attempts, and assignments uncorrupted. |
-| `notifications_integration_test.go` | **In-App Notifications** | Real-Time Notification Lifecycle: Verifies complete inbox REST flow, keyset cursor pagination (`created_at`, `id`), user isolation, dispatcher broadcast triage (`role:DISPATCHER`), unread counters, and IDOR defenses. |
-| `test_auth_helpers.go` | **Auth Fixtures** | Shared Token Helpers: Reuses canonical `identityinfra.JWTTokenProvider` to issue signed test tokens for Customer, Merchant Alpha, Merchant Beta, Dispatcher, Courier, and Admin. Verified by `test_auth_helpers_test.go`. |
-
----
-
-## 3. How to Add Integration Tests for Your Module
-
-Teammates can write end-to-end integration tests following this pattern:
-
-```go
-func TestMyModule_Integration(t *testing.T) {
-    // 1. Initialize isolated PostgreSQL schema
-    db, cleanup := tests.SetupTestDB(t)
-    defer cleanup()
-
-    // 2. Wire up your module repositories & use cases against db
-    myRepo := mymodule.NewPostgresRepository(db)
-    outboxWriter := events.NewPostgresOutboxWriter(db)
-    myUseCase := mymodule.NewUseCase(myRepo, outboxWriter)
-
-    // 3. Execute domain workflow within a database transaction
-    tx, err := db.BeginTx(context.Background(), nil)
-    if err != nil {
-        t.Fatal(err)
-    }
-    defer tx.Rollback()
-
-    // Perform state changes and outbox event writes...
-    // err := myUseCase.Execute(ctx, tx, cmd)
-    // tx.Commit()
-
-    // 4. Assert database state and outbox entries
-}
+```mermaid
+flowchart LR
+    Test["go test ./tests/..."] --> Env["SetupTestDB(t)<br/>(testenv.go)"]
+    Env --> Schema["CREATE SCHEMA itest_<ts>"]
+    Schema --> Migrate["migrations.RunMigrations<br/>(All 26 SQL Pairs)"]
+    Migrate --> Auth["test_auth_helpers.go<br/>(Real JWTs for All 6 Roles)"]
+    Auth --> Suite["Acceptance / Concurrency /<br/>OpenAPI Contract Assertions"]
+    Suite --> Cleanup["t.Cleanup: DROP SCHEMA CASCADE"]
 ```
 
+- **Zero-Contention Isolation:** Every integration test allocates an ephemeral schema (`itest_<timestamp>`), applies all canonical migrations, and tears it down automatically.
+- **Opt-In DB Execution:** Database integration tests activate when `INTEGRATION=1` is set; pure contract and smoke tests run unconditionally in `go test ./...`.
+
 ---
 
-## 4. Running Tests Locally
+## 2. Test Suite Inventory
 
-### Running Unit & Concurrency Tests (with Race Detector):
-```bash
-go test -race -v -count=1 ./tests/...
-```
+| Test File | Traceability | Verification Scope |
+| :--- | :---: | :--- |
+| `at_001_full_lifecycle_test.go` | **AT-001** | Full parcel lifecycle (`CREATED` → `ASSIGNED` → `OUT_FOR_DELIVERY` → `DELIVERED`), tariff quote, POD, and `parcel.delivered.v1` outbox commit. |
+| `at_002_validation_rejection_test.go` | **AT-002** | Rejects invalid weights, missing contacts/streets, and malformed zone IDs with zero partial writes. |
+| `at_004_tenant_idor_test.go` | **AT-004** | Cross-tenant IDOR isolation (`403` across merchants, `401` unauthenticated). |
+| `at_005_public_tracking_masking_test.go` | **AT-005 / SEC-009** | Public tracking returns sanitized milestones only—never phone numbers, street addresses, or private notes. |
+| `at_006_courier_idor_test.go` | **AT-006** | Only the assigned courier may execute `start-run`, `proof-photo`, `complete`, or `failed` (`403 COURIER_NOT_ASSIGNED` otherwise). |
+| `adr_004_delivery_ceiling_test.go` | **AT-007 / ADR-004** | Attempts 1–2 → `ATTEMPT_FAILED`; attempt 3 or `REFUSED_BY_RECIPIENT` → terminal `RETURNED`; 4th attempt rejected. |
+| `at_010_consumer_idempotency_test.go` | **AT-010** | Duplicate RabbitMQ deliveries with identical `event_id` are deduplicated safely with zero duplicate side-effects. |
+| `at_011_merchant_isolation_test.go` | **AT-011** | `PENDING` lockout, `APPROVED` activation, and immediate `SUSPENDED` credential revocation. |
+| `at_012_webhook_retry_chaos_test.go` | **AT-012** | HMAC-SHA256 signing (`t=...,v1=...`), tamper rejection, exponential retry backoff, and DLQ escalation. |
+| `at_013_assignment_concurrency_test.go` | **AT-013** | 10-goroutine assignment race serialized by `FOR UPDATE` + `idx_assignments_parcel_single_active` (1× `201`, 9× `409`). |
+| `delivery_atomicity_test.go` | **Atomicity** | Proves downstream outbox/DB errors roll back parcel status, attempts, and assignments atomically. |
+| `dispatch_delivery_edge_cases_test.go` | **Edge Cases** | Boundary value & error path verification across dispatch and delivery flows. |
+| `events_integration_test.go` | **Events** | Outbox writer, Ops monitoring endpoints, and retry flows against PostgreSQL. |
+| `merchants_integration_test.go` | **Merchants** | End-to-end onboarding, API key issuance, webhook encryption, and B2B order creation. |
+| `notifications_integration_test.go` | **Notifications** | Keyset cursor pagination, unread counts, user isolation, and `role:DISPATCHER` broadcast triage. |
+| `parcel_idempotency_integration_test.go` | **Idempotency** | 24-hour `Idempotency-Key` replay, payload hash conflict (`409`), and advisory-lock concurrency. |
+| `openapi_contract_test.go` | **OpenAPI Contract** | Verifies every route documented in `core-api/docs/swagger.json` is mounted on the Core API router (no undocumented 404s). |
+| `smoke_test.go` | **Smoke** | Baseline health and container bootstrap verification. |
+| `migrations/member_03_migration_test.go` | **Migrations** | Verifies Member 3 courier, assignment, and delivery attempt schema constraints. |
 
-### Running Full Database Integration Tests:
-Ensure local PostgreSQL is running:
-```bash
-docker compose -f services/messaging/docker-compose.dev.yml up -d postgres
-```
+---
 
-Run tests with `INTEGRATION=1`:
+## 3. Running Tests Locally
+
 ```bash
-INTEGRATION=1 TEST_DATABASE_URL="postgres://postgres:postgres@localhost:5432/swiftdrop?sslmode=disable" go test -v -count=1 ./tests/...
+# Fast unit, smoke & OpenAPI contract tests (no database required)
+go -C core-api test -v -count=1 ./tests/...
+
+# Full PostgreSQL integration & acceptance suite
+docker compose -f deploy/docker-compose.yml up -d postgres
+INTEGRATION=1 TEST_DATABASE_URL="postgres://swiftdrop:swiftdrop_dev_password@localhost:5433/swiftdrop_db?sslmode=disable" \
+  go -C core-api test -v -count=1 ./tests/...
 ```

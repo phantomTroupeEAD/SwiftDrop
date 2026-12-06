@@ -2,7 +2,7 @@
 
 > **Domain:** Shared Cross-Cutting Technical Drivers & HTTP Platform Middleware  
 > **Primary Owner:** Core API Foundation (Maintained by Member 8 — Event-Driven Backend & Integrations)  
-> **Package Isolation Rule:** In accordance with DDD Architecture Layering Rules, **all domain modules** (`parcels`, `dispatch`, `delivery`, `merchants`, `identity`, `admin`, `events`, `pricing`) may import `internal/platform/*`. Conversely, **`internal/platform` must NEVER import any internal domain module**. This is enforced automatically by CI and `golangci-lint` `depguard`.
+> **Package Isolation Rule:** In accordance with DDD Architecture Layering Rules, **all domain modules** (`parcels`, `dispatch`, `delivery`, `merchants`, `identity`, `admin`, `notifications`, `events`, `pricing`) may import `internal/platform/*`. Conversely, **`internal/platform` must NEVER import any internal domain module**. This is enforced automatically by CI and `golangci-lint` `depguard`.
 
 ---
 
@@ -10,12 +10,22 @@
 
 The `platform` directory contains foundational technical packages designed to prevent duplication across domain modules and standardize configuration, persistence connection pooling, request correlation, error responses, and HTTP serialization.
 
-```
+```text
 internal/platform/
 ├── config/                  # Environment variable parsing, fail-fast validation & APP_ENV
 ├── db/                      # PostgreSQL connection pooling, Querier interface & WithTx
 ├── middleware/              # X-Request-ID propagation, correlation ID, panic recovery & access logging
 └── httpx/                   # Canonical REST envelopes, error serializers, strict JSON decoding & cursors
+```
+
+```mermaid
+flowchart LR
+    Req["Incoming HTTP Request"] --> RID["middleware.RequestID<br/>(UUIDv7 Correlation ID)"]
+    RID --> Rec["middleware.Recover<br/>(Safe 500 JSON)"]
+    Rec --> Log["middleware.AccessLog<br/>(PII-Free JSON Log)"]
+    Log --> Lim["middleware.BodyLimit<br/>(MaxBytesReader)"]
+    Lim --> Handler["Domain Handler + httpx"]
+    Handler --> DB["platform/db.WithTx<br/>(Bounded PG Pool)"]
 ```
 
 ---

@@ -19,6 +19,12 @@ ENV VITE_API_BASE_URL=/api/v1
 ARG VITE_GOOGLE_CLIENT_ID=""
 ENV VITE_GOOGLE_CLIENT_ID=$VITE_GOOGLE_CLIENT_ID
 
+# Browser Google Maps key for the LocationPicker (repository variable GOOGLE_MAPS_API_KEY). It ends up in
+# the public bundle, so restrict it in Google Cloud (HTTP referrers + Maps/Places/Geocoding only).
+# Empty = map picker hidden, address fields stay manual.
+ARG VITE_GOOGLE_MAPS_API_KEY=""
+ENV VITE_GOOGLE_MAPS_API_KEY=$VITE_GOOGLE_MAPS_API_KEY
+
 # Compile TypeScript and build production bundle via Vite
 RUN npm run build
 

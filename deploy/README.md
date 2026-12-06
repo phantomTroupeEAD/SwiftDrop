@@ -12,25 +12,35 @@
 
 To guarantee data safety, high availability, and prevent volume mount conflicts, cluster workloads are strictly separated into **Stateless**, **Stateful**, and **Scheduled** paradigms:
 
-```
-SwiftDrop Kubernetes Cluster (Namespace: `swiftdrop`)
-├── Edge & Gateway Tier:
-│   └── Traefik Ingress Controller (Ports: :80 HTTP, :443 HTTPS, :8090 Dashboard)
-├── Stateless Workloads (Deployments):
-│   ├── core-api (Go Modular Monolith: :8080)
-│   ├── tracking-api (Go SSE Service: :8081 — Autoscaled via HPA, replicas 1-2 today; final range open, C8)
-│   ├── ai-assistant (FastAPI Service: :8000 — Zero DB access)
-│   ├── web (React/TS Unified SPA + Nginx: :3000)
-│   ├── outbox-relay (Go Transactional Outbox Publisher daemon — Singleton replicas: 1)
-│   └── event-worker (Go RabbitMQ Consumer worker — Autoscaled via KEDA, replicas 1-3)
-├── Database Release Migration (Job):
-│   └── core-api-migrate-job (One-shot Job per release, backoffLimit: 0)
-├── Scheduled Batch Workloads (CronJob):
-│   └── swiftdrop-outbox-reconciler (CronJob: `*/10 * * * *` — Sweeps stuck outbox rows & retries)
-└── Stateful Workloads (StatefulSets):
-    ├── postgres (PostgreSQL 16 StatefulSet + headless Service + 10Gi PVC on `local-path`)
-    ├── rabbitmq (RabbitMQ 3.13 StatefulSet + headless Service + 5Gi PVC on `local-path`)
-    └── redis (Optional Ephemeral Redis for multi-replica Tracking SSE fan-out)
+```mermaid
+flowchart TD
+    Edge["Traefik Ingress Controller<br/>(:80 HTTP · :443 HTTPS · :8090 Dashboard)"]
+
+    subgraph Stateless ["Stateless Deployments (HPA / KEDA)"]
+        WEB["web (:3000)<br/>React SPA + Nginx (HPA)"]
+        CORE["core-api (:8080)<br/>Go Monolith (HPA 2–4)"]
+        TRK["tracking-api (:8081)<br/>Go SSE Service (HPA 1–2)"]
+        AI["ai-assistant (:8000 / :8002)<br/>FastAPI + MCP (HPA 1–3)"]
+        RELAY["outbox-relay (:8082)<br/>STRICT SINGLETON (replicas: 1)"]
+        WORKER["event-worker (:8083)<br/>KEDA ScaledObject (1–3)"]
+    end
+
+    subgraph Jobs ["Jobs & Scheduled Workloads"]
+        MIG["core-api-migrate-job<br/>(One-shot Release Migration)"]
+        REC["swiftdrop-outbox-reconciler<br/>(CronJob */10 * * * *)"]
+    end
+
+    subgraph Stateful ["StatefulSets & Ephemeral Cache"]
+        PG[("postgres-0<br/>PostgreSQL 16 StatefulSet (10Gi PVC)")]
+        MQ[["rabbitmq-0<br/>RabbitMQ 3.13 StatefulSet (5Gi PVC)"]]
+        RD[("redis<br/>Redis 7 SSE Pub/Sub")]
+    end
+
+    Edge --> WEB & CORE & TRK & AI
+    CORE & MIG & RELAY & WORKER & REC --> PG
+    TRK --> PG & RD
+    RELAY & WORKER & TRK --> MQ
+    AI --> CORE & TRK
 ```
 
 ---
@@ -168,7 +178,7 @@ Every Dockerfile that copies its whole folder (`COPY . .`) needs a `.dockerignor
 # 1. Start unified local Docker Compose stack
 make up
 
-# 2. Run sequential database migrations (000001 to 000011)
+# 2. Run sequential database migrations (all 26 embedded SQL pairs)
 make migrate-up
 
 # 3. Seed demonstration data (refuses in production)
@@ -213,7 +223,7 @@ make reset
 | Container Name | Internal Port | Host Port | Health Check / Probe | Purpose |
 | :--- | :---: | :---: | :--- | :--- |
 | `swiftdrop-traefik` | 80, 8090 | `80`, `127.0.0.1:8090` | Traefik `/ping` | Edge ingress gateway & reverse proxy |
-| `swiftdrop-postgres` | 5432 | `5432` | `pg_isready -U swiftdrop -d swiftdrop_db` | Authoritative PostgreSQL 16 store |
+| `swiftdrop-postgres` | 5432 | `5433` (override via `POSTGRES_PORT`) | `pg_isready -U swiftdrop -d swiftdrop_db` | Authoritative PostgreSQL 16 store |
 | `swiftdrop-rabbitmq` | 5672, 15672 | `5672`, `15672` | `rabbitmq-diagnostics -q ping` | AMQP 0-9-1 broker & management UI |
 | `swiftdrop-redis` | 6379 | `6379` | `redis-cli ping` | Ephemeral cache & SSE pub/sub fan-out |
 | `swiftdrop-minio` | 9000, 9001 | `9000`, `9001` | S3 API endpoint | Local S3 object store for proof-of-delivery |
