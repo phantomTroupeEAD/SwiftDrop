@@ -35,7 +35,8 @@ spec:
         - name: ai-assistant
           image: swiftdrop/ai-assistant:latest
           imagePullPolicy: IfNotPresent
-          command: ["/app/entrypoint.sh", "dual"]
+          # REST API only. The MCP SSE server runs in deployment-mcp.yaml (one replica: in-memory sessions).
+          command: ["/app/entrypoint.sh", "api"]
           securityContext:
             readOnlyRootFilesystem: true
             allowPrivilegeEscalation: false
@@ -45,9 +46,6 @@ spec:
           ports:
             - name: http-api
               containerPort: 8000
-              protocol: TCP
-            - name: mcp-sse
-              containerPort: 8002
               protocol: TCP
           env:
             - name: JWT_SECRET

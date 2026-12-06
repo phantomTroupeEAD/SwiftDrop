@@ -22,7 +22,7 @@ NS="swiftdrop"
 TIMEOUT="${DEPLOY_TIMEOUT:-300s}"
 REPO_ROOT="$(cd "$(dirname "${BASH_SOURCE[0]}")/../.." && pwd)"
 # Deployments that run our own images: these are rolled back on failure.
-APP_DEPLOYMENTS=(core-api tracking-api outbox-relay event-worker ai-assistant web)
+APP_DEPLOYMENTS=(core-api tracking-api outbox-relay event-worker ai-assistant ai-assistant-mcp web)
 
 log() { printf '\n==> %s\n' "$*"; }
 die() { printf '\nERROR: %s\n' "$*" >&2; exit 1; }
@@ -96,7 +96,7 @@ kubectl -n "$NS" rollout restart deployment/core-api
 # at start-up, so restart every other deployment that consumes a Secret as well.
 if [[ "${SECRETS_CHANGED:-0}" == "1" ]]; then
   log "Secrets changed: restarting pods that read them"
-  for d in tracking-api outbox-relay event-worker ai-assistant grafana postgres-exporter; do
+  for d in tracking-api outbox-relay event-worker ai-assistant ai-assistant-mcp grafana postgres-exporter; do
     kubectl -n "$NS" rollout restart "deployment/$d" 2>/dev/null && echo "  restart $d" || true
   done
 fi

@@ -2,7 +2,8 @@
 """SwiftDrop gateway smoke test (Member 9).
 
 Goes through the public gateway like a browser would: logs in as each demo role,
-checks /auth/me, the {"data": ...} envelope, the HttpOnly refresh cookie and role checks.
+checks /auth/me, the {"data": ...} envelope, the HttpOnly refresh cookie and role checks,
+then opens one real MCP session on /mcp (handshake, initialize, tools/list).
 
 Usage:
     python deploy/scripts/smoke-test.py                         # http://localhost (Compose)
@@ -130,6 +131,86 @@ except ValueError as e:
     check("error envelope is JSON", False, str(e))
 st, hdr, _ = call("GET", "/")
 check("SPA served at /", st == 200 and "text/html" in (hdr.get("Content-Type") or ""), f"HTTP {st}")
+
+
+
+def mcp_session_check():
+    """One real MCP session through the gateway: open the GET /mcp SSE stream, POST initialize,
+    initialized and tools/list to the session endpoint, and read the answers from the stream.
+    Catches the two ways this broke before: POSTs answered 404 "Could not find session" (the MCP
+    server ran on several pods; sessions live in one process) and 429 (a rate limit too tight for a
+    session's burst of POSTs)."""
+    import queue
+    import threading
+
+    lines = queue.Queue()
+    req = urllib.request.Request(BASE + "/mcp", headers={
+        "Accept": "text/event-stream", "User-Agent": "SwiftDrop-SmokeTest/1.0 (+deploy)"})
+    try:
+        stream = urllib.request.urlopen(req, timeout=20)
+    except (urllib.error.URLError, OSError) as e:
+        check("MCP GET /mcp opens an SSE stream", False, str(e)[:100])
+        return
+    check("MCP GET /mcp opens an SSE stream",
+          "text/event-stream" in (stream.headers.get("Content-Type") or ""), stream.headers.get("Content-Type"))
+
+    def reader():
+        try:
+            for raw_line in stream:
+                lines.put(raw_line.decode("utf-8", "replace").strip())
+        except Exception:  # stream closed at the end of the check
+            pass
+    threading.Thread(target=reader, daemon=True).start()
+
+    def next_data(deadline):
+        while time.time() < deadline:
+            try:
+                line = lines.get(timeout=max(0.1, deadline - time.time()))
+            except queue.Empty:
+                break
+            if line.startswith("data:"):
+                return line[5:].strip()
+        return None
+
+    endpoint = next_data(time.time() + 10)
+    check("MCP stream announces a session endpoint", bool(endpoint and "session_id=" in endpoint), repr(endpoint))
+    if not endpoint or "session_id=" not in endpoint:
+        stream.close()
+        return
+
+    messages = [
+        {"jsonrpc": "2.0", "id": 1, "method": "initialize", "params": {
+            "protocolVersion": "2024-11-05", "capabilities": {},
+            "clientInfo": {"name": "swiftdrop-smoke-test", "version": "1"}}},
+        {"jsonrpc": "2.0", "method": "notifications/initialized"},
+        {"jsonrpc": "2.0", "id": 2, "method": "tools/list"},
+    ]
+    statuses = []
+    for msg in messages:
+        st, _, raw = call("POST", endpoint, msg)
+        statuses.append(st)
+        if st != 202:
+            statuses[-1] = f"{st} {raw[:40]!r}"
+    check("MCP session POSTs accepted (no 404 session / 429)", all(s == 202 for s in statuses), str(statuses))
+
+    tools = None
+    deadline = time.time() + 15
+    while time.time() < deadline:
+        data = next_data(deadline)
+        if data is None:
+            break
+        try:
+            payload = json.loads(data)
+        except ValueError:
+            continue
+        if payload.get("id") == 2:
+            tools = [t.get("name") for t in payload.get("result", {}).get("tools", [])]
+            break
+    check("MCP tools/list returns track_parcel", bool(tools) and "track_parcel" in tools, repr(tools))
+    stream.close()
+
+
+mcp_session_check()
 
 print(f"\n{results['PASS']} passed, {results['KNOWN']} known issues, {results['FAIL']} failed")
 sys.exit(1 if results["FAIL"] else 0)

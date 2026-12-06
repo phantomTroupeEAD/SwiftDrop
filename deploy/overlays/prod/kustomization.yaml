@@ -125,9 +125,10 @@ patches:
       - op: replace
         path: /data/LLM_MODEL
         value: nvidia/nemotron-3.5-super-vl:free
+  # Both ai-assistant Deployments: the REST API and the single-replica MCP server.
   - target:
       kind: Deployment
-      name: ai-assistant
+      name: (ai-assistant|ai-assistant-mcp)
     patch: |-
       - op: add
         path: /spec/template/spec/containers/0/env/-

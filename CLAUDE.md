@@ -139,6 +139,7 @@ Production is `https://swiftdrop.work`: Cloudflare (DNS, proxy, Full strict TLS 
 - Public tracking redacts recipient phone, full address and proof attachments.
 - Scaling:
   - the outbox relay is always `replicas: 1`;
+  - the MCP server (`ai-assistant-mcp`) is always `replicas: 1` with no HPA: its SSE sessions are in-process, so a second pod answers `404 Could not find session`;
   - Postgres and RabbitMQ are StatefulSets and are never scaled;
   - core-api's `max replicas × pool size` must stay within Postgres `max_connections` (150);
   - event-worker scales with KEDA, so its consumers must be idempotent.

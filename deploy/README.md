@@ -20,7 +20,7 @@ flowchart TD
         WEB["web (:3000)<br/>React SPA + Nginx (HPA)"]
         CORE["core-api (:8080)<br/>Go Monolith (HPA 2–4)"]
         TRK["tracking-api (:8081)<br/>Go SSE Service (HPA 1–2)"]
-        AI["ai-assistant (:8000 / :8002)<br/>FastAPI + MCP (HPA 1–3)"]
+        AI["ai-assistant (:8000)<br/>FastAPI (HPA 1–3)<br/>ai-assistant-mcp (:8002)<br/>FastMCP SSE (replicas: 1)"]
         RELAY["outbox-relay (:8082)<br/>STRICT SINGLETON (replicas: 1)"]
         WORKER["event-worker (:8083)<br/>KEDA ScaledObject (1–3)"]
     end
@@ -136,6 +136,7 @@ To capture full bonus marks for **SRS §15.3** while preventing Out-Of-Memory (O
 - **Tracking API (HPA):** Scales from `1` &rarr; `2` replicas when CPU utilization exceeds 50% (`autoscaling/hpa-tracking.yml`). The final range is open item C8 (Member 5); the DB budget below allows at most 4 pods, and more than 1 pod needs Redis.
 - **Event Worker (KEDA):** Scales from `1` &rarr; `3` replicas when the `q.notifications.worker` or `q.webhooks.dispatcher` queue backlog exceeds 10 messages (`autoscaling/keda-event-worker.yml`).
 - **Outbox Relay:** Strictly a singleton (`replicas: 1`) to eliminate row lock contention.
+- **AI Assistant MCP (`ai-assistant-mcp`):** Strictly `replicas: 1` with `Recreate` and no HPA. FastMCP SSE sessions are in-process state; a second pod makes `POST /mcp/messages/` return 404 `Could not find session`. The REST side (`ai-assistant`, :8000) is stateless and keeps its HPA.
 
 ---
 
