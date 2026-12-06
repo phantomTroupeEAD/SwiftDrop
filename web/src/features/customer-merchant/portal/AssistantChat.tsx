@@ -141,6 +141,7 @@ export function AssistantChat({
   const launcher = useRef<HTMLButtonElement>(null);
   const composer = useRef<HTMLTextAreaElement>(null);
   const [draft, setDraft] = useState('');
+  const [pendingPrompt, setPendingPrompt] = useState('');
   const [turns, setTurns] = useState<Turn[]>([]);
   const [conversation, setConversation] = useState<string>();
   const [pending, setPending] = useState(false);
@@ -180,6 +181,8 @@ export function AssistantChat({
     request.current = controller;
     setError('');
     setActiveTool(null);
+    setPendingPrompt(prompt);
+    setDraft('');
     setPending(true);
     setStreamingReply('');
 
@@ -358,11 +361,15 @@ export function AssistantChat({
 
       applyJsonResponse(prompt, response);
     } catch (cause) {
-      if (!controller.signal.aborted) setError(errorMessage(cause));
+      if (!controller.signal.aborted) {
+        setError(errorMessage(cause));
+        setDraft(prev => prev || prompt);
+      }
     } finally {
       request.current = undefined;
       setActiveTool(null);
       setStreamingReply('');
+      setPendingPrompt('');
       if (!controller.signal.aborted) setPending(false);
     }
   }
@@ -596,7 +603,7 @@ export function AssistantChat({
               <div className="flex flex-col gap-2.5">
                 <p className="max-w-[85%] self-end whitespace-pre-wrap break-words rounded-md rounded-br-sm bg-primary px-3.5 py-2.5 text-sm text-primary-foreground">
                   <span className="sr-only">You: </span>
-                  {draft.trim()}
+                  {pendingPrompt}
                 </p>
 
                 {activeTool && (
