@@ -1999,6 +1999,9 @@
                             "$ref": "#/definitions/internal_identity_transport.LoginResponse"
                         }
                     },
+                    "204": {
+                        "description": "No refresh token cookie or payload was sent (nothing to restore)"
+                    },
                     "401": {
                         "description": "Invalid, expired, revoked, or reused refresh token",
                         "schema": {

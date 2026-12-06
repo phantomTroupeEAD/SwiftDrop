@@ -122,6 +122,10 @@ func (m *mockDeliveryRepo) GetParcelOwnership(ctx context.Context, parcelID stri
 	return &s, nil, nil
 }
 
+func (m *mockDeliveryRepo) GetParcelTrackingNumber(ctx context.Context, parcelID string) (string, error) {
+	return "SD-20261201-MOCK01", nil
+}
+
 type mockAcknowledger struct {
 	mu     sync.Mutex
 	acked  []uint64

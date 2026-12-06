@@ -16,6 +16,12 @@ spec:
       priority: 100
       middlewares: [{name: strip-identity-headers}, {name: security-headers}, {name: cors-middleware}, {name: tracking-ratelimit}, {name: stream-inflight}]
       services: [{name: tracking-api, port: 8081, serversTransport: stream-transport}]
+    # Authenticated in-app notification SSE stream (served by tracking-api:8081)
+    - match: Host(`swiftdrop.example.com`) && Path(`/api/v1/notifications/stream`)
+      kind: Rule
+      priority: 100
+      middlewares: [{name: strip-identity-headers}, {name: security-headers}, {name: cors-middleware}, {name: tracking-ratelimit}, {name: stream-inflight}]
+      services: [{name: tracking-api, port: 8081, serversTransport: stream-transport}]
     # Tracking API, exact prefix (GS-03)
     - match: Host(`swiftdrop.example.com`) && (Path(`/api/v1/tracking`) || PathPrefix(`/api/v1/tracking/`))
       kind: Rule

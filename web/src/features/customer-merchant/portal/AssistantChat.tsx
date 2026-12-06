@@ -354,8 +354,8 @@ export function AssistantChat({
         let accumulatedReply = '';
         const accumulatedActions: AssistantAction[] = [];
         let nextConvId = conversation;
+        // Hoisted so an `event:` line and its `data:` line can arrive in different chunks.
         let currentEvent = 'message';
-
         let reading = true;
         while (reading) {
           const { done, value } = await reader.read();

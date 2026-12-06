@@ -4,6 +4,7 @@ Separates business workflow (session retrieval, context assembly, LLM dispatch,
 identity guardrails, and turn persistence) from HTTP transport controllers.
 """
 
+import logging
 from typing import Any, AsyncGenerator, Callable, Coroutine, Dict, List, Optional
 from uuid import UUID
 
@@ -21,6 +22,8 @@ from src.domain.errors import AuthException, RateLimitException, UpstreamService
 from src.llm import get_llm_client
 from src.llm.base import BaseLLMClient
 from src.llm.guardrails import sanitize_assistant_identity
+
+logger = logging.getLogger("swiftdrop.ai_assistant.chat")
 
 
 class ChatService:
@@ -137,7 +140,7 @@ class ChatService:
         context = self._build_execution_context(user=user, auth_token=auth_token)
 
         accumulated_reply = ""
-        errored = False
+        error_emitted = False
         disconnected = False
 
         try:
@@ -161,9 +164,9 @@ class ChatService:
                     accumulated_reply += delta_clean
                     chunk.data["delta"] = delta_clean
                 elif chunk.event == StreamEventType.ERROR:
-                    errored = True
-                elif chunk.event == StreamEventType.DONE and not accumulated_reply.strip() and not errored:
-                    errored = True
+                    error_emitted = True
+                elif chunk.event == StreamEventType.DONE and not accumulated_reply.strip() and not error_emitted:
+                    error_emitted = True
                     yield StreamChunkEvent(
                         event=StreamEventType.ERROR,
                         data={
@@ -175,7 +178,7 @@ class ChatService:
 
                 yield chunk.to_sse_frame()
 
-            if not disconnected and not errored and not accumulated_reply.strip():
+            if not disconnected and not error_emitted and not accumulated_reply.strip():
                 yield StreamChunkEvent(
                     event=StreamEventType.ERROR,
                     data={
@@ -186,7 +189,8 @@ class ChatService:
                 return
 
         except RateLimitException:
-            if not errored:
+            logger.exception("Chat stream failed (conversation_id=%s)", request.conversation_id)
+            if not error_emitted:
                 yield StreamChunkEvent(
                     event=StreamEventType.ERROR,
                     data={
@@ -196,7 +200,8 @@ class ChatService:
                 ).to_sse_frame()
             return
         except UpstreamServiceException:
-            if not errored:
+            logger.exception("Chat stream failed (conversation_id=%s)", request.conversation_id)
+            if not error_emitted:
                 yield StreamChunkEvent(
                     event=StreamEventType.ERROR,
                     data={
@@ -206,7 +211,8 @@ class ChatService:
                 ).to_sse_frame()
             return
         except AuthException as exc:
-            if not errored:
+            logger.exception("Chat stream failed (conversation_id=%s)", request.conversation_id)
+            if not error_emitted:
                 yield StreamChunkEvent(
                     event=StreamEventType.ERROR,
                     data={
@@ -215,16 +221,18 @@ class ChatService:
                     },
                 ).to_sse_frame()
             return
-        except Exception:
-            if not errored:
-                err_frame = StreamChunkEvent(
-                    event=StreamEventType.ERROR,
-                    data={
-                        "code": "INTERNAL_STREAM_ERROR",
-                        "message": "Something went wrong while generating a response. Please try again.",
-                    },
-                ).to_sse_frame()
-                yield err_frame
+        except Exception as exc:
+            logger.exception("Chat stream failed (conversation_id=%s)", request.conversation_id)
+            if error_emitted:
+                return
+            code = getattr(exc, "code", None)
+            yield StreamChunkEvent(
+                event=StreamEventType.ERROR,
+                data={
+                    "code": code if isinstance(code, str) and code else "INTERNAL_STREAM_ERROR",
+                    "message": "Something went wrong while generating a response. Please try again.",
+                },
+            ).to_sse_frame()
             return
 
         # 3. Atomically persist conversation turns into cache on successful stream

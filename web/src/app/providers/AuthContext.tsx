@@ -1,6 +1,7 @@
 import React, { useCallback, createContext, useContext, useEffect, useState, ReactNode } from 'react';
 import { User, LoginResponseData, GoogleLoginResponseData } from '@/shared/types/auth';
 import { friendlyApiError } from '@/shared/lib/api-error';
+import { refreshSessionOnce, waitForRefresh } from '@/shared/lib/session-refresh';
 
 interface ApiResponseEnvelope<T = unknown> {
   error?: { code?: string };
@@ -22,33 +23,8 @@ interface AuthContextType {
 
 const AuthContext = createContext<AuthContextType | undefined>(undefined);
 
-let pendingRestore: Promise<LoginResponseData | null> | undefined;
-
-function restoreSession(): Promise<LoginResponseData | null> {
-  async function refresh(): Promise<LoginResponseData | null> {
-    const response = await fetch('/api/v1/auth/refresh', {
-      method: 'POST',
-      credentials: 'same-origin',
-      signal: AbortSignal.timeout(8000),
-    });
-    if (!response.ok) return null;
-    const result: ApiResponseEnvelope<LoginResponseData> = await response.json();
-    return result.data?.access_token && result.data.user ? result.data : null;
-  }
-
-  // Refresh rotates the cookie. Share the request across effect replays
-  // and serialize refreshes across tabs where Web Locks are available.
-  async function refreshWithLock(): Promise<LoginResponseData | null> {
-    return navigator.locks
-      ? await navigator.locks.request('swiftdrop-session-refresh', refresh)
-      : refresh();
-  }
-
-  pendingRestore ??= refreshWithLock()
-    .catch(() => null)
-    .finally(() => { pendingRestore = undefined; });
-  return pendingRestore;
-}
+// Refresh rotates the cookie, so every caller shares one request (see shared/lib/session-refresh).
+const restoreSession = refreshSessionOnce;
 
 export const AuthProvider: React.FC<{ children: ReactNode }> = ({ children }) => {
   // CRITICAL INVARIANT: Access token held strictly in-memory
@@ -96,7 +72,7 @@ export const AuthProvider: React.FC<{ children: ReactNode }> = ({ children }) =>
 
   const login = async (email: string, password: string): Promise<User> => {
     try {
-      await pendingRestore;
+      await waitForRefresh();
       const res = await fetch('/api/v1/auth/login', {
         method: 'POST',
         headers: {
@@ -139,7 +115,7 @@ export const AuthProvider: React.FC<{ children: ReactNode }> = ({ children }) =>
 
   const loginWithGoogle = async (idToken: string): Promise<{ user: User; isNewUser: boolean; requiresPhone: boolean }> => {
     try {
-      await pendingRestore;
+      await waitForRefresh();
       const res = await fetch('/api/v1/auth/google', {
         method: 'POST',
         headers: {
@@ -214,7 +190,7 @@ export const AuthProvider: React.FC<{ children: ReactNode }> = ({ children }) =>
 
   const logout = async () => {
     try {
-      await pendingRestore;
+      await waitForRefresh();
       await fetch('/api/v1/auth/logout', { method: 'POST' });
     } catch {}
     setAccessToken(null);

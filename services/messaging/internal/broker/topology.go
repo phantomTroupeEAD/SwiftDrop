@@ -55,7 +55,7 @@ func WorkQueues() []QueueDefinition {
 		},
 		{
 			Name:        QueueInAppNotifications,
-			RoutingKeys: []string{"parcel.#"},
+			RoutingKeys: []string{"parcel.#", "courier.#", "merchant.#"},
 		},
 	}
 }

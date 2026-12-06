@@ -1,4 +1,4 @@
-import React, { useCallback, useEffect, useMemo, useState } from 'react';
+import React, { useCallback, useEffect, useMemo, useRef, useState } from 'react';
 import { useSearchParams } from 'react-router-dom';
 import { ChevronLeft, ChevronRight, Download, RefreshCw, Search } from 'lucide-react';
 import { EmptyStateVector } from '@/shared/components/vectors/TransitVectors';
@@ -44,25 +44,33 @@ export const MerchantsPanel: React.FC<MerchantsPanelProps> = ({ token, onOpen })
   const [loading, setLoading] = useState(true);
   const [error, setError] = useState<ApiError | null>(null);
 
-  const load = useCallback(async () => {
+  // Status counts only change when data changes, not when the page or filter does, so they are
+  // fetched once per token and on an explicit refresh instead of on every page change.
+  const countsFor = useRef<string | null | undefined>(undefined);
+
+  const load = useCallback(async (refreshCounts = false) => {
     setLoading(true);
     setError(null);
     try {
+      const needCounts = refreshCounts || countsFor.current !== token;
       const [res, allRes, pendingRes, approvedRes, suspendedRes] = await Promise.all([
         listMerchants(token, status === ANY ? '' : status, page, perPage),
-        listMerchants(token, '', 1, 1),
-        listMerchants(token, 'PENDING', 1, 1),
-        listMerchants(token, 'APPROVED', 1, 1),
-        listMerchants(token, 'SUSPENDED', 1, 1),
+        needCounts ? listMerchants(token, '', 1, 1) : null,
+        needCounts ? listMerchants(token, 'PENDING', 1, 1) : null,
+        needCounts ? listMerchants(token, 'APPROVED', 1, 1) : null,
+        needCounts ? listMerchants(token, 'SUSPENDED', 1, 1) : null,
       ]);
       setRows(res.rows);
       setMeta(res.meta);
-      setCounts({
-        total: allRes.meta.total_items,
-        pending: pendingRes.meta.total_items,
-        approved: approvedRes.meta.total_items,
-        suspended: suspendedRes.meta.total_items,
-      });
+      if (allRes && pendingRes && approvedRes && suspendedRes) {
+        countsFor.current = token;
+        setCounts({
+          total: allRes.meta.total_items,
+          pending: pendingRes.meta.total_items,
+          approved: approvedRes.meta.total_items,
+          suspended: suspendedRes.meta.total_items,
+        });
+      }
     } catch (err) {
       setError(err instanceof ApiError ? err : new ApiError(0, 'UNKNOWN', "Couldn't load merchants. Try again."));
     } finally {
@@ -169,7 +177,7 @@ export const MerchantsPanel: React.FC<MerchantsPanelProps> = ({ token, onOpen })
                 <span className="hidden sm:inline">Export CSV</span>
               </Button>
             )}
-            <Button type="button" variant="outline" size="icon" onClick={() => void load()} disabled={loading} aria-label="Refresh merchants" title="Refresh merchants" data-testid="merchants-refresh-btn">
+            <Button type="button" variant="outline" size="icon" onClick={() => void load(true)} disabled={loading} aria-label="Refresh merchants" title="Refresh merchants" data-testid="merchants-refresh-btn">
               <RefreshCw size={15} strokeWidth={1.5} className={loading ? 'animate-spin' : undefined} aria-hidden="true" />
             </Button>
           </div>
@@ -234,7 +242,7 @@ export const MerchantsPanel: React.FC<MerchantsPanelProps> = ({ token, onOpen })
               reference={error.correlationId}
               action={
                 <div>
-                  <Button type="button" variant="outline" size="sm" onClick={() => void load()}>
+                  <Button type="button" variant="outline" size="sm" onClick={() => void load(true)}>
                     Retry
                   </Button>
                 </div>

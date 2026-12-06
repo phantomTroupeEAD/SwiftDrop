@@ -33,7 +33,10 @@ patches:
         value:
           - "https://swiftdrop.work"
   # Public hostname. Member 7's IngressRoute uses the placeholder swiftdrop.example.com in the base;
-  # production serves swiftdrop.work. Same 10 routes in the same order, only the Host() changes.
+  # production serves swiftdrop.work. Same 11 routes in the same order as Member 7's ingressroutes.yaml,
+  # only the Host() changes. These patches go by index: when a route is added or moved in the base,
+  # update this list too, or a route keeps the example host and 404s in production.
+  # scripts/check-prod-routes.sh (run in CI) fails if any route still renders with swiftdrop.example.com.
   - target:
       kind: IngressRoute
       name: swiftdrop
@@ -43,34 +46,40 @@ patches:
         value: Host(`swiftdrop.work`) && PathRegexp(`^/api/v1/tracking/(public/)?[^/]+/stream$`)
       - op: replace
         path: /spec/routes/1/match
-        value: Host(`swiftdrop.work`) && (Path(`/api/v1/tracking`) || PathPrefix(`/api/v1/tracking/`))
+        value: Host(`swiftdrop.work`) && Path(`/api/v1/notifications/stream`)
       - op: replace
         path: /spec/routes/2/match
-        value: Host(`swiftdrop.work`) && (Path(`/api/v1/ai`) || PathPrefix(`/api/v1/ai/`))
+        value: Host(`swiftdrop.work`) && (Path(`/api/v1/tracking`) || PathPrefix(`/api/v1/tracking/`))
       - op: replace
         path: /spec/routes/3/match
-        value: Host(`swiftdrop.work`) && (Path(`/mcp`) || PathPrefix(`/mcp/`))
+        value: Host(`swiftdrop.work`) && (Path(`/api/v1/ai`) || PathPrefix(`/api/v1/ai/`))
       - op: replace
         path: /spec/routes/4/match
-        value: Host(`swiftdrop.work`) && Path(`/api/v1/auth/login`)
+        value: Host(`swiftdrop.work`) && (Path(`/mcp`) || PathPrefix(`/mcp/`))
       - op: replace
         path: /spec/routes/5/match
-        value: Host(`swiftdrop.work`) && PathRegexp(`^/api/v1/deliveries/[^/]+/proof-photo$`)
+        value: Host(`swiftdrop.work`) && Path(`/api/v1/auth/login`)
       - op: replace
         path: /spec/routes/6/match
-        value: Host(`swiftdrop.work`) && PathPrefix(`/api/v1/merchant/`)
+        value: Host(`swiftdrop.work`) && PathRegexp(`^/api/v1/deliveries/[^/]+/proof-photo$`)
       - op: replace
         path: /spec/routes/7/match
-        value: Host(`swiftdrop.work`) && PathPrefix(`/api/v1`)
+        value: Host(`swiftdrop.work`) && PathPrefix(`/api/v1/merchant/`)
       - op: replace
         path: /spec/routes/8/match
-        value: Host(`swiftdrop.work`) && PathPrefix(`/api`)
+        value: Host(`swiftdrop.work`) && PathPrefix(`/api/v1`)
       - op: replace
         path: /spec/routes/9/match
+        value: Host(`swiftdrop.work`) && PathPrefix(`/api`)
+      - op: replace
+        path: /spec/routes/10/match
         value: Host(`swiftdrop.work`)
   # Content-Security-Policy for the web app (Member 7's spa-csp), extended for production only:
   #   - Google Identity Services ("Sign in with Google"): script, button iframe, styles, token calls
   #   - Cloudflare Web Analytics, which Cloudflare injects into pages it proxies
+  #   - Google Maps JavaScript API for the LocationPicker (map tiles, Places autocomplete, geocoding):
+  #     only the Maps hosts, no 'unsafe-inline'/'unsafe-eval' in script-src. Tested in Chromium with
+  #     map + marker + geocode + AutocompleteSuggestion + Place.fetchFields: zero CSP violations.
   # Everything else is unchanged from the base policy.
   - target:
       kind: Middleware
@@ -78,7 +87,7 @@ patches:
     patch: |-
       - op: replace
         path: /spec/headers/contentSecurityPolicy
-        value: "default-src 'self'; script-src 'self' https://accounts.google.com/gsi/client https://static.cloudflareinsights.com; style-src 'self' 'unsafe-inline' https://accounts.google.com/gsi/style; img-src 'self' data: blob: https://*.googleusercontent.com; connect-src 'self' https://accounts.google.com/gsi/ https://cloudflareinsights.com; frame-src https://accounts.google.com/gsi/; frame-ancestors 'none'; base-uri 'self'; form-action 'self'"
+        value: "default-src 'self'; script-src 'self' https://accounts.google.com/gsi/client https://static.cloudflareinsights.com https://maps.googleapis.com https://maps.gstatic.com; style-src 'self' 'unsafe-inline' https://accounts.google.com/gsi/style https://fonts.googleapis.com; img-src 'self' data: blob: https://*.googleusercontent.com https://*.googleapis.com https://*.gstatic.com https://*.google.com; font-src 'self' https://fonts.gstatic.com; connect-src 'self' https://accounts.google.com/gsi/ https://cloudflareinsights.com https://*.googleapis.com https://*.gstatic.com https://*.google.com; worker-src blob:; frame-src https://accounts.google.com/gsi/; frame-ancestors 'none'; base-uri 'self'; form-action 'self'"
   # ghcr packages are private by default: pull with a token (kubectl create secret docker-registry ghcr-pull ...).
   # Deployments, StatefulSets and Jobs (the core-api migrate Job) share the pod template path.
   - target:

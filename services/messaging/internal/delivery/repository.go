@@ -37,6 +37,7 @@ type Repository interface {
 	InsertWebhook(ctx context.Context, task WebhookTask) error
 	InsertInAppNotification(ctx context.Context, n InAppNotification) error
 	GetParcelOwnership(ctx context.Context, parcelID string) (senderID *string, merchantID *string, err error)
+	GetParcelTrackingNumber(ctx context.Context, parcelID string) (string, error)
 	GetMerchantTargets(ctx context.Context, merchantID, eventType string) ([]MerchantWebhookTarget, error)
 	GetEndpointByID(ctx context.Context, endpointID string) (*MerchantWebhookTarget, error)
 }
@@ -553,4 +554,22 @@ func (r *PostgresDeliveryRepository) GetParcelOwnership(ctx context.Context, par
 		mID = &m
 	}
 	return sID, mID, nil
+}
+
+// GetParcelTrackingNumber retrieves the human-readable tracking number for a parcel.
+func (r *PostgresDeliveryRepository) GetParcelTrackingNumber(ctx context.Context, parcelID string) (string, error) {
+	const query = `
+		SELECT tracking_number
+		FROM parcels
+		WHERE id = $1;
+	`
+	var trackingNumber sql.NullString
+	err := r.db.QueryRowContext(ctx, query, parcelID).Scan(&trackingNumber)
+	if err != nil {
+		if err == sql.ErrNoRows {
+			return "", nil
+		}
+		return "", fmt.Errorf("failed to get parcel tracking number: %w", err)
+	}
+	return trackingNumber.String, nil
 }
