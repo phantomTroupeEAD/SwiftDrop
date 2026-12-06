@@ -5,6 +5,7 @@ import { Button } from '@/shared/components/ui/button';
 import { Card, CardContent, CardDescription, CardHeader, CardTitle } from '@/shared/components/ui/card';
 import { DialogFooter } from '@/shared/components/ui/dialog';
 import { Label } from '@/shared/components/ui/label';
+import { MarkdownContent } from '@/shared/components/MarkdownContent';
 import { Skeleton } from '@/shared/components/ui/skeleton';
 import { Tabs, TabsContent, TabsList, TabsTrigger } from '@/shared/components/ui/tabs';
 import { Textarea } from '@/shared/components/ui/textarea';
@@ -42,204 +43,6 @@ function formatUpdatedAt(iso: string): string {
     hour: '2-digit',
     minute: '2-digit',
   });
-}
-
-function InlineMarkdown({ text }: { text: string }) {
-  const parts = text.split(/(\*\*[^*]+\*\*|`[^`]+`)/g);
-  return (
-    <>
-      {parts.map((part, idx) => {
-        if (part.startsWith('**') && part.endsWith('**') && part.length >= 4) {
-          return (
-            <strong key={idx} className="font-semibold text-foreground">
-              {part.slice(2, -2)}
-            </strong>
-          );
-        }
-        if (part.startsWith('`') && part.endsWith('`') && part.length >= 2) {
-          return (
-            <code
-              key={idx}
-              className="rounded-sm border border-border-subtle bg-surface-subtle px-1 py-0.5 font-mono text-xs tabular-nums text-foreground"
-            >
-              {part.slice(1, -1)}
-            </code>
-          );
-        }
-        return <React.Fragment key={idx}>{part}</React.Fragment>;
-      })}
-    </>
-  );
-}
-
-function PolicyMarkdownPreview({ content }: { content: string }) {
-  const blocks = useMemo(() => {
-    const lines = content.split('\n');
-    const nodes: React.ReactNode[] = [];
-    let idx = 0;
-
-    while (idx < lines.length) {
-      const line = lines[idx];
-      const trimmed = line.trim();
-
-      if (!trimmed) {
-        idx += 1;
-        continue;
-      }
-
-      if (trimmed === '---' || trimmed === '***') {
-        nodes.push(<hr key={idx} className="my-4 border-border" />);
-        idx += 1;
-        continue;
-      }
-
-      if (trimmed.startsWith('# ')) {
-        nodes.push(
-          <h1 key={idx} className="font-display text-lg font-semibold tracking-tight text-foreground">
-            <InlineMarkdown text={trimmed.slice(2)} />
-          </h1>,
-        );
-        idx += 1;
-        continue;
-      }
-
-      if (trimmed.startsWith('## ')) {
-        nodes.push(
-          <h2 key={idx} className="mt-5 border-b border-border-subtle pb-1.5 font-display text-base font-semibold tracking-tight text-foreground">
-            <InlineMarkdown text={trimmed.slice(3)} />
-          </h2>,
-        );
-        idx += 1;
-        continue;
-      }
-
-      if (trimmed.startsWith('### ')) {
-        nodes.push(
-          <h3 key={idx} className="mt-3 text-sm font-semibold text-foreground">
-            <InlineMarkdown text={trimmed.slice(4)} />
-          </h3>,
-        );
-        idx += 1;
-        continue;
-      }
-
-      if (trimmed.startsWith('> ')) {
-        const quoteLines: string[] = [];
-        const start = idx;
-        while (idx < lines.length && lines[idx].trim().startsWith('> ')) {
-          quoteLines.push(lines[idx].trim().slice(2));
-          idx += 1;
-        }
-        nodes.push(
-          <blockquote
-            key={start}
-            className="space-y-1 border-l-2 border-border-strong bg-surface-subtle px-3 py-2 text-xs text-text-muted"
-          >
-            {quoteLines.map((q, qIdx) => (
-              <p key={qIdx}>
-                <InlineMarkdown text={q} />
-              </p>
-            ))}
-          </blockquote>,
-        );
-        continue;
-      }
-
-      if (trimmed.startsWith('|') && idx + 1 < lines.length && lines[idx + 1].trim().startsWith('|')) {
-        const start = idx;
-        const tableLines: string[] = [];
-        while (idx < lines.length && lines[idx].trim().startsWith('|')) {
-          tableLines.push(lines[idx].trim());
-          idx += 1;
-        }
-        const parseRow = (row: string) =>
-          row
-            .replace(/^\|/, '')
-            .replace(/\|$/, '')
-            .split('|')
-            .map(cell => cell.trim());
-
-        const headerCells = parseRow(tableLines[0]);
-        const bodyRows = tableLines
-          .slice(2)
-          .filter(r => !/^[\s|:-]+$/.test(r))
-          .map(parseRow);
-
-        nodes.push(
-          <div key={start} className="my-2 overflow-x-auto rounded-sm border border-border">
-            <div className="min-w-full divide-y divide-border text-xs">
-              <div
-                className="grid bg-surface-subtle font-medium text-foreground"
-                style={{ gridTemplateColumns: `repeat(${headerCells.length}, minmax(110px, 1fr))` }}
-              >
-                {headerCells.map((cell, cIdx) => (
-                  <div key={cIdx} className="px-2.5 py-2">
-                    <InlineMarkdown text={cell} />
-                  </div>
-                ))}
-              </div>
-              {bodyRows.map((row, rIdx) => (
-                <div
-                  key={rIdx}
-                  className="grid bg-surface text-text"
-                  style={{ gridTemplateColumns: `repeat(${headerCells.length}, minmax(110px, 1fr))` }}
-                >
-                  {headerCells.map((_, cIdx) => (
-                    <div key={cIdx} className="px-2.5 py-2">
-                      <InlineMarkdown text={row[cIdx] ?? ''} />
-                    </div>
-                  ))}
-                </div>
-              ))}
-            </div>
-          </div>,
-        );
-        continue;
-      }
-
-      if (/^[-*]\s+/.test(trimmed) || /^\d+\.\s+/.test(trimmed)) {
-        const start = idx;
-        const isOrdered = /^\d+\.\s+/.test(trimmed);
-        const items: string[] = [];
-        while (
-          idx < lines.length &&
-          (isOrdered ? /^\d+\.\s+/.test(lines[idx].trim()) : /^[-*]\s+/.test(lines[idx].trim()))
-        ) {
-          items.push(lines[idx].trim().replace(isOrdered ? /^\d+\.\s+/ : /^[-*]\s+/, ''));
-          idx += 1;
-        }
-        const ListTag = isOrdered ? 'ol' : 'ul';
-        nodes.push(
-          <ListTag
-            key={start}
-            className={`space-y-1 pl-5 text-sm leading-relaxed text-text ${isOrdered ? 'list-decimal' : 'list-disc'}`}
-          >
-            {items.map((item, iIdx) => (
-              <li key={iIdx}>
-                <InlineMarkdown text={item} />
-              </li>
-            ))}
-          </ListTag>,
-        );
-        continue;
-      }
-
-      nodes.push(
-        <p key={idx} className="text-sm leading-relaxed text-text">
-          <InlineMarkdown text={trimmed} />
-        </p>,
-      );
-      idx += 1;
-    }
-
-    return nodes;
-  }, [content]);
-
-  if (!content.trim()) {
-    return <p className="text-sm text-text-muted">Nothing to preview yet.</p>;
-  }
-
-  return <div className="space-y-2.5">{blocks}</div>;
 }
 
 export const CompanyPolicyPanel: React.FC<CompanyPolicyPanelProps> = ({ token, onNotice }) => {
@@ -515,7 +318,7 @@ export const CompanyPolicyPanel: React.FC<CompanyPolicyPanelProps> = ({ token, o
                     data-testid="policy-markdown-preview"
                     className="min-h-[34rem] max-h-[42rem] overflow-y-auto rounded-sm border border-border bg-canvas p-4"
                   >
-                    <PolicyMarkdownPreview content={draft} />
+                    <MarkdownContent content={draft} emptyLabel="Nothing to preview yet." />
                   </div>
                 </div>
               )}

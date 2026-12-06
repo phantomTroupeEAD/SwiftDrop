@@ -25,6 +25,7 @@ import {
 import { Badge } from '@/shared/components/ui/badge';
 import { Button } from '@/shared/components/ui/button';
 import { Label } from '@/shared/components/ui/label';
+import { MarkdownContent } from '@/shared/components/MarkdownContent';
 import { Popover, PopoverContent, PopoverTrigger } from '@/shared/components/ui/popover';
 import { Textarea } from '@/shared/components/ui/textarea';
 import { apiBase, errorMessage, portalRequest } from './api';
@@ -119,30 +120,6 @@ function formatToolLabel(toolName: string): string {
     default:
       return 'Consulting logistics engine…';
   }
-}
-
-function FormattedMessage({ text }: { text: string }) {
-  const parts = text.split(/(\*\*[^*]+\*\*|`[^`]+`)/g);
-  return (
-    <span className="whitespace-pre-wrap break-words">
-      {parts.map((part, idx) => {
-        if (part.startsWith('**') && part.endsWith('**') && part.length >= 4) {
-          return <strong key={idx} className="font-semibold text-foreground">{part.slice(2, -2)}</strong>;
-        }
-        if (part.startsWith('`') && part.endsWith('`') && part.length >= 2) {
-          return (
-            <code
-              key={idx}
-              className="rounded-sm border border-border-subtle bg-surface-subtle px-1.5 py-0.5 font-mono text-xs tabular-nums text-foreground"
-            >
-              {part.slice(1, -1)}
-            </code>
-          );
-        }
-        return part;
-      })}
-    </span>
-  );
 }
 
 function friendlyAssistantError(status?: number, code?: string, detail?: string): string {
@@ -722,11 +699,9 @@ export function AssistantChat({
                 </p>
 
                 {/* Assistant Message Bubble */}
-                <div className="max-w-[88%] min-w-0 self-start space-y-2.5 overflow-hidden rounded-md rounded-bl-sm border border-border bg-surface px-3.5 py-2.5 text-sm">
-                  <p className="break-words leading-relaxed text-foreground">
-                    <span className="sr-only">Assistant: </span>
-                    <FormattedMessage text={turn.reply} />
-                  </p>
+                <div className="max-w-[92%] min-w-0 self-start space-y-2.5 overflow-hidden rounded-md rounded-bl-sm border border-border bg-surface px-3.5 py-2.5 text-sm">
+                  <span className="sr-only">Assistant: </span>
+                  <MarkdownContent content={turn.reply} compact />
 
                   {/* Grounded Action Cards */}
                   {turn.booking && (
@@ -829,11 +804,9 @@ export function AssistantChat({
                 )}
 
                 {streamingReply ? (
-                  <div className="max-w-[88%] self-start space-y-2 rounded-md rounded-bl-sm border border-border bg-surface px-3.5 py-2.5 text-sm text-foreground">
-                    <p className="leading-relaxed">
-                      <span className="sr-only">Assistant: </span>
-                      <FormattedMessage text={streamingReply} />
-                    </p>
+                  <div className="max-w-[92%] min-w-0 self-start space-y-2 overflow-hidden rounded-md rounded-bl-sm border border-border bg-surface px-3.5 py-2.5 text-sm text-foreground">
+                    <span className="sr-only">Assistant: </span>
+                    <MarkdownContent content={streamingReply} compact />
                   </div>
                 ) : (
                   <div className="flex items-center gap-2 self-start rounded-md rounded-bl-sm border border-border bg-surface px-3.5 py-2.5 text-xs text-text-muted">
