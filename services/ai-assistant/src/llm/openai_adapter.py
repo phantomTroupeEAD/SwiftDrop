@@ -6,13 +6,13 @@ import time
 from typing import Any, AsyncGenerator, Dict, List, Optional
 import uuid
 from uuid import UUID
-import httpx
 from openai import (
     APIConnectionError,
     APIStatusError,
     APITimeoutError,
     AsyncOpenAI,
     RateLimitError,
+    Timeout,
 )
 
 from src.core.config import get_settings
@@ -143,7 +143,9 @@ class OpenAIAdapter(BaseLLMClient):
             self._client = client
         else:
             api_key = self._settings.LLM_API_KEY.get_secret_value() or "mock-key"
-            timeouts = httpx.Timeout(15.0, connect=3.0)
+            # openai.Timeout is the SDK's own timeout type: httpx.Timeout on openai 1.x, httpx2.Timeout on
+            # the 3.x line. Passing httpx.Timeout breaks client creation on 3.x ("Invalid timeout").
+            timeouts = Timeout(15.0, connect=3.0)
             self._client = AsyncOpenAI(
                 base_url=self._settings.LLM_BASE_URL,
                 api_key=api_key,

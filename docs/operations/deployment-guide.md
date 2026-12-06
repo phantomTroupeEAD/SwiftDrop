@@ -109,7 +109,7 @@ shred -u ~/sd-secrets.yaml ~/sd-messaging.yaml ~/sd-ai.yaml
 | `core-api-secrets` | `JWT_SECRET` (≥ 32 chars), `MERCHANT_API_KEY_PEPPER` (≥ 32 bytes), `WEBHOOK_SECRET_ENCRYPTION_KEY` (base64 of 32 bytes), `SEED_PASSWORD_ADMIN` (≥ 12 chars) | tracking-api and ai-assistant read `JWT_SECRET` from here too. Production keeps only the admin (`admin@swiftdrop.work`) and suspends the other demo accounts (their default passwords are public). |
 | `integrations-secrets` | `WEBHOOK_SECRET_ENCRYPTION_KEY`, SMTP credentials | Same webhook key as `core-api-secrets`. |
 | `outbox-relay-secrets`, `event-worker-secrets` | `DATABASE_URL` | Passwords equal `RELAY_PASSWORD` / `WORKER_PASSWORD`. |
-| `ai-assistant-secrets` | `LLM_API_KEY`, `SWIFTDROP_API_KEY`, `AI_SERVICE_ROLE_TOKEN` | Values from Member 10. |
+| `ai-assistant-secrets` | `LLM_API_KEY`, `SWIFTDROP_API_KEY`, `AI_SERVICE_ROLE_TOKEN` | Values from Member 10. In production `LLM_API_KEY` is an Amazon Bedrock API key; the prod overlay sets `LLM_BASE_URL` to the Bedrock OpenAI-compatible endpoint (`ap-southeast-2`) and `LLM_MODEL` to `qwen.qwen3-235b-a22b-2507-v1:0`. |
 | ConfigMap `messaging-config` | relay/worker settings | From the messaging template (ConfigMap part). |
 
 ### 3.3 Cluster-only secrets
