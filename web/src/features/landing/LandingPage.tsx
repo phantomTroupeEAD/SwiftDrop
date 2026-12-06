@@ -284,7 +284,7 @@ export const LandingPage: React.FC = () => {
                       id="landing-tracking"
                       value={trackingNumber}
                       onChange={(e) => setTrackingNumber(e.target.value)}
-                      placeholder="Enter tracking number (SD-20261203-00412)"
+                      placeholder="Enter tracking number (SD-20261203-A8F3K2)"
                       aria-label="Tracking number"
                       autoComplete="off"
                       className="tp-input-bare h-11 border-0 bg-transparent pl-10 font-mono text-sm shadow-none"
@@ -350,7 +350,7 @@ export const LandingPage: React.FC = () => {
                   <div className="flex flex-wrap items-center justify-between gap-2">
                     <div className="flex items-center gap-2">
                       <span className="font-mono text-xs font-medium text-text">
-                        SD-20261203-00412
+                        SD-20261203-A8F3K2
                       </span>
                       <Badge variant={activeStageMeta.badgeVariant}>{activeStageMeta.label}</Badge>
                     </div>

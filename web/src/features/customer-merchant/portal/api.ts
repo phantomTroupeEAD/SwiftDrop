@@ -1,4 +1,5 @@
 import { friendlyApiError } from '@/shared/lib/api-error';
+import { refreshSessionOnce } from '@/shared/lib/session-refresh';
 
 export const apiBase = (import.meta.env.VITE_API_BASE_URL || '/api/v1').replace(/\/$/, '');
 
@@ -42,20 +43,14 @@ export async function portalRequest<T>(path: string, options: RequestOptions = {
   // Transparent session recovery on 401: attempt silent refresh once if refresh cookie exists
   if (response.status === 401 && !options._retryCount && !path.startsWith('/auth/')) {
     try {
-      const refreshRes = await fetch(apiBase + '/auth/refresh', {
-        method: 'POST',
-        credentials: 'same-origin',
-        signal: AbortSignal.timeout(8000),
-      });
-      if (refreshRes.ok) {
-        const refreshData = await refreshRes.json();
-        const newToken = refreshData?.data?.access_token;
-        if (newToken) {
-          if (typeof window !== 'undefined') {
-            window.dispatchEvent(new CustomEvent('swiftdrop:token-refreshed', { detail: refreshData.data }));
-          }
-          return await portalRequest<T>(path, { ...options, token: newToken, _retryCount: 1 });
+      // Shared single-flight: parallel 401s must not each rotate (and reuse) the refresh token.
+      const session = await refreshSessionOnce();
+      const newToken = session?.access_token;
+      if (session && newToken) {
+        if (typeof window !== 'undefined') {
+          window.dispatchEvent(new CustomEvent('swiftdrop:token-refreshed', { detail: session }));
         }
+        return await portalRequest<T>(path, { ...options, token: newToken, _retryCount: 1 });
       }
     } catch {
       // Refresh attempt failed, continue to throw PortalError below

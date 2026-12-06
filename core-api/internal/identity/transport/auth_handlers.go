@@ -366,6 +366,7 @@ func (h *AuthHandler) GoogleLogin(w http.ResponseWriter, r *http.Request) {
 // @Produce      json
 // @Param        request body RefreshTokenRequest false "Refresh token payload (optional if cookie present)"
 // @Success      200 {object} LoginResponse
+// @Success      204 "No refresh token cookie or payload was sent (nothing to restore)"
 // @Failure      401 {object} ErrorEnvelope "Invalid, expired, revoked, or reused refresh token"
 // @Failure      403 {object} ErrorEnvelope "Account suspended"
 // @Router       /api/v1/auth/refresh [post]
@@ -385,7 +386,9 @@ func (h *AuthHandler) Refresh(w http.ResponseWriter, r *http.Request) {
 	}
 
 	if strings.TrimSpace(rawToken) == "" {
-		writeJSONError(w, http.StatusUnauthorized, "AUTH_REFRESH_TOKEN_REQUIRED", "Refresh token cookie or payload is required")
+		// No session to restore (signed-out visitor): 204 instead of 401 so the browser does not
+		// log a failed request on every public page load. Invalid/expired tokens still return 401.
+		w.WriteHeader(http.StatusNoContent)
 		return
 	}
 

@@ -226,6 +226,9 @@ Key environment variables in [`.env.example`](./.env.example):
 
 ---
 
+### Stream errors
+`POST /api/v1/ai/chat/stream` answers `200` and reports failures as an `event: error` frame (the headers are already sent). The cause is now logged (`swiftdrop.ai_assistant.chat`, with stack trace). If the LLM adapter already sent a specific error frame (`UPSTREAM_SERVICE_UNAVAILABLE`, `RATE_LIMIT_EXCEEDED`), no second `INTERNAL_STREAM_ERROR` frame follows. When production shows `INTERNAL_STREAM_ERROR`, read the pod log for the exception and check `LLM_API_KEY`, `LLM_MODEL` and the 15 s timeout.
+
 ## 🔒 Security & Invariants
 
 1. **Zero Database Access:** No SQL connection strings or database drivers exist in this codebase.

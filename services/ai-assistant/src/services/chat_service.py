@@ -4,6 +4,7 @@ Separates business workflow (session retrieval, context assembly, LLM dispatch,
 identity guardrails, and turn persistence) from HTTP transport controllers.
 """
 
+import logging
 from typing import Any, AsyncGenerator, Callable, Coroutine, Dict, List, Optional
 from uuid import UUID
 
@@ -20,6 +21,8 @@ from src.domain.chat import (
 from src.llm import get_llm_client
 from src.llm.base import BaseLLMClient
 from src.llm.guardrails import sanitize_assistant_identity
+
+logger = logging.getLogger("swiftdrop.ai_assistant.chat")
 
 
 class ChatService:
@@ -136,6 +139,7 @@ class ChatService:
         context = self._build_execution_context(user=user, auth_token=auth_token)
 
         accumulated_reply = ""
+        error_emitted = False
 
         try:
             generator = self.llm_client.generate_reply_stream(
@@ -157,17 +161,26 @@ class ChatService:
                     accumulated_reply += delta_clean
                     chunk.data["delta"] = delta_clean
 
+                if chunk.event == StreamEventType.ERROR:
+                    error_emitted = True
+
                 yield chunk.to_sse_frame()
 
-        except Exception:
-            err_frame = StreamChunkEvent(
+        except Exception as exc:
+            # Never swallow the cause silently: operators need it to tell a bad key,
+            # a missing model, a timeout and a bug apart.
+            logger.exception("Chat stream failed (conversation_id=%s)", request.conversation_id)
+            if error_emitted:
+                # The LLM adapter already sent a specific error frame before re-raising.
+                return
+            code = getattr(exc, "code", None)
+            yield StreamChunkEvent(
                 event=StreamEventType.ERROR,
                 data={
-                    "code": "INTERNAL_STREAM_ERROR",
+                    "code": code if isinstance(code, str) and code else "INTERNAL_STREAM_ERROR",
                     "message": "An error occurred during stream generation. Please try again.",
                 },
             ).to_sse_frame()
-            yield err_frame
             return
 
         # 3. Atomically persist conversation turns into cache on successful stream

@@ -195,6 +195,9 @@ export function AssistantChat({
         const accumulatedActions: AssistantAction[] = [];
         let nextConvId = conversation;
 
+        // Hoisted so an `event:` line and its `data:` line can arrive in different chunks.
+        let currentEvent = 'message';
+        let streamError = '';
         let reading = true;
         while (reading) {
           const { done, value } = await reader.read();
@@ -206,7 +209,6 @@ export function AssistantChat({
           const lines = buffer.split('\n');
           buffer = lines.pop() ?? '';
 
-          let currentEvent = 'message';
           for (const line of lines) {
             const trimmed = line.trim();
             if (!trimmed) {
@@ -235,13 +237,23 @@ export function AssistantChat({
                 } else if (currentEvent === 'done') {
                   if (data.conversation_id) nextConvId = data.conversation_id;
                 } else if (currentEvent === 'error') {
-                  throw new Error(data.message || 'Error occurred during streaming');
+                  // Do not throw here: the surrounding catch ignores non-JSON framing lines
+                  // and would swallow it, leaving an empty reply with no message.
+                  streamError = typeof data.message === 'string' && data.message
+                    ? data.message
+                    : 'The assistant could not answer right now.';
                 }
               } catch {
                 // Ignore ping or non-json framing lines
               }
             }
           }
+        }
+
+        if (streamError && !accumulatedReply.trim()) {
+          throw new Error(
+            'The assistant is unavailable right now. Please try again in a moment, or use the booking and tracking pages.',
+          );
         }
 
         if (accumulatedReply.startsWith('Unable to calculate shipping estimate:')) {

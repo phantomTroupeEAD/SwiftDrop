@@ -1,6 +1,6 @@
 import React from 'react';
 import { Link } from 'react-router-dom';
-import { useQuery } from '@tanstack/react-query';
+import { useQuery, useQueryClient } from '@tanstack/react-query';
 import { ArrowRight, History, MapPin, PackageX, Receipt, RefreshCw, Store, Truck, Users } from 'lucide-react';
 import { Badge } from '@/shared/components/ui/badge';
 import { Button } from '@/shared/components/ui/button';
@@ -19,6 +19,7 @@ interface AdminOverviewPanelProps {
 }
 
 export const AdminOverviewPanel: React.FC<AdminOverviewPanelProps> = ({ token }) => {
+  const queryClient = useQueryClient();
   const overviewQuery = useQuery({
     queryKey: ['admin-overview', token],
     enabled: Boolean(token),
@@ -26,12 +27,13 @@ export const AdminOverviewPanel: React.FC<AdminOverviewPanelProps> = ({ token })
     retry: false,
     queryFn: async () => {
       const [pendingMerchants, zonesPage, activeRules, usersPage, auditPage, board] = await Promise.all([
-        listMerchants(token, 'PENDING', 1, 5),
+        // Same keys/freshness as the OpsLayout sidebar badges, so these reuse its request instead of repeating it.
+        queryClient.fetchQuery({ queryKey: ['merchants-pending', token], staleTime: 30_000, queryFn: () => listMerchants(token, 'PENDING', 1, 5) }),
         listZones(token, 1, 100),
         listRules(token, 1, 1, { active: 'true' }),
         listUsers(token, undefined, 1, 0),
         listAuditPage(token, 1, 6, {}),
-        getBoard(token),
+        queryClient.fetchQuery({ queryKey: ['dispatch-board', token], staleTime: 30_000, queryFn: () => getBoard(token) }),
       ]);
       const activeZones = zonesPage.zones.filter((z) => z.enabled).length;
       const waitingParcels = board.parcels.filter((p) => p.status === 'BOOKED' || p.status === 'PICKUP_SCHEDULED').length;

@@ -170,3 +170,30 @@ async def test_chat_service_stream_chat_handles_generator_exception():
     assert len(frames) == 1
     assert "event: error" in frames[0]
     assert "INTERNAL_STREAM_ERROR" in frames[0]
+
+
+class ErrorThenRaiseLLMClient(StreamingMockLLMClient):
+    """Mimics the OpenAI adapter: yields a specific error frame, then re-raises."""
+
+    async def generate_reply_stream(self, prompt, history, conversation_id, context=None):
+        yield StreamChunkEvent(
+            event=StreamEventType.ERROR,
+            data={"code": "UPSTREAM_SERVICE_UNAVAILABLE", "message": "provider down"},
+        )
+        raise RuntimeError("provider down")
+
+
+@pytest.mark.asyncio
+async def test_chat_service_stream_chat_does_not_duplicate_adapter_error_frame(caplog):
+    """The adapter's specific error frame is the only one sent, and the cause is logged."""
+    mock_cache = AsyncMock(spec=SessionCache)
+    service = ChatService(cache=mock_cache, llm_client=ErrorThenRaiseLLMClient())
+
+    request = ChatMessageRequest(prompt="Break it", conversation_id=uuid.uuid4())
+    with caplog.at_level("ERROR"):
+        frames = [f async for f in service.stream_chat(request)]
+
+    assert len(frames) == 1
+    assert "UPSTREAM_SERVICE_UNAVAILABLE" in frames[0]
+    assert "INTERNAL_STREAM_ERROR" not in frames[0]
+    assert any("Chat stream failed" in r.message for r in caplog.records)

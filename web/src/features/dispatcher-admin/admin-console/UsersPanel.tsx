@@ -1,4 +1,4 @@
-import React, { useCallback, useEffect, useMemo, useState } from 'react';
+import React, { useCallback, useEffect, useMemo, useRef, useState } from 'react';
 import { ChevronLeft, ChevronRight, Download, Plus, RefreshCw, Search } from 'lucide-react';
 import { EmptyStateVector } from '@/shared/components/vectors/TransitVectors';
 import { Badge } from '@/shared/components/ui/badge';
@@ -58,25 +58,33 @@ export const UsersPanel: React.FC<UsersPanelProps> = ({ token, currentUserId, on
   const [rowBusy, setRowBusy] = useState<string | null>(null);
   const [rowError, setRowError] = useState<ApiError | null>(null);
 
-  const load = useCallback(async () => {
+  // Role counts only change when users change, not when the page or filter does, so they are
+  // fetched once per token and on an explicit refresh instead of on every page change.
+  const countsFor = useRef<string | null | undefined>(undefined);
+
+  const load = useCallback(async (refreshCounts = false) => {
     setLoading(true);
     setLoadError(null);
     try {
+      const needCounts = refreshCounts || countsFor.current !== token;
       const [res, allRes, dispRes, courRes, merchRes] = await Promise.all([
         listUsers(token, roleFilter === 'ALL' ? undefined : roleFilter, perPage, (page - 1) * perPage),
-        listUsers(token, undefined, 1, 0),
-        listUsers(token, 'DISPATCHER', 1, 0),
-        listUsers(token, 'COURIER', 1, 0),
-        listUsers(token, 'MERCHANT', 1, 0),
+        needCounts ? listUsers(token, undefined, 1, 0) : null,
+        needCounts ? listUsers(token, 'DISPATCHER', 1, 0) : null,
+        needCounts ? listUsers(token, 'COURIER', 1, 0) : null,
+        needCounts ? listUsers(token, 'MERCHANT', 1, 0) : null,
       ]);
       setUsers(res.users);
       setTotal(res.total);
-      setRoleCounts({
-        all: allRes.total,
-        dispatcher: dispRes.total,
-        courier: courRes.total,
-        merchant: merchRes.total,
-      });
+      if (allRes && dispRes && courRes && merchRes) {
+        countsFor.current = token;
+        setRoleCounts({
+          all: allRes.total,
+          dispatcher: dispRes.total,
+          courier: courRes.total,
+          merchant: merchRes.total,
+        });
+      }
     } catch (err) {
       setLoadError(err instanceof ApiError ? err : new ApiError(0, 'UNKNOWN', "Couldn't load users. Try again."));
     } finally {
@@ -184,7 +192,7 @@ export const UsersPanel: React.FC<UsersPanelProps> = ({ token, currentUserId, on
             type="button"
             variant="outline"
             size="icon"
-            onClick={() => void load()}
+            onClick={() => void load(true)}
             disabled={loading}
             aria-label="Refresh users"
             title="Refresh users"
@@ -263,7 +271,7 @@ export const UsersPanel: React.FC<UsersPanelProps> = ({ token, currentUserId, on
             reference={loadError.correlationId}
             action={
               <div>
-                <Button type="button" variant="outline" size="sm" onClick={() => void load()}>
+                <Button type="button" variant="outline" size="sm" onClick={() => void load(true)}>
                   Retry
                 </Button>
               </div>
@@ -463,7 +471,7 @@ export const UsersPanel: React.FC<UsersPanelProps> = ({ token, currentUserId, on
             setCreating(false);
             onNotice(message);
             onChanged();
-            void load();
+            void load(true);
           }}
         />
       )}

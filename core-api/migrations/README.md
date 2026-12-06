@@ -71,3 +71,8 @@ Automated testing in [`migrations_test.go`](migrations_test.go) enforces:
 - `idx_user_notifications_tenant ON user_notifications (tenant_id, created_at DESC) WHERE tenant_id IS NOT NULL`: Partial index for tenant-scoped notification queries and filtering.
 - `idx_user_notifications_created_at ON user_notifications (created_at)`: Supports retention cleanup, archival, and time-range filtering.
 
+### `20261206000001_grant_worker_user_notifications`
+- **Direction:** `20261206000001_grant_worker_user_notifications.up.sql` / `.down.sql`
+- **Why:** the event worker (`swiftdrop_worker`) inserts rows into `user_notifications` (in-app handler), but the table migration only granted `swiftdrop_app`. On Kubernetes the insert failed with `permission denied`, so no in-app notification was stored.
+- **Change:** `GRANT SELECT, INSERT, UPDATE ON user_notifications TO swiftdrop_worker`, guarded by a `pg_roles` check so local databases without the role still migrate. Down revokes the same.
+
