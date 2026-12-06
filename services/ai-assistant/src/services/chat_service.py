@@ -18,6 +18,7 @@ from src.domain.chat import (
     StreamChunkEvent,
     StreamEventType,
 )
+from src.domain.errors import AuthException, RateLimitException, UpstreamServiceException
 from src.llm import get_llm_client
 from src.llm.base import BaseLLMClient
 from src.llm.guardrails import sanitize_assistant_identity
@@ -140,6 +141,7 @@ class ChatService:
 
         accumulated_reply = ""
         error_emitted = False
+        disconnected = False
 
         try:
             generator = self.llm_client.generate_reply_stream(
@@ -152,6 +154,7 @@ class ChatService:
             async for chunk in generator:
                 # EC-1: Check client disconnection mid-stream
                 if is_disconnected and await is_disconnected():
+                    disconnected = True
                     break
 
                 if chunk.event == StreamEventType.TOKEN:
@@ -160,25 +163,74 @@ class ChatService:
                     delta_clean = sanitize_assistant_identity(delta)
                     accumulated_reply += delta_clean
                     chunk.data["delta"] = delta_clean
-
-                if chunk.event == StreamEventType.ERROR:
+                elif chunk.event == StreamEventType.ERROR:
                     error_emitted = True
+                elif chunk.event == StreamEventType.DONE and not accumulated_reply.strip() and not error_emitted:
+                    error_emitted = True
+                    yield StreamChunkEvent(
+                        event=StreamEventType.ERROR,
+                        data={
+                            "code": "EMPTY_MODEL_RESPONSE",
+                            "message": "I couldn't generate a response for that request. Please try rephrasing or try again in a moment.",
+                        },
+                    ).to_sse_frame()
+                    return
 
                 yield chunk.to_sse_frame()
 
+            if not disconnected and not error_emitted and not accumulated_reply.strip():
+                yield StreamChunkEvent(
+                    event=StreamEventType.ERROR,
+                    data={
+                        "code": "EMPTY_MODEL_RESPONSE",
+                        "message": "I couldn't generate a response for that request. Please try rephrasing or try again in a moment.",
+                    },
+                ).to_sse_frame()
+                return
+
+        except RateLimitException:
+            logger.exception("Chat stream failed (conversation_id=%s)", request.conversation_id)
+            if not error_emitted:
+                yield StreamChunkEvent(
+                    event=StreamEventType.ERROR,
+                    data={
+                        "code": "RATE_LIMIT_EXCEEDED",
+                        "message": "Too many requests right now. Please wait a moment and try again.",
+                    },
+                ).to_sse_frame()
+            return
+        except UpstreamServiceException:
+            logger.exception("Chat stream failed (conversation_id=%s)", request.conversation_id)
+            if not error_emitted:
+                yield StreamChunkEvent(
+                    event=StreamEventType.ERROR,
+                    data={
+                        "code": "UPSTREAM_SERVICE_UNAVAILABLE",
+                        "message": "The assistant service is temporarily unavailable. Please try again in a moment.",
+                    },
+                ).to_sse_frame()
+            return
+        except AuthException as exc:
+            logger.exception("Chat stream failed (conversation_id=%s)", request.conversation_id)
+            if not error_emitted:
+                yield StreamChunkEvent(
+                    event=StreamEventType.ERROR,
+                    data={
+                        "code": "UNAUTHORIZED",
+                        "message": exc.message,
+                    },
+                ).to_sse_frame()
+            return
         except Exception as exc:
-            # Never swallow the cause silently: operators need it to tell a bad key,
-            # a missing model, a timeout and a bug apart.
             logger.exception("Chat stream failed (conversation_id=%s)", request.conversation_id)
             if error_emitted:
-                # The LLM adapter already sent a specific error frame before re-raising.
                 return
             code = getattr(exc, "code", None)
             yield StreamChunkEvent(
                 event=StreamEventType.ERROR,
                 data={
                     "code": code if isinstance(code, str) and code else "INTERNAL_STREAM_ERROR",
-                    "message": "An error occurred during stream generation. Please try again.",
+                    "message": "Something went wrong while generating a response. Please try again.",
                 },
             ).to_sse_frame()
             return

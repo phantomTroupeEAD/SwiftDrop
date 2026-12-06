@@ -23,7 +23,6 @@ import { Table, TableBody, TableCell, TableHead, TableHeader, TableRow } from '@
 import { EmptyStateVector } from '@/shared/components/vectors/TransitVectors';
 import { errorMessage, PortalError, portalRequest } from '@/features/customer-merchant/portal/api';
 import { PortalFooter, PortalHeader, PortalStatus } from '@/features/customer-merchant/portal/PortalLayout';
-import { AssistantChat } from '@/features/customer-merchant/portal/AssistantChat';
 import { OrderDetailDialog } from '@/features/customer-merchant/portal/OrderDetailDialog';
 import { CustomerParcelDetailDialog } from '@/features/customer-merchant/portal/CustomerParcelDetailDialog';
 import { MerchantHome } from '@/features/merchant/MerchantHome';
@@ -660,7 +659,6 @@ export function RoleHome() {
         </div>
       </main>
       <PortalFooter profile="customer" />
-      {accessToken && <AssistantChat key={`${user.id}:${user.role}`} token={accessToken} role={user.role} />}
     </div>
   );
 }

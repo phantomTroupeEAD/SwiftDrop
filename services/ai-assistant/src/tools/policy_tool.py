@@ -34,10 +34,16 @@ def reset_policy_cache() -> None:
 
 
 def _load_static_policy_markdown() -> str:
-    """Read the co-located authoritative static markdown policy document."""
-    policy_path = Path(__file__).parent / "company_policies.md"
-    if policy_path.exists():
-        return policy_path.read_text(encoding="utf-8")
+    """Read the authoritative markdown policy document, preferring POLICY_FILE_PATH when present."""
+    settings = get_settings()
+    default_path = Path(__file__).parent / "company_policies.md"
+    configured = (settings.POLICY_FILE_PATH or "").strip()
+    if configured:
+        custom_path = Path(configured).expanduser().resolve()
+        if custom_path.exists():
+            return custom_path.read_text(encoding="utf-8")
+    if default_path.exists():
+        return default_path.read_text(encoding="utf-8")
     return (
         "# SwiftDrop Policies\n"
         "Max weight: 50kg. Prohibited items: hazardous chemicals, explosives, narcotics."

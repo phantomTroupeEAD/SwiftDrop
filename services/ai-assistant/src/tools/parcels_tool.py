@@ -10,6 +10,29 @@ from src.domain.tools import ActiveParcelsInput
 from src.tools.registry import register_tool
 
 
+def _extract_parcel_items(raw_parcels: Any) -> List[Dict[str, Any]]:
+    """Extract parcel dicts from list, envelope, or nested paginated data.items responses."""
+    if isinstance(raw_parcels, list):
+        return [p for p in raw_parcels if isinstance(p, dict)]
+
+    if not isinstance(raw_parcels, dict):
+        return []
+
+    container = raw_parcels["data"] if "data" in raw_parcels else raw_parcels
+    if isinstance(container, list):
+        return [p for p in container if isinstance(p, dict)]
+
+    if isinstance(container, dict):
+        for key in ("items", "parcels", "orders"):
+            nested = container.get(key)
+            if isinstance(nested, list):
+                return [p for p in nested if isinstance(p, dict)]
+        if "id" in container or "tracking_number" in container:
+            return [container]
+
+    return []
+
+
 def sanitize_parcel_item(item: Dict[str, Any]) -> Dict[str, Any]:
     """Strip sensitive PII (recipient phone, recipient street address) from parcel record."""
     recipient = item.get("recipient")
@@ -73,8 +96,7 @@ async def parcels_tool(
 
     if not auth_header and not api_key:
         raise AuthException(
-            "Authentication required: Authentication token required to retrieve customer shipments. "
-            "Please configure SWIFTDROP_API_KEY (or SWIFTDROP_AUTH_TOKEN) in environment or provide authorization."
+            "Authentication required: Authentication token required. Please sign in to your SwiftDrop account to view your active parcels."
         )
 
     role = str(context.get("role") or "").upper()
@@ -126,18 +148,9 @@ async def parcels_tool(
                 f"Malformed non-JSON response received: {json_err}",
             )
 
-        # Handle list response directly or envelope {"data": [...], "parcels": [...], "items": [...]}
-        items: List[Dict[str, Any]] = []
-        if isinstance(raw_parcels, list):
-            items = raw_parcels
-        elif isinstance(raw_parcels, dict):
-            raw_items = raw_parcels.get("data") or raw_parcels.get("parcels") or raw_parcels.get("items") or []
-            if isinstance(raw_items, list):
-                items = raw_items
-            elif isinstance(raw_items, dict):
-                items = [raw_items]
+        items = _extract_parcel_items(raw_parcels)
 
-        sanitized_items = [sanitize_parcel_item(p) for p in items if isinstance(p, dict)]
+        sanitized_items = [sanitize_parcel_item(p) for p in items]
 
         return {
             "count": len(sanitized_items),
