@@ -76,10 +76,6 @@ jobs:
           MERCHANT_API_KEY_PEPPER: ${{ secrets.MERCHANT_API_KEY_PEPPER }}
           WEBHOOK_SECRET_ENCRYPTION_KEY: ${{ secrets.WEBHOOK_SECRET_ENCRYPTION_KEY }}
           SEED_PASSWORD_ADMIN: ${{ secrets.SEED_PASSWORD_ADMIN }}
-          SEED_PASSWORD_DISPATCHER: ${{ secrets.SEED_PASSWORD_DISPATCHER }}
-          SEED_PASSWORD_COURIER: ${{ secrets.SEED_PASSWORD_COURIER }}
-          SEED_PASSWORD_MERCHANT: ${{ secrets.SEED_PASSWORD_MERCHANT }}
-          SEED_PASSWORD_CUSTOMER: ${{ secrets.SEED_PASSWORD_CUSTOMER }}
           GRAFANA_ADMIN_PASSWORD: ${{ secrets.GRAFANA_ADMIN_PASSWORD }}
           GHCR_USER: ${{ vars.GHCR_USER }}
           GHCR_PULL_TOKEN: ${{ secrets.GHCR_PULL_TOKEN }}
@@ -111,8 +107,4 @@ jobs:
           SMOKE_URL: ${{ inputs.smoke_url || vars.SMOKE_URL || 'https://swiftdrop.work' }}
           # The smoke test logs in with the same private passwords the accounts were rotated to.
           SMOKE_PASSWORD_ADMIN: ${{ secrets.SMOKE_PASSWORD_ADMIN || secrets.SEED_PASSWORD_ADMIN }}
-          SMOKE_PASSWORD_DISPATCHER: ${{ secrets.SMOKE_PASSWORD_DISPATCHER || secrets.SEED_PASSWORD_DISPATCHER }}
-          SMOKE_PASSWORD_COURIER: ${{ secrets.SMOKE_PASSWORD_COURIER || secrets.SEED_PASSWORD_COURIER }}
-          SMOKE_PASSWORD_MERCHANT: ${{ secrets.SMOKE_PASSWORD_MERCHANT || secrets.SEED_PASSWORD_MERCHANT }}
-          SMOKE_PASSWORD_CUSTOMER: ${{ secrets.SMOKE_PASSWORD_CUSTOMER || secrets.SEED_PASSWORD_CUSTOMER }}
         run: bash deploy/scripts/deploy.sh "${{ steps.tag.outputs.sha }}" "$SMOKE_URL"

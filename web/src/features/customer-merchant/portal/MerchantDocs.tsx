@@ -96,7 +96,7 @@ const tocSections = [
 ];
 
 export const MerchantDocs: React.FC = () => {
-  const origin = typeof window !== 'undefined' ? window.location.origin : 'https://api.swiftdrop.local';
+  const origin = typeof window !== 'undefined' ? window.location.origin : 'https://swiftdrop.work';
   const apiBase = `${origin}/api/v1`;
 
   const curlAuthSnippet = `curl -X GET "${apiBase}/merchants/me" \\

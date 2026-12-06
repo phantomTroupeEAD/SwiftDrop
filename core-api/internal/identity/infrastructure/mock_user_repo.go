@@ -144,6 +144,10 @@ func (r *MockUserRepository) Save(_ context.Context, user *domain.User) error {
 	defer r.mu.Unlock()
 
 	clone := *user
+	// An email change must not leave the old address pointing at a stale copy.
+	if prev, ok := r.byID[user.ID]; ok && prev.Email != user.Email {
+		delete(r.users, string(prev.Email))
+	}
 	r.users[string(user.Email)] = &clone
 	r.byID[user.ID] = &clone
 	return nil

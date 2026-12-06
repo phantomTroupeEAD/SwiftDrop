@@ -105,6 +105,12 @@ tenantID := transport.GetTenantID(r.Context())
 | **`MERCHANT`** | `merchant@vendor.com` | `Merchant123!` | Colombo Tech Stores |
 | **`CUSTOMER`** | `customer@swiftdrop.local` | `CustomerPassword123!` | Nimal Fernando |
 
+**Production (`APP_ENV=production`).** These published passwords are never usable. On every start
+`SecureSeedAccounts` keeps only the admin: it is renamed to `admin@swiftdrop.work` and, while still on its
+published password, rotated to `SEED_PASSWORD_ADMIN` (>= 12 chars) or suspended if that is unset. The
+dispatcher, courier, merchant and customer demo accounts are always suspended (never deleted, so parcels
+and assignments that reference them stay intact). `SEED_PASSWORD_<ROLE>` for those roles is ignored.
+
 ---
 
 ## 7. Data Ownership & Migrations

@@ -276,7 +276,7 @@ export const ForgotPasswordPage: React.FC = () => {
                       required
                       value={email}
                       onChange={(e) => setEmail(e.target.value)}
-                      placeholder="name@swiftdrop.local"
+                      placeholder="name@example.com"
                       autoComplete="email"
                     />
                   </div>

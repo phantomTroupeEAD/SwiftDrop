@@ -423,7 +423,7 @@ data: {"tracking_number":"SD-20261026-00142","status":"OUT_FOR_DELIVERY","occurr
     {
       "user_id": "018f4a7c-1003-7000-8000-000000000003",
       "display_name": "Kamal Perera",
-      "email": "courier@swiftdrop.local",
+      "email": "courier@example.com",
       "phone": "+94770000003"
     }
   ]

@@ -74,7 +74,7 @@ The container runs `entrypoint.sh dual`: REST on :8000 and the FastMCP SSE serve
 **Startup behaviour:** core-api pings `DATABASE_URL`.
 - If Postgres is reachable, it tries to auto-run the embedded migrations (on Kubernetes the app role cannot, which only logs a warning; the `core-api-migrate` Job applies them) and uses the Postgres repositories.
 - If not, identity falls back to in-memory mock repositories with seeded demo users (see `migrations/20261021000002_seed_mock_users.up.sql`). With `APP_ENV=production` an unreachable DB, an invalid `DATABASE_URL` or a weak/missing `JWT_SECRET` (<32 chars) is fatal instead.
-- In production the five published demo accounts are rotated to `SEED_PASSWORD_<ROLE>` or suspended (`identity/application/seed_accounts.go`).
+- In production only the demo admin is kept: renamed to `admin@swiftdrop.work` with `SEED_PASSWORD_ADMIN` (or suspended if unset); the dispatcher, courier, merchant and customer demo accounts are always suspended (`identity/application/seed_accounts.go`).
 - core-api reads its listen port from `CORE_API_PORT`, then `HTTP_ADDR`, then `PORT`; on Kubernetes the pod sets `enableServiceLinks: false` so the injected `CORE_API_PORT=tcp://…` service variable cannot break it.
 - New user, session and OAuth-link IDs must be UUIDs (`users.id`, `refresh_tokens.id`, `oauth_identities.id` are UUID columns); prefixed IDs like `usr_<hex>` only work against the in-memory mocks.
 
