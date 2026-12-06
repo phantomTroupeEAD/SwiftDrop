@@ -896,7 +896,7 @@ info:
     Delivery Management System.
   license:
     name: Proprietary / Academic Use Only
-  termsOfService: https://swiftdrop.local/terms
+  termsOfService: https://swiftdrop.work/terms
   title: SwiftDrop Core API
   version: "1.0"
 paths:

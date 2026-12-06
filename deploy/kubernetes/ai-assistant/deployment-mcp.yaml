@@ -1,0 +1,115 @@
+# FastMCP remote SSE server (:8002), split out of the ai-assistant Deployment.
+#
+# Why its own Deployment with exactly ONE replica: the MCP SSE transport keeps each session in the
+# memory of the process that opened it. A client opens GET /mcp on one pod and then POSTs every
+# JSON-RPC message to /mcp/messages/?session_id=...; when more than one pod serves :8002 the POSTs
+# land on pods that never saw the session and answer 404 "Could not find session". Pinning the MCP
+# server to one pod (no HPA, Recreate strategy so a rollout never runs two at once) keeps every
+# message of a session on the pod that owns it. The REST API (ai-assistant, :8000) is stateless and
+# keeps its replicas and HPA.
+apiVersion: apps/v1
+kind: Deployment
+metadata:
+  name: ai-assistant-mcp
+  namespace: swiftdrop
+  labels:
+    app.kubernetes.io/name: ai-assistant-mcp
+    app.kubernetes.io/part-of: swiftdrop
+    app.kubernetes.io/component: ai-mcp
+    app.kubernetes.io/managed-by: member-10
+spec:
+  replicas: 1   # never scale: SSE sessions are in-process state (see header)
+  strategy:
+    type: Recreate
+  selector:
+    matchLabels:
+      app.kubernetes.io/name: ai-assistant-mcp
+  template:
+    metadata:
+      labels:
+        app.kubernetes.io/name: ai-assistant-mcp
+        app.kubernetes.io/part-of: swiftdrop
+        app.kubernetes.io/component: ai-mcp
+    spec:
+      terminationGracePeriodSeconds: 20
+      securityContext:
+        runAsNonRoot: true
+        runAsUser: 10001
+        runAsGroup: 10001
+        fsGroup: 10001
+      containers:
+        - name: ai-assistant-mcp
+          image: swiftdrop/ai-assistant:latest
+          imagePullPolicy: IfNotPresent
+          command: ["/app/entrypoint.sh", "mcp"]
+          securityContext:
+            readOnlyRootFilesystem: true
+            allowPrivilegeEscalation: false
+            capabilities:
+              drop:
+                - ALL
+          ports:
+            - name: mcp-sse
+              containerPort: 8002
+              protocol: TCP
+          env:
+            - name: JWT_SECRET
+              valueFrom:
+                secretKeyRef:
+                  name: core-api-secrets
+                  key: JWT_SECRET
+          envFrom:
+            - configMapRef:
+                name: ai-assistant-config
+            - secretRef:
+                name: ai-assistant-secrets
+                optional: true
+          resources:
+            requests:
+              cpu: 50m
+              memory: 96Mi
+            limits:
+              cpu: 500m
+              memory: 384Mi
+          # The MCP server has no HTTP health route (GET /mcp is a never-ending stream), so the probes
+          # check that the port accepts connections.
+          livenessProbe:
+            tcpSocket:
+              port: 8002
+            initialDelaySeconds: 5
+            periodSeconds: 10
+            timeoutSeconds: 3
+            failureThreshold: 3
+          readinessProbe:
+            tcpSocket:
+              port: 8002
+            initialDelaySeconds: 3
+            periodSeconds: 10
+            timeoutSeconds: 3
+            failureThreshold: 2
+          volumeMounts:
+            - name: tmp-volume
+              mountPath: /tmp
+      volumes:
+        - name: tmp-volume
+          emptyDir: {}
+---
+apiVersion: v1
+kind: Service
+metadata:
+  name: ai-assistant-mcp
+  namespace: swiftdrop
+  labels:
+    app.kubernetes.io/name: ai-assistant-mcp
+    app.kubernetes.io/part-of: swiftdrop
+    app.kubernetes.io/component: ai-mcp
+    app.kubernetes.io/managed-by: member-10
+spec:
+  type: ClusterIP
+  selector:
+    app.kubernetes.io/name: ai-assistant-mcp
+  ports:
+    - name: mcp-sse
+      port: 8002
+      targetPort: 8002
+      protocol: TCP

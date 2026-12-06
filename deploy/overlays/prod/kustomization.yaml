@@ -130,9 +130,10 @@ patches:
       - op: replace
         path: /data/LLM_BASE_URL
         value: https://bedrock-runtime.ap-southeast-2.amazonaws.com/openai/v1
+  # Both ai-assistant Deployments: the REST API and the single-replica MCP server.
   - target:
       kind: Deployment
-      name: ai-assistant
+      name: (ai-assistant|ai-assistant-mcp)
     patch: |-
       - op: add
         path: /spec/template/spec/containers/0/env/-

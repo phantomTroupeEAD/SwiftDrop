@@ -137,7 +137,7 @@ kubectl get pods -n swiftdrop -w
 What happens, in order (no manual steps):
 1. `postgres-0` starts. The Job `postgres-bootstrap-roles` creates the six roles, sets their passwords from `postgres-secrets`, creates `pgcrypto`, and sets default privileges, all in **one transaction**.
 2. The Job `core-api-migrate` waits (init container) until `swiftdrop_migrator` can log in, then runs `/app/migrate` (embedded migrations). Migrations grant table rights to the relay, worker and reconciler roles, so they must run after step 1.
-3. Apps start and become Ready: core-api (2–4 pods, HPA), tracking-api, outbox-relay (**always 1 replica**), event-worker (1–3, KEDA), ai-assistant, web, Prometheus, Grafana.
+3. Apps start and become Ready: core-api (2–4 pods, HPA), tracking-api, outbox-relay (**always 1 replica**), event-worker (1–3, KEDA), ai-assistant (REST, HPA 1–3), ai-assistant-mcp (MCP SSE, **always 1 replica**), web, Prometheus, Grafana.
 
 **New release:** Jobs are immutable. Delete the migrate Job before applying a new image tag:
 ```bash
@@ -147,7 +147,7 @@ kubectl apply -k deploy/overlays/prod
 
 **Rollback:** `kubectl rollout undo deployment/<name> -n swiftdrop` (migrations are forward-only; roll back code, not schema).
 
-> Never scale `outbox-relay`, `postgres` or `rabbitmq`. Keep `max core-api replicas × 10 connections` within Postgres `max_connections` (150).
+> Never scale `outbox-relay`, `ai-assistant-mcp`, `postgres` or `rabbitmq`. Keep `max core-api replicas × 10 connections` within Postgres `max_connections` (150).
 
 ---
 

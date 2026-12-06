@@ -17,7 +17,7 @@ def load_yaml(filename: str) -> dict:
 def test_k8s_directory_exists():
     """Verify deploy/kubernetes/ai-assistant directory exists and contains all required manifests."""
     assert MANIFEST_DIR.exists() and MANIFEST_DIR.is_dir()
-    expected_files = ["deployment.yaml", "service.yaml", "configmap.yaml", "secret.yaml.example", "hpa.yaml"]
+    expected_files = ["deployment.yaml", "deployment-mcp.yaml", "service.yaml", "configmap.yaml", "secret.yaml.example", "hpa.yaml"]
     for fname in expected_files:
         assert (MANIFEST_DIR / fname).exists(), f"Expected file {fname} not found in {MANIFEST_DIR}"
 
@@ -100,25 +100,46 @@ def test_deployment_probes_and_grace_period():
     assert readiness.get("initialDelaySeconds") == 5
 
 
-def test_service_dual_ports():
-    """Verify Service exposes both REST (8000) and FastMCP SSE (8002) ClusterIP ports."""
+def test_service_rest_port_only():
+    """The ai-assistant Service exposes only the REST API (8000); MCP has its own Service."""
     svc = load_yaml("service.yaml")
     assert svc["apiVersion"] == "v1"
     assert svc["kind"] == "Service"
     assert svc["metadata"]["name"] == "ai-assistant"
     assert svc["spec"]["type"] == "ClusterIP"
-    
+
     ports = svc["spec"]["ports"]
-    assert len(ports) == 2
-    
-    port_map = {p["name"]: p for p in ports}
-    assert "http-api" in port_map
-    assert port_map["http-api"]["port"] == 8000
-    assert port_map["http-api"]["targetPort"] == 8000
-    
-    assert "mcp-sse" in port_map
-    assert port_map["mcp-sse"]["port"] == 8002
-    assert port_map["mcp-sse"]["targetPort"] == 8002
+    assert [(p["name"], p["port"], p["targetPort"]) for p in ports] == [("http-api", 8000, 8000)]
+
+
+def test_rest_deployment_runs_api_mode_only():
+    """The scaled REST Deployment must not also run the MCP server (MCP sessions are in-process)."""
+    dep = load_yaml("deployment.yaml")
+    container = dep["spec"]["template"]["spec"]["containers"][0]
+    assert container["command"] == ["/app/entrypoint.sh", "api"]
+    assert 8002 not in [p["containerPort"] for p in container["ports"]]
+
+
+def test_mcp_deployment_is_a_singleton():
+    """FastMCP SSE sessions live in one process: exactly one replica, Recreate, no HPA."""
+    with open(MANIFEST_DIR / "deployment-mcp.yaml", "r", encoding="utf-8") as f:
+        docs = {d["kind"]: d for d in yaml.safe_load_all(f) if d}
+    dep, svc = docs["Deployment"], docs["Service"]
+
+    assert dep["metadata"]["name"] == "ai-assistant-mcp"
+    assert dep["spec"]["replicas"] == 1
+    assert dep["spec"]["strategy"]["type"] == "Recreate"
+    container = dep["spec"]["template"]["spec"]["containers"][0]
+    assert container["command"] == ["/app/entrypoint.sh", "mcp"]
+    assert container["securityContext"]["readOnlyRootFilesystem"] is True
+    assert container["readinessProbe"]["tcpSocket"]["port"] == 8002
+
+    assert svc["metadata"]["name"] == "ai-assistant-mcp"
+    assert svc["spec"]["selector"] == dep["spec"]["selector"]["matchLabels"]
+    assert [(p["port"], p["targetPort"]) for p in svc["spec"]["ports"]] == [(8002, 8002)]
+
+    hpa = load_yaml("hpa.yaml")
+    assert hpa["spec"]["scaleTargetRef"]["name"] == "ai-assistant"
 
 
 def test_configmap_values():

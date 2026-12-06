@@ -72,11 +72,15 @@ async def parcels_tool(
     settings = get_settings()
 
     # 1. Check for Merchant API Key (e.g. sd_live_...)
+    # The server's own SWIFTDROP_API_KEY / SWIFTDROP_AUTH_TOKEN are a fallback for a single user
+    # running the MCP server locally (STDIO). Callers serving many users (remote MCP, REST chat) set
+    # disable_env_credentials so an anonymous caller never gets that account's shipments.
+    allow_env = not context.get("disable_env_credentials")
     raw_api_key = (
         context.get("x-api-key")
         or context.get("X-API-Key")
         or context.get("api_key")
-        or settings.swiftdrop_api_key.get_secret_value()
+        or (settings.swiftdrop_api_key.get_secret_value() if allow_env else "")
     )
     api_key = raw_api_key.strip() if isinstance(raw_api_key, str) else ""
 
@@ -89,7 +93,7 @@ async def parcels_tool(
     )
     auth_header = raw_auth.strip() if isinstance(raw_auth, str) else ""
 
-    if not auth_header and not api_key:
+    if not auth_header and not api_key and allow_env:
         env_token = settings.swiftdrop_auth_token.get_secret_value().strip()
         if env_token:
             auth_header = env_token

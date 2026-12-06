@@ -63,7 +63,7 @@ Set-DefaultEnv "JWT_SECRET" "swiftdrop-development-secret-key-change-in-producti
 Set-DefaultEnv "SMTP_HOST" "localhost"
 Set-DefaultEnv "SMTP_PORT" "1025"
 Set-DefaultEnv "SMTP_SECURITY" "none"
-Set-DefaultEnv "SMTP_FROM_EMAIL" "notifications@swiftdrop.io"
+Set-DefaultEnv "SMTP_FROM_EMAIL" "notifications@swiftdrop.work"
 Set-DefaultEnv "SMTP_FROM_NAME" "SwiftDrop Deliveries"
 Set-DefaultEnv "PORT" "8080"
 Set-DefaultEnv "RELAY_PROBE_PORT" "8082"

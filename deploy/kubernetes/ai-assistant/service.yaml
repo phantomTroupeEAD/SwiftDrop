@@ -8,6 +8,7 @@ metadata:
     app.kubernetes.io/part-of: swiftdrop
     app.kubernetes.io/component: ai-service
     app.kubernetes.io/managed-by: member-10
+# REST API (:8000) only. MCP (:8002) is the ai-assistant-mcp Service in deployment-mcp.yaml.
 spec:
   type: ClusterIP
   selector:
@@ -16,8 +17,4 @@ spec:
     - name: http-api
       port: 8000
       targetPort: 8000
-      protocol: TCP
-    - name: mcp-sse
-      port: 8002
-      targetPort: 8002
       protocol: TCP

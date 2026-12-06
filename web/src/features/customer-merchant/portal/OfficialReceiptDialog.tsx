@@ -125,7 +125,7 @@ function buildPrintableReceiptHtml(receipt: ReceiptData, qrDataUrl: string, ctx?
       <div>
         <div style="font-size:18px;font-weight:700;">SwiftDrop Logistics (Pvt) Ltd.</div>
         <div class="banner-muted">Reg. No: PV-00248912 · No. 45, Galle Road, Colombo 03, Sri Lanka</div>
-        <div class="banner-muted">support@swiftdrop.lk · +94 11 234 5678</div>
+        <div class="banner-muted">support@swiftdrop.work · +94 11 234 5678</div>
       </div>
       <div style="text-align:right;">
         <div style="font-size:11px;letter-spacing:0.08em;color:hsl(199 89% 60%);font-weight:600;">OFFICIAL RECEIPT &amp; QUOTATION</div>
@@ -281,7 +281,7 @@ export function OfficialReceiptDialog({
                   Reg. No: PV-00248912 · No. 45, Galle Road, Colombo 03, Sri Lanka
                 </p>
                 <p className="font-mono text-xs text-chrome-muted">
-                  support@swiftdrop.lk · +94 11 234 5678
+                  support@swiftdrop.work · +94 11 234 5678
                 </p>
               </div>
             </div>

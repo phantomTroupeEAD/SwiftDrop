@@ -38,12 +38,13 @@ http:
       middlewares: ["strip-identity-headers", "security-headers", "cors-middleware", "ai-ratelimit", "json-limit"]
 
     # 2b. FastMCP remote SSE server (:8002): GET /mcp is a stream, POST /mcp/messages/ carries
-    #     tool calls. No buffering (json-limit buffers); open-stream cap instead.
+    #     tool calls. No buffering (json-limit buffers); open-stream cap instead. Own rate limit
+    #     (mcp-ratelimit): one MCP session is several POSTs in a burst.
     ai-mcp-router:
       rule: "Path(`/mcp`) || PathPrefix(`/mcp/`)"
       entryPoints: ["web"]
       service: "ai-mcp-service"
-      middlewares: ["strip-identity-headers", "security-headers", "cors-middleware", "ai-ratelimit", "stream-inflight"]
+      middlewares: ["strip-identity-headers", "security-headers", "cors-middleware", "mcp-ratelimit", "stream-inflight"]
 
     # 3a. Login: brute-force guard, 5 per minute per visitor, burst 3 (security-notes 3) (GS-06).
     login-router:
@@ -200,6 +201,16 @@ http:
       rateLimit:
         average: 10
         burst: 2
+        period: "1m"
+        sourceCriterion: {ipStrategy: {depth: 1}}
+
+    # MCP clients send a burst of JSON-RPC POSTs per session (initialize, initialized, tools/list,
+    # then one per tool call) plus the GET /mcp stream. ai-ratelimit (10/min, burst 2) answers 429 to
+    # an ordinary session, so /mcp has its own limit. The tools are read-only and cheap (no LLM call).
+    mcp-ratelimit:
+      rateLimit:
+        average: 120
+        burst: 30
         period: "1m"
         sourceCriterion: {ipStrategy: {depth: 1}}
 

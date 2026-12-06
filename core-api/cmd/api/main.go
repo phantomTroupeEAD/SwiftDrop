@@ -18,7 +18,7 @@ import (
 // @title                      SwiftDrop Core API
 // @version                    1.0
 // @description                Authoritative REST API Modular Monolith for SwiftDrop Courier & Parcel Delivery Management System.
-// @termsOfService             https://swiftdrop.local/terms
+// @termsOfService             https://swiftdrop.work/terms
 
 // @contact.name               SwiftDrop Engineering Team
 // @contact.url                https://github.com/swiftdrop

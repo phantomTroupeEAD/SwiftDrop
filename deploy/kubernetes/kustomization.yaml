@@ -24,6 +24,7 @@ resources:
   - ai-assistant/deployment.yaml
   - ai-assistant/service.yaml
   - ai-assistant/hpa.yaml
+  - ai-assistant/deployment-mcp.yaml
   - web/deployment.yaml
   # Ingress: Member 7's IngressRoute + Middlewares (owned by M7; patch per environment in overlays)
   - ../gateway/traefik/kubernetes

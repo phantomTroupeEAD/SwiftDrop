@@ -166,7 +166,7 @@ func BuildAppContainer() *AppContainer {
 			if strings.Contains(smtpHost, "gmail") && smtpUser != "" {
 				smtpFromEmail = smtpUser
 			} else if smtpFromEmail == "" {
-				smtpFromEmail = "no-reply@swiftdrop.com"
+				smtpFromEmail = "no-reply@swiftdrop.work"
 			}
 		}
 		smtpFromName := strings.TrimSpace(os.Getenv("SMTP_FROM_NAME"))

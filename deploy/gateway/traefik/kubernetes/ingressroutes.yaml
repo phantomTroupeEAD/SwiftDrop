@@ -34,12 +34,13 @@ spec:
       priority: 80
       middlewares: [{name: strip-identity-headers}, {name: security-headers}, {name: cors-middleware}, {name: ai-ratelimit}, {name: json-limit}]
       services: [{name: ai-assistant, port: 8000, serversTransport: ai-transport}]
-    # FastMCP remote SSE server: stream, so no buffering
+    # FastMCP remote SSE server: stream, so no buffering. Served by the single-replica
+    # ai-assistant-mcp Deployment (SSE sessions live in one process); own rate limit for its POST bursts.
     - match: Host(`swiftdrop.example.com`) && (Path(`/mcp`) || PathPrefix(`/mcp/`))
       kind: Rule
       priority: 75
-      middlewares: [{name: strip-identity-headers}, {name: security-headers}, {name: cors-middleware}, {name: ai-ratelimit}, {name: stream-inflight}]
-      services: [{name: ai-assistant, port: 8002, serversTransport: ai-transport}]
+      middlewares: [{name: strip-identity-headers}, {name: security-headers}, {name: cors-middleware}, {name: mcp-ratelimit}, {name: stream-inflight}]
+      services: [{name: ai-assistant-mcp, port: 8002, serversTransport: ai-transport}]
     # Login brute-force guard (GS-06)
     - match: Host(`swiftdrop.example.com`) && Path(`/api/v1/auth/login`)
       kind: Rule
