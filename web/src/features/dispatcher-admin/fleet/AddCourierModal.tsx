@@ -291,7 +291,7 @@ export const AddCourierModal: React.FC<AddCourierModalProps> = ({
                     setEmail(e.target.value);
                     setErrors((x) => ({ ...x, email: undefined }));
                   }}
-                  placeholder="kasun@swiftdrop.local"
+                  placeholder="kasun@example.com"
                   aria-invalid={Boolean(errors.email)}
                   aria-describedby={errors.email ? "fleet-email-error" : undefined}
                 />

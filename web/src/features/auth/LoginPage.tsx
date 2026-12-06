@@ -287,7 +287,7 @@ export const LoginPage: React.FC = () => {
                   type="email"
                   autoComplete="username"
                   required
-                  placeholder="name@swiftdrop.local"
+                  placeholder="name@example.com"
                   value={email}
                   onChange={(event) => setEmail(event.target.value)}
                 />

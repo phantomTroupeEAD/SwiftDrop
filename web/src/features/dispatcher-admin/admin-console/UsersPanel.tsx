@@ -881,7 +881,7 @@ const CreateUserDialog: React.FC<{
                 value={email}
                 onChange={(e) => { setEmail(e.target.value); setErrors((x) => ({ ...x, email: undefined })); }}
                 disabled={saving}
-                placeholder="nimal@swiftdrop.local"
+                placeholder="nimal@example.com"
                 aria-invalid={Boolean(errors.email)}
                 aria-describedby={errors.email ? 'create-email-error' : undefined}
               />
